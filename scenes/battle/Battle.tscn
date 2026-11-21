@@ -16,6 +16,9 @@
 [ext_resource type="Texture2D" uid="uid://j1w72fne1adp" path="res://references/ButtonNextPressed.png" id="9_q5nyf"]
 [ext_resource type="PackedScene" uid="uid://vq65fekq32bt" path="res://scenes/enemies/Slovoed.tscn" id="12_nw8o3"]
 
+[ext_resource type="Script" path="res://letter_knight_story_addon/scripts/battle_video_driver.gd" id="13_story_video"]
+[ext_resource type="Script" path="res://letter_knight_story_addon/scripts/battle_story_adapter.gd" id="14_story_adapter"]
+
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_3sky7"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pk84k"]
@@ -87,6 +90,7 @@ speed_scale = 0.57
 autoplay = true
 expand = true
 loop = true
+script = ExtResource("13_story_video")
 
 [node name="CharacterLayer" type="Node2D" parent="." unique_id=784434339]
 position = Vector2(965, 576)
@@ -219,5 +223,8 @@ theme_override_styles/pressed = SubResource("StyleBoxTexture_pfxs1")
 theme_override_styles/hover = SubResource("StyleBoxTexture_g3qtk")
 text = "
 "
+
+[node name="StoryBattleAdapter" type="Node" parent="."]
+script = ExtResource("14_story_adapter")
 
 [editable path="HUD/QuizPanel"]

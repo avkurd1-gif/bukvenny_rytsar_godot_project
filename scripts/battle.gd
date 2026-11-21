@@ -36,6 +36,9 @@ var question_locked: bool = false
 var battle_finished: bool = false
 
 var hero_sprite: AnimatedSprite2D = null
+@onready var story_adapter: Node = get_node_or_null("StoryBattleAdapter")
+var wave := 1
+var total_waves := 1
 var enemy_sprite: AnimatedSprite2D = null
 
 var hud_root: Control = null
@@ -89,7 +92,12 @@ func _find_character_sprites() -> void:
 	var enemy_names: Array[String] = ["klaksyonok", "enemy", "кляксёнок", "кляксёныш"]
 
 	var hero_node: Node = _find_named_descendant(character_layer, hero_names)
-	var enemy_node: Node = _find_named_descendant(character_layer, enemy_names)
+	var enemy_node: Node
+	if story_adapter != null and StoryFlow.is_story_battle():
+		enemy_node = story_adapter.select_enemy(character_layer)
+		total_waves = story_adapter.wave_count()
+	else:
+		enemy_node = _find_named_descendant(character_layer, enemy_names)
 
 	if hero_node != null:
 		hero_sprite = _find_sprite_descendant(hero_node)
@@ -126,35 +134,31 @@ func _find_sprite_descendant(root: Node) -> AnimatedSprite2D:
 	return null
 
 
+func _find_animation(sprite: AnimatedSprite2D, requested_animation: String) -> String:
+	if not is_instance_valid(sprite) or sprite.sprite_frames == null:
+		return ""
+
+	var alternate: String = ""
+	for animation_name: String in sprite.sprite_frames.get_animation_names():
+		var normalized := animation_name.to_lower()
+		if normalized == requested_animation.to_lower():
+			return animation_name
+		if normalized == requested_animation.to_lower() + "_2":
+			alternate = animation_name
+	return alternate
+
+
 func _play_sprite_animation(sprite: AnimatedSprite2D, requested_animation: String) -> bool:
-	if sprite == null or not is_instance_valid(sprite):
+	var actual_name := _find_animation(sprite, requested_animation)
+	if actual_name.is_empty():
 		return false
-	if sprite.sprite_frames == null:
-		return false
-
-	for animation_name: String in sprite.sprite_frames.get_animation_names():
-		if animation_name.to_lower() == requested_animation.to_lower():
-			sprite.play(animation_name)
-			return true
-
-	return false
+	sprite.play(actual_name)
+	return true
 
 
-# Запускаем разовую анимацию и ждём её реального завершения.
-# Это важно: количество кадров и FPS могут быть разными у рыцаря и Кляксёнка.
-# В отличие от таймера, сигнал animation_finished сработает на последнем кадре.
+# Одноразовая анимация заканчивается по сигналу последнего кадра.
 func _play_action_and_wait(sprite: AnimatedSprite2D, requested_animation: String) -> void:
-	if sprite == null or not is_instance_valid(sprite):
-		return
-	if sprite.sprite_frames == null:
-		return
-
-	var actual_name: String = ""
-	for animation_name: String in sprite.sprite_frames.get_animation_names():
-		if animation_name.to_lower() == requested_animation.to_lower():
-			actual_name = animation_name
-			break
-
+	var actual_name := _find_animation(sprite, requested_animation)
 	if actual_name.is_empty():
 		return
 	if sprite.sprite_frames.get_frame_count(actual_name) == 0:
@@ -394,6 +398,7 @@ func _connect_hud_buttons() -> void:
 # ============================================================
 
 func _start_battle() -> void:
+	wave = 1
 	hero_hp = HERO_MAX_HP
 	enemy_hp = ENEMY_MAX_HP
 	total_words_played = 0
@@ -734,7 +739,12 @@ func _update_stage_label() -> void:
 		if selected_value != null:
 			stage_number = int(selected_value)
 
-	stage_label.text = "ЭТАП %d • СЛОВО %d" % [stage_number, total_words_played + 1]
+	if total_waves > 1:
+		stage_label.text = "ВОЛНА %d/%d • СЛОВО %d" % [wave, total_waves, total_words_played + 1]
+	elif StoryFlow.is_story_battle():
+		stage_label.text = "СЛОВО %d" % [total_words_played + 1]
+	else:
+		stage_label.text = "ЭТАП %d • СЛОВО %d" % [stage_number, total_words_played + 1]
 
 
 func _finish_battle(victory: bool) -> void:
@@ -747,18 +757,27 @@ func _finish_battle(victory: bool) -> void:
 
 	if victory:
 		await _play_action_and_wait(enemy_sprite, "defeat")
+		if wave < total_waves:
+			wave += 1
+			enemy_hp = ENEMY_MAX_HP
+			battle_finished = false
+			_update_hp_bars(false)
+			_play_idle_animations()
+			_show_next_question()
+			return
 		await _play_action_and_wait(hero_sprite, "victory")
-			
-		var stage_number: int = 1
-		var stage_value: Variant = GameState.get("selected_stage")
-		if stage_value != null:
-			stage_number = int(stage_value)
-		if GameState.has_method("complete_stage"):
-			GameState.call("complete_stage", stage_number)
-		elif GameState.has_method("complete_current_stage"):
-			GameState.call("complete_current_stage")
-		elif GameState.has_method("unlock_next_stage"):
-			GameState.call("unlock_next_stage")
+
+		if not StoryFlow.is_story_battle():
+			var stage_number: int = 1
+			var stage_value: Variant = GameState.get("selected_stage")
+			if stage_value != null:
+				stage_number = int(stage_value)
+			if GameState.has_method("complete_stage"):
+				GameState.call("complete_stage", stage_number)
+			elif GameState.has_method("complete_current_stage"):
+				GameState.call("complete_current_stage")
+			elif GameState.has_method("unlock_next_stage"):
+				GameState.call("unlock_next_stage")
 
 		outcome_title.text = "ПОБЕДА!"
 		outcome_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.40))
@@ -770,6 +789,14 @@ func _finish_battle(victory: bool) -> void:
 		outcome_title.text = "ПОРАЖЕНИЕ"
 		outcome_title.add_theme_color_override("font_color", Color(1.0, 0.58, 0.58))
 		outcome_text.text = "Рыцарь потерял все HP.\nПравильных ответов: %d из %d\nHP Кляксёнка: %d" % [correct_answers, total_words_played, enemy_hp]
+
+	if story_adapter != null and StoryFlow.is_story_battle():
+		return_button.text = "ДАЛЬШЕ ПО СЮЖЕТУ" if victory else "В МЕНЮ"
+		var enemy_title: String = story_adapter.enemy_title()
+		var enemy_status := "Противник побеждён" if victory else "HP противника: %d" % enemy_hp
+		outcome_text.text = "%s\n%s\nПравильных ответов: %d из %d\nHP рыцаря: %d" % [
+			enemy_title, enemy_status, correct_answers, total_words_played, hero_hp,
+		]
 
 	quiz_panel.hide()
 	outcome_panel.show()
@@ -803,4 +830,10 @@ func _on_retry_pressed() -> void:
 
 
 func _on_return_to_map_pressed() -> void:
+	if StoryFlow.is_story_battle():
+		if enemy_hp <= 0:
+			StoryFlow.finish_battle_and_continue()
+		else:
+			StoryFlow.return_to_menu()
+		return
 	get_tree().change_scene_to_file(MAP_SCENE_PATH)

@@ -1,0 +1,1 @@
+Сюда кладите PNG по папкам имён сегментов, например ep1_intro/frame_001.png, ep1_intro/frame_002.png, ep2_mira/frame_001.png. Имена сегментов — в data/comic_segments.json. PNG необязательны: если нет файла, работает текстовая заглушка.

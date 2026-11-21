@@ -16,6 +16,8 @@ config/features=PackedStringArray("4.7")
 
 [autoload]
 
+StoryFlow="*res://letter_knight_story_addon/scripts/story_flow.gd"
+
 GameState="*res://scripts/game_state.gd"
 
 [display]

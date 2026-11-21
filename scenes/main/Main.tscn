@@ -2,5 +2,5 @@
 
 [ext_resource path="res://scripts/main.gd" type="Script" id="1"]
 
-[node name="Main" type="Node"]
+[node name="Main" type="Control"]
 script = ExtResource("1")

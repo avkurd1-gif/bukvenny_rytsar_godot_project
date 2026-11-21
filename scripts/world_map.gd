@@ -4,13 +4,23 @@ extends Control
 # Координаты берутся из существующих Marker2D в StageAnchors,
 # поэтому не требуется вручную создавать кнопки в сцене.
 
+const MAP_BACKGROUND_PATH := "res://assets/backgrounds/world_map_master.png"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle/Battle.tscn"
 
 @onready var map_layers: Control = $MapLayers
 
 
 func _ready() -> void:
+	if ResourceLoader.exists(MAP_BACKGROUND_PATH, "Texture2D"):
+		$Background.texture = load(MAP_BACKGROUND_PATH)
 	_create_stage_buttons()
+	var menu_button := Button.new()
+	menu_button.text = "В МЕНЮ"
+	add_child(menu_button)
+	menu_button.position = Vector2(24, 24)
+	menu_button.size = Vector2(140, 48)
+	_stage_button_style(menu_button, false, false)
+	menu_button.pressed.connect(StoryFlow.return_to_menu)
 
 
 func _create_stage_buttons() -> void:

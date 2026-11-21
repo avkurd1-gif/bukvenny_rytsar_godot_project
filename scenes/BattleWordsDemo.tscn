@@ -1,0 +1,71 @@
+[gd_scene format=3 uid="uid://ep18py4cbhnj"]
+
+[ext_resource type="Script" uid="uid://bf4c4e85mj852" path="res://scripts/battle_words_demo.gd" id="1"]
+
+[node name="BattleWordsDemo" type="Control" unique_id=467119644]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Center" type="CenterContainer" parent="." unique_id=1456443675]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Quiz" type="VBoxContainer" parent="Center" unique_id=1907522999]
+custom_minimum_size = Vector2(760, 0)
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="HeroHPBar" type="ProgressBar" parent="Center/Quiz" unique_id=958868769]
+layout_mode = 2
+value = 100.0
+
+[node name="EnemyHPBar" type="ProgressBar" parent="Center/Quiz" unique_id=811320640]
+layout_mode = 2
+max_value = 60.0
+value = 60.0
+
+[node name="ProgressLabel" type="Label" parent="Center/Quiz" unique_id=511090955]
+layout_mode = 2
+text = "Слово 1 / 3"
+horizontal_alignment = 1
+
+[node name="WordContent" type="VBoxContainer" parent="Center/Quiz" unique_id=2016532187]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="WordLabel" type="Label" parent="Center/Quiz/WordContent" unique_id=79376470]
+layout_mode = 2
+theme_override_font_sizes/font_size = 52
+text = "К _ Р _ Н Д А Ш"
+horizontal_alignment = 1
+
+[node name="OptionsContainer" type="HBoxContainer" parent="Center/Quiz/WordContent" unique_id=4615292]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="FeedbackLabel" type="Label" parent="Center/Quiz/WordContent" unique_id=1980216613]
+layout_mode = 2
+horizontal_alignment = 1
+
+[node name="NextButton" type="Button" parent="Center/Quiz/WordContent" unique_id=1824741393]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+disabled = true
+text = "Следующее слово"
+
+[node name="ResultLabel" type="Label" parent="Center/Quiz" unique_id=1670062344]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "Результат"
+horizontal_alignment = 1

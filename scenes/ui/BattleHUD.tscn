@@ -1,0 +1,65 @@
+[gd_scene format=3]
+
+[node name="BattleHUD" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="HeroHP" type="ProgressBar" parent="."]
+offset_left = 70.0
+offset_top = 40.0
+offset_right = 610.0
+offset_bottom = 78.0
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="EnemyHP" type="ProgressBar" parent="."]
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -610.0
+offset_top = 40.0
+offset_right = -70.0
+offset_bottom = 78.0
+max_value = 60.0
+value = 60.0
+show_percentage = false
+
+[node name="StageLabel" type="Label" parent="."]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -160.0
+offset_top = 28.0
+offset_right = 160.0
+offset_bottom = 88.0
+text = "ЭТАП 1 • СЛОВО 1/3"
+horizontal_alignment = 1
+
+[node name="WordPanel" type="VBoxContainer" parent="."]
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -410.0
+offset_top = -280.0
+offset_right = 410.0
+offset_bottom = -40.0
+alignment = 1
+
+[node name="Prompt" type="Label" parent="WordPanel"]
+layout_mode = 2
+text = "ВОССТАНОВИ СЛОВО"
+horizontal_alignment = 1
+
+[node name="Word" type="Label" parent="WordPanel"]
+layout_mode = 2
+text = "К_Р_НДАШ"
+horizontal_alignment = 1
+
+[node name="Letters" type="HBoxContainer" parent="WordPanel"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 20

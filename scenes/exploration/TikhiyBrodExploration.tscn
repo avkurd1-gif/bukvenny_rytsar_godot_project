@@ -127,7 +127,7 @@ size = Vector2(78, 108)
 size = Vector2(238, 29)
 
 [sub_resource type="RectangleShape2D" id="TavernTriggerShape"]
-size = Vector2(228, 56)
+size = Vector2(284, 74)
 
 [node name="TikhiyBrodExploration" type="Node2D"]
 script = ExtResource("1")
@@ -1295,6 +1295,22 @@ collision_layer = 0
 monitoring = false
 dangerous = false
 
+[node name="EntranceStain" type="Area2D" parent="World/InkPuddles"]
+position = Vector2(697, 1985)
+script = ExtResource("3")
+radius = Vector2(13, 6)
+collision_layer = 0
+monitoring = false
+dangerous = false
+
+[node name="GateStain" type="Area2D" parent="World/InkPuddles"]
+position = Vector2(811, 2051)
+script = ExtResource("3")
+radius = Vector2(17, 8)
+collision_layer = 0
+monitoring = false
+dangerous = false
+
 [node name="TrainingInk" type="Area2D" parent="World/InkPuddles"]
 position = Vector2(1270, 1464)
 script = ExtResource("3")
@@ -1495,7 +1511,7 @@ monitorable = false
 shape = SubResource("MainCrossedShape")
 
 [node name="TavernTrigger" type="Area2D" parent="StoryTriggers"]
-position = Vector2(1229, 699)
+position = Vector2(1237, 694)
 collision_layer = 0
 monitorable = false
 

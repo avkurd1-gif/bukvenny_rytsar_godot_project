@@ -1,0 +1,145 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/exploration_3d/brod_3d.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/exploration_3d/brod_3d_player.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/exploration_3d/brod_3d_hud.gd" id="3"]
+[ext_resource type="PackedScene" path="res://assets/exploration/tikhiy_brod_3d/village.glb" id="4"]
+[ext_resource type="PackedScene" path="res://assets/exploration/tikhiy_brod_3d/knight.glb" id="5"]
+[ext_resource type="Shader" path="res://scripts/exploration_3d/brod_3d_ink.gdshader" id="6"]
+[ext_resource type="Shader" path="res://scripts/exploration_3d/brod_3d_water.gdshader" id="7"]
+[ext_resource type="Shader" path="res://scripts/exploration_3d/brod_3d_vignette.gdshader" id="8"]
+
+[sub_resource type="Environment" id="Dusk"]
+background_mode = 1
+background_color = Color(0.18, 0.198, 0.26, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.64, 0.69, 0.80, 1)
+ambient_light_energy = 0.59
+fog_enabled = true
+fog_light_color = Color(0.45, 0.48, 0.59, 1)
+fog_light_energy = 0.69
+fog_density = 0.011
+fog_sky_affect = 0.0
+
+[sub_resource type="CapsuleShape3D" id="PlayerCapsule"]
+radius = 0.25
+height = 1.38
+
+[sub_resource type="CylinderMesh" id="InkMesh"]
+top_radius = 1.0
+bottom_radius = 1.0
+height = 0.028
+radial_segments = 57
+rings = 1
+
+[sub_resource type="ShaderMaterial" id="InkSurface"]
+resource_local_to_scene = true
+shader = ExtResource("6")
+
+[sub_resource type="PlaneMesh" id="RiverMesh"]
+size = Vector2(15, 54)
+
+[sub_resource type="ShaderMaterial" id="RiverSurface"]
+shader = ExtResource("7")
+
+[sub_resource type="ShaderMaterial" id="VignetteMaterial"]
+shader = ExtResource("8")
+
+[sub_resource type="FontVariation" id="LabelFont"]
+
+[sub_resource type="StandardMaterial3D" id="LetterColor"]
+albedo_color = Color(0.87, 0.75, 0.53, 1)
+emission_enabled = true
+emission = Color(0.45, 0.31, 0.19, 1)
+emission_energy_multiplier = 0.32
+
+[sub_resource type="TextMesh" id="Letters"]
+material = SubResource("LetterColor")
+text = "Т_ВЕРНА"
+font = SubResource("LabelFont")
+font_size = 48
+pixel_size = 0.0044
+depth = 0.003
+
+[node name="TikhiyBrod3D" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Dusk" type="WorldEnvironment" parent="."]
+environment = SubResource("Dusk")
+
+[node name="SkyLight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-54, -34, 0)
+light_color = Color(0.85, 0.88, 0.97, 1)
+light_energy = 0.63
+shadow_enabled = true
+shadow_blur = 1.65
+directional_shadow_max_distance = 39.0
+directional_shadow_mode = 1
+
+[node name="TavernLantern" type="OmniLight3D" parent="."]
+position = Vector3(2.69, 2.65, -13.81)
+light_color = Color(1, 0.64, 0.32, 1)
+light_energy = 1.65
+omni_range = 5.2
+omni_attenuation = 1.55
+
+[node name="Village" parent="." instance=ExtResource("4")]
+
+[node name="TavernSign" type="MeshInstance3D" parent="."]
+position = Vector3(1.22, 3.07, -14.097)
+mesh = SubResource("Letters")
+cast_shadow = 0
+
+[node name="River" type="MeshInstance3D" parent="."]
+position = Vector3(-11.85, -0.255, -7.1)
+mesh = SubResource("RiverMesh")
+material_override = SubResource("RiverSurface")
+cast_shadow = 0
+
+[node name="Ink" type="MeshInstance3D" parent="."]
+position = Vector3(-1.22, 0.031, -2.71)
+scale = Vector3(2.22, 1, 0.78)
+mesh = SubResource("InkMesh")
+material_override = SubResource("InkSurface")
+cast_shadow = 0
+
+[node name="Sound" type="AudioStreamPlayer3D" parent="."]
+position = Vector3(3.17, 0.4, -0.47)
+volume_db = -4.5
+max_distance = 25.0
+
+[node name="Player" type="CharacterBody3D" parent="."]
+position = Vector3(-0.29, 0.04, 8.25)
+floor_snap_length = 0.33
+floor_stop_on_slope = true
+script = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
+position = Vector3(0, 0.69, 0)
+shape = SubResource("PlayerCapsule")
+
+[node name="Facing" type="Node3D" parent="Player"]
+
+[node name="Knight" parent="Player/Facing" instance=ExtResource("5")]
+
+[node name="Camera" type="Camera3D" parent="."]
+projection = 1
+position = Vector3(8, 18, 22)
+current = true
+size = 13.15
+far = 85.0
+
+[node name="Grade" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="Vignette" type="ColorRect" parent="Grade"]
+material = SubResource("VignetteMaterial")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("3")

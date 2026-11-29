@@ -592,7 +592,7 @@ animations = [{
 [node name="Slovoed" type="Node2D" unique_id=1444742008]
 script = ExtResource("1_hbobn")
 
-[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=1394665267]
+[node name="Sprite" type="AnimatedSprite2D" parent="." unique_id=1394665267]
 position = Vector2(682.25, -85.25)
 scale = Vector2(1.205078, 1.205078)
 sprite_frames = SubResource("SpriteFrames_4xe8c")

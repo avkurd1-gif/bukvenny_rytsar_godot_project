@@ -5,12 +5,27 @@ extends Control
 # поэтому не требуется вручную создавать кнопки в сцене.
 
 const BATTLE_SCENE_PATH: String = "res://scenes/battle/Battle.tscn"
+const MAP_TEXTURE_PATH := "res://assets/backgrounds/world_map_master.png"
 
 @onready var map_layers: Control = $MapLayers
 
 
 func _ready() -> void:
+	if $Background.texture == null and ResourceLoader.exists(MAP_TEXTURE_PATH):
+		$Background.texture = load(MAP_TEXTURE_PATH)
+	$FallbackBackground.visible = $Background.texture == null
+	if $FallbackBackground.visible:
+		$MapLayers/PathLayer.draw.connect(_draw_fallback_path)
 	_create_stage_buttons()
+
+
+func _draw_fallback_path() -> void:
+	var anchors := $MapLayers/StageAnchors
+	var layout := PackedVector2Array([
+		anchors.get_node("Stage1").position, anchors.get_node("Stage2").position,
+		anchors.get_node("Stage3").position, anchors.get_node("Stage4Boss").position
+	])
+	$MapLayers/PathLayer.draw_polyline(layout, Color("#53606c"), 3.0, true)
 
 
 func _create_stage_buttons() -> void:
@@ -37,10 +52,15 @@ func _create_stage_buttons() -> void:
 
 		var stage_button: Button = Button.new()
 		stage_button.name = "RuntimeStageButton_%d" % stage_id
-		stage_button.custom_minimum_size = Vector2(112, 68)
-		stage_button.size = Vector2(112, 68)
-		stage_button.position = marker.position - Vector2(56, 34)
-		stage_button.text = "БОСС" if stage_id == 4 else "ЭТАП %d" % stage_id
+		var button_width := 148.0 if stage_id == 1 else 112.0
+		stage_button.custom_minimum_size = Vector2(button_width, 68)
+		stage_button.size = stage_button.custom_minimum_size
+		stage_button.position = marker.position - stage_button.size * 0.5
+		stage_button.text = "ЭТАП %d" % stage_id
+		if stage_id == 1:
+			stage_button.text = "ТИХИЙ БРОД"
+		elif stage_id == 4:
+			stage_button.text = "БОСС"
 		stage_button.disabled = stage_id > unlocked_stage
 		stage_button.add_theme_font_size_override("font_size", 19 if stage_id < 4 else 17)
 		_stage_button_style(stage_button, stage_button.disabled, stage_id == 4)
@@ -88,6 +108,12 @@ func _stage_button_style(button: Button, locked: bool, is_boss: bool) -> void:
 
 func _on_stage_pressed(stage_id: int) -> void:
 	if not GameState.is_stage_unlocked(stage_id):
+		return
+
+	if stage_id == 1:
+		if GameState.get_brod_checkpoint() == GameState.BrodCheckpoint.COMPLETE:
+			GameState.start_brod_replay()
+		GameState.open_tikhiy_brod()
 		return
 
 	GameState.select_stage(stage_id)

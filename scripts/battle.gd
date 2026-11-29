@@ -10,6 +10,8 @@ extends Control
 signal answer_resolved(is_correct: bool, full_word: String)
 signal battle_words_finished(victory: bool, hero_hp: int, enemy_hp: int)
 
+const BROD_ENEMY_COUNT: int = 3
+
 const HERO_MAX_HP: int = 100
 const ENEMY_MAX_HP: int = 60
 const HERO_DAMAGE: int = 20
@@ -22,6 +24,10 @@ var word_manager: WordManager = WordManager.new()
 # Пустой список означает, что используются все слова из словаря.
 # Позже здесь можно указать, например, ["к"] для этапа на букву К.
 var allowed_initial_letters: Array[String] = []
+
+var brod_battle := false
+var brod_enemy := 1
+var enemy_start_position := Vector2.ZERO
 
 var hero_hp: int = HERO_MAX_HP
 var enemy_hp: int = ENEMY_MAX_HP
@@ -59,6 +65,12 @@ var retry_button: Button = null
 
 func _ready() -> void:
 	_find_character_sprites()
+	brod_battle = GameState.selected_stage == 1
+	if brod_battle:
+		$CharacterLayer/Slovoed.hide()
+		$CharacterLayer/Klaksyonok.show()
+		if enemy_sprite != null:
+			enemy_start_position = enemy_sprite.position
 	_hide_old_hp_images()
 	_connect_scene_hp_bars()
 	_build_hud()
@@ -394,6 +406,12 @@ func _connect_hud_buttons() -> void:
 # ============================================================
 
 func _start_battle() -> void:
+	brod_enemy = 1
+	return_button.text = "НА КАРТУ"
+	retry_button.show()
+	if brod_battle and enemy_sprite != null:
+		enemy_sprite.position = enemy_start_position
+		enemy_sprite.modulate.a = 1.0
 	hero_hp = HERO_MAX_HP
 	enemy_hp = ENEMY_MAX_HP
 	total_words_played = 0
@@ -431,7 +449,7 @@ func _show_next_question() -> void:
 		return
 
 	if enemy_hp <= 0:
-		await _finish_battle(true)
+		await _handle_enemy_defeat()
 		return
 	if hero_hp <= 0:
 		await _finish_battle(false)
@@ -667,7 +685,7 @@ func _check_answer() -> void:
 	await _play_combat_sequence(correct)
 
 	if enemy_hp <= 0:
-		await _finish_battle(true)
+		await _handle_enemy_defeat()
 		return
 	if hero_hp <= 0:
 		await _finish_battle(false)
@@ -734,7 +752,35 @@ func _update_stage_label() -> void:
 		if selected_value != null:
 			stage_number = int(selected_value)
 
-	stage_label.text = "ЭТАП %d • СЛОВО %d" % [stage_number, total_words_played + 1]
+	if brod_battle:
+		stage_label.text = "КЛЯКСЁНЫШ %d / %d   •   СЛОВО %d" % [brod_enemy, BROD_ENEMY_COUNT, total_words_played + 1]
+	else:
+		stage_label.text = "ЭТАП %d • СЛОВО %d" % [stage_number, total_words_played + 1]
+
+
+func _handle_enemy_defeat() -> void:
+	if not brod_battle or brod_enemy >= BROD_ENEMY_COUNT:
+		await _finish_battle(true)
+		return
+
+	await _fade_brod_enemy(0.0, 0.40)
+	brod_enemy += 1
+	if enemy_sprite != null:
+		enemy_sprite.position = enemy_start_position + Vector2(-64.0 if brod_enemy == 2 else 32.0, 19.0 * (brod_enemy - 1))
+		_play_sprite_animation(enemy_sprite, "idle")
+	await _fade_brod_enemy(1.0, 0.55)
+
+	enemy_hp = ENEMY_MAX_HP
+	_update_hp_bars(false)
+	_show_next_question()
+
+
+func _fade_brod_enemy(alpha: float, seconds: float) -> void:
+	if enemy_sprite == null:
+		return
+	var fade := create_tween()
+	fade.tween_property(enemy_sprite, "modulate:a", alpha, seconds)
+	await fade.finished
 
 
 func _finish_battle(victory: bool) -> void:
@@ -747,6 +793,8 @@ func _finish_battle(victory: bool) -> void:
 
 	if victory:
 		await _play_action_and_wait(enemy_sprite, "defeat")
+		if brod_battle:
+			await _fade_brod_enemy(0.0, 0.40)
 		await _play_action_and_wait(hero_sprite, "victory")
 			
 		var stage_number: int = 1
@@ -762,7 +810,11 @@ func _finish_battle(victory: bool) -> void:
 
 		outcome_title.text = "ПОБЕДА!"
 		outcome_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.40))
-		outcome_text.text = "Кляксёнок побеждён.\nПравильных ответов: %d из %d\nHP рыцаря: %d" % [correct_answers, total_words_played, hero_hp]
+		var result_text := "Три Кляксёныша побеждены." if brod_battle else "Кляксёнок побеждён."
+		outcome_text.text = result_text + "\nПравильных ответов: %d из %d\nHP рыцаря: %d" % [correct_answers, total_words_played, hero_hp]
+		if brod_battle and GameState.get_brod_checkpoint() == GameState.BrodCheckpoint.DEPARTURE:
+			return_button.text = "ПРОДОЛЖИТЬ"
+			retry_button.hide()
 	else:
 		await _play_action_and_wait(hero_sprite, "defeat")
 		_play_sprite_animation(enemy_sprite, "idle")
@@ -803,4 +855,7 @@ func _on_retry_pressed() -> void:
 
 
 func _on_return_to_map_pressed() -> void:
+	if brod_battle and GameState.get_brod_checkpoint() == GameState.BrodCheckpoint.DEPARTURE:
+		GameState.open_tikhiy_brod()
+		return
 	get_tree().change_scene_to_file(MAP_SCENE_PATH)

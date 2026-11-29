@@ -1,4 +1,5 @@
 extends Node
 
+
 func _ready() -> void:
-	get_tree().change_scene_to_file("res://scenes/map/WorldMap.tscn")
+	GameState.open_tikhiy_brod.call_deferred()

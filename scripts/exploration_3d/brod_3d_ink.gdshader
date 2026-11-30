@@ -13,11 +13,11 @@ void vertex() {
 }
 
 void fragment() {
-	float edge = smoothstep(0.65, 1.0, length(ink_point));
+	float edge = smoothstep(0.71, 0.99, length(ink_point));
 	float streak = sin(ink_point.y * 15.0 + sin(ink_point.x * 5.8 + TIME * 1.3) * 2.8 - TIME * 1.2);
-	float glint = smoothstep(0.77, 1.0, streak) * (0.15 + 0.44 * pulse);
+	float glint = smoothstep(0.70, 1.0, streak) * (0.21 + 0.44 * pulse);
 	ALBEDO = mix(vec3(0.027, 0.016, 0.048), vec3(0.14, 0.097, 0.186), glint + edge * 0.19);
-	EMISSION = vec3(0.062, 0.031, 0.082) * (glint * 0.45 + edge * 0.21);
+	EMISSION = vec3(0.106, 0.047, 0.169) * (glint * 0.62 + edge * 0.27);
 	ROUGHNESS = 0.27;
 	METALLIC = 0.18;
 	SPECULAR = 0.58;

@@ -10,7 +10,7 @@ const BARREL := Vector3(3.17, 0.37, -0.47)
 const INK_HOME := Vector3(-1.22, 0.031, -2.71)
 const INK_LURE := Vector3(2.87, 0.031, 0.18)
 const DOOR := Vector3(1.56, 0.65, -14.28)
-const CAMERA_ARM := Vector3(8.2, 18.1, 15.0)
+const CAMERA_ARM := Vector3(5.25, 16.7, 16.3)
 const BOUNDS := [
 	Vector2(-3.55, 10.8), Vector2(-3.55, 6.55), Vector2(-4.48, 4.58), Vector2(-4.48, 2.60),
 	Vector2(-3.37, 1.08), Vector2(-3.37, -5.45), Vector2(-2.40, -8.76), Vector2(-0.81, -14.40),
@@ -80,12 +80,12 @@ func _process(delta: float) -> void:
 func _update_camera(delta: float, reset := false) -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
 	var portrait := viewport_size.x < viewport_size.y
-	var target := player.position + Vector3(-0.34, 0.60, -2.22 if portrait else -1.74)
+	var target := player.position + Vector3(-0.12, 0.57, -2.07 if portrait else -1.48)
 	var follow := 1.0 if reset else 1.0 - exp(-5.8 * delta)
 	camera_target = camera_target.lerp(target, follow)
 	camera.position = camera_target + CAMERA_ARM
 	camera.look_at(camera_target, Vector3.UP)
-	camera.size = 14.65 if portrait else 13.15
+	camera.size = 13.55 if portrait else 11.25
 	player.camera_basis = camera.global_basis
 
 
@@ -236,7 +236,12 @@ func _build_collision() -> void:
 		var direction := finish - start
 		var middle := (start + finish) * 0.5
 		_box(Vector3(middle.x, 0.97, middle.y), Vector3(direction.length() + 0.13, 2.0, 0.18), -direction.angle())
+	for x: float in [-3.09, 2.87]:
+		_box(Vector3(x, 0.41, 7.20), Vector3(0.62, 0.82, 0.63))
+		_box(Vector3(x, 1.66, 7.20), Vector3(0.29, 1.76, 0.29))
 	_box(Vector3(-3.50, 0.34, 3.70), Vector3(1.20, 0.69, 1.18))
+	_box(Vector3(-3.86, 0.22, 5.38), Vector3(0.47, 0.44, 0.47))
+	_box(Vector3(-4.10, 0.17, 4.95), Vector3(0.36, 0.34, 0.36))
 	_box(Vector3(3.19, 0.37, -0.47), Vector3(0.62, 0.75, 0.63))
 	_box(Vector3(3.28, 0.36, 0.25), Vector3(0.53, 0.74, 0.54))
 	_box(Vector3(3.70, 0.36, -0.55), Vector3(0.53, 0.74, 0.54))

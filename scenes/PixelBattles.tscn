@@ -1,0 +1,180 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/battle_screen.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/arena.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/arena_effects.gd" id="3"]
+
+[node name="PixelBattles" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Stage" type="SubViewport" parent="."]
+disable_3d = true
+size = Vector2i(480, 270)
+render_target_update_mode = 4
+canvas_item_default_texture_filter = 0
+
+[node name="Arena" type="Node2D" parent="Stage"]
+script = ExtResource("2")
+
+[node name="Backdrop" type="Sprite2D" parent="Stage/Arena"]
+centered = false
+
+[node name="KnightReflection" type="Sprite2D" parent="Stage/Arena"]
+centered = false
+
+[node name="EnemyReflection" type="Sprite2D" parent="Stage/Arena"]
+centered = false
+
+[node name="Knight" type="AnimatedSprite2D" parent="Stage/Arena"]
+centered = false
+
+[node name="Enemy" type="AnimatedSprite2D" parent="Stage/Arena"]
+centered = false
+
+[node name="Effects" type="Node2D" parent="Stage/Arena"]
+script = ExtResource("3")
+
+[node name="Audio" type="AudioStreamPlayer" parent="."]
+volume_db = -6.0
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.063, 0.075, 0.125, 1)
+
+[node name="Margins" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="Scroll" type="ScrollContainer" parent="Margins"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Center" type="CenterContainer" parent="Margins/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Game" type="VBoxContainer" parent="Margins/Scroll/Center"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Header" type="HBoxContainer" parent="Margins/Scroll/Center/Game"]
+layout_mode = 2
+
+[node name="Place" type="Label" parent="Margins/Scroll/Center/Game/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Тихий Брод"
+text_overrun_behavior = 3
+
+[node name="Sound" type="Button" parent="Margins/Scroll/Center/Game/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(102, 42)
+text = "Звук выкл."
+toggle_mode = true
+
+[node name="ArenaFrame" type="PanelContainer" parent="Margins/Scroll/Center/Game"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BattleView" type="TextureRect" parent="Margins/Scroll/Center/Game/ArenaFrame"]
+unique_name_in_owner = true
+texture_filter = 1
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Vitals" type="HBoxContainer" parent="Margins/Scroll/Center/Game/ArenaFrame/BattleView"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+mouse_filter = 2
+
+[node name="HeroBox" type="VBoxContainer" parent="Margins/Scroll/Center/Game/ArenaFrame/BattleView/Vitals"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Between" type="Control" parent="Margins/Scroll/Center/Game/ArenaFrame/BattleView/Vitals"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="EnemyBox" type="VBoxContainer" parent="Margins/Scroll/Center/Game/ArenaFrame/BattleView/Vitals"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Console" type="PanelContainer" parent="Margins/Scroll/Center/Game"]
+layout_mode = 2
+
+[node name="Stack" type="VBoxContainer" parent="Margins/Scroll/Center/Game/Console"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Feedback" type="Label" parent="Margins/Scroll/Center/Game/Console/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Вставь пропущенные буквы."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Word" type="HBoxContainer" parent="Margins/Scroll/Center/Game/Console/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="Choices" type="HFlowContainer" parent="Margins/Scroll/Center/Game/Console/Stack"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+
+[node name="Actions" type="HBoxContainer" parent="Margins/Scroll/Center/Game/Console/Stack"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Undo" type="Button" parent="Margins/Scroll/Center/Game/Console/Stack/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 44)
+text = "Стереть"
+disabled = true
+
+[node name="Action" type="Button" parent="Margins/Scroll/Center/Game/Console/Stack/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 44)
+text = "Удар"
+disabled = true
+
+[node name="Encounters" type="HFlowContainer" parent="Margins/Scroll/Center/Game"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1

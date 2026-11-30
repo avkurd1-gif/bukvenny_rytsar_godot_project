@@ -1,0 +1,190 @@
+[
+  {
+    "id": "tikhiy-brod",
+    "place": "Тихий Брод",
+    "navigationLabel": "Тихий Брод",
+    "enemy": "Кляксёныш",
+    "battleName": "Битва с Кляксёнышем",
+    "enemyHp": 60,
+    "opening": {
+      "word": "С_ОВ_",
+      "fullWord": "СЛОВО",
+      "answers": [
+        "Л",
+        "О"
+      ],
+      "options": [
+        "Е",
+        "Л",
+        "А",
+        "О"
+      ]
+    },
+    "counter": "Кляксёныш контратакует!",
+    "victory": "Победа! Кляксёныш растёкся по мостовой.",
+    "arena": {
+      "background": "tavern",
+      "enemyArt": "blot",
+      "floor": 222,
+      "heroX": 119,
+      "enemyX": 359,
+      "heroSize": 1,
+      "heroRush": 42,
+      "enemyRush": 49,
+      "spellRange": 153,
+      "water": false
+    }
+  },
+  {
+    "id": "black-lake",
+    "place": "Чёрное озеро",
+    "navigationLabel": "Чёрное озеро",
+    "enemy": "Клякса",
+    "battleName": "Битва с Кляксой",
+    "enemyHp": 100,
+    "opening": {
+      "word": "Б_Л_ТО",
+      "fullWord": "БОЛОТО",
+      "answers": [
+        "О",
+        "О"
+      ],
+      "options": [
+        "А",
+        "О",
+        "Е",
+        "У"
+      ]
+    },
+    "counter": "Клякса бьёт щупальцем!",
+    "heavyCounter": "Клякса бьёт двумя щупальцами!",
+    "heavyThreshold": 40,
+    "victory": "Победа! Под чернилами проступил круг из букв.",
+    "arena": {
+      "background": "black-lake",
+      "enemyArt": "klaksa",
+      "floor": 225,
+      "heroX": 113,
+      "enemyX": 345,
+      "heroSize": 0.83,
+      "heroRush": 33,
+      "enemyRush": 24,
+      "spellRange": 129,
+      "water": true
+    }
+  },
+  {
+    "id": "inkweaver",
+    "place": "Библиотека",
+    "enemy": "Чернилоплёт",
+    "battleName": "Битва с Чернилоплётом",
+    "enemyHp": 100,
+    "opening": {
+      "word": "П_УТ_НА",
+      "fullWord": "ПАУТИНА",
+      "answers": [
+        "А",
+        "И"
+      ],
+      "options": [
+        "О",
+        "И",
+        "А",
+        "Е"
+      ]
+    },
+    "counter": "Чернилоплёт выбрасывает паутину!",
+    "heavyCounter": "Паутинные нити оплетают рыцаря!",
+    "heavyThreshold": 40,
+    "victory": "Победа! Фиолетовые нити обрываются.",
+    "arena": {
+      "background": "library",
+      "enemyArt": "spider",
+      "floor": 226,
+      "heroX": 114,
+      "enemyX": 342,
+      "heroSize": 0.83,
+      "heroRush": 36,
+      "enemyRush": 32,
+      "spellRange": 124,
+      "entry": "ceiling",
+      "attack": "web"
+    }
+  },
+  {
+    "id": "putanik",
+    "place": "Зал Путаника",
+    "enemy": "Путаник",
+    "battleName": "Битва с Путаником",
+    "enemyHp": 120,
+    "opening": {
+      "word": "Ч_РН_ЛА",
+      "fullWord": "ЧЕРНИЛА",
+      "answers": [
+        "Е",
+        "И"
+      ],
+      "options": [
+        "Э",
+        "И",
+        "Ы",
+        "Е"
+      ]
+    },
+    "counter": "Путаник выпускает сгусток чернил!",
+    "heavyCounter": "Путаник посылает три чернильных сгустка!",
+    "heavyThreshold": 40,
+    "victory": "Победа! Капюшон спадает, а посох Путаника гаснет.",
+    "arena": {
+      "background": "cellar",
+      "enemyArt": "wizard",
+      "floor": 227,
+      "heroX": 116,
+      "enemyX": 351,
+      "heroSize": 0.88,
+      "heroRush": 40,
+      "enemyRush": 6,
+      "spellRange": 153,
+      "entry": "smoke",
+      "attack": "spell"
+    }
+  },
+  {
+    "id": "word-eater",
+    "place": "Руины замка",
+    "enemy": "Словоед",
+    "battleName": "Битва со Словоедом",
+    "enemyHp": 140,
+    "opening": {
+      "word": "П_СЛ_ДНЕЕ",
+      "fullWord": "ПОСЛЕДНЕЕ",
+      "answers": [
+        "О",
+        "Е"
+      ],
+      "options": [
+        "А",
+        "О",
+        "Ё",
+        "Е"
+      ]
+    },
+    "counter": "Словоед поднимает багровую волну!",
+    "heavyCounter": "Камень трескается под ударом Словоеда!",
+    "heavyThreshold": 60,
+    "victory": "Победа! Багровое сияние гаснет среди руин.",
+    "arena": {
+      "background": "ruins",
+      "enemyArt": "devourer",
+      "floor": 225,
+      "heroX": 111,
+      "enemyX": 345,
+      "heroSize": 0.8,
+      "heroRush": 36,
+      "enemyRush": 22,
+      "spellRange": 137,
+      "entry": "smoke",
+      "attack": "ember"
+    }
+  }
+]

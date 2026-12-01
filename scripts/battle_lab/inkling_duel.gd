@@ -13,8 +13,8 @@ const SELECT := preload("res://assets/battle_lab/sfx/select.wav")
 enum State { INTRO, WORD, SHOT, REVEAL, DODGE, SETTLE, WON, LOST }
 
 const VIEW_SIZE := Vector2i(1024, 576)
-const SHOT_TIME := 1.05
-const IMPACT_TIME := 0.68
+const SHOT_TIME := 1.18
+const IMPACT_TIME := SHOT_TIME * Arena.SHOT_HIT
 
 @onready var arena: Arena = $Arena
 @onready var hud: HUD = $HUD
@@ -32,6 +32,7 @@ var hits := 0
 var phase_index := 0
 var _settings: Dictionary
 var _wave_index := 0
+var _first_word := true
 var _state_time := 0.0
 var _struck := false
 var _last_fire := -1.0
@@ -67,6 +68,7 @@ func restart() -> void:
 	hits = 0
 	phase_index = 0
 	_wave_index = 0
+	_first_word = true
 	arena.reset_view(_settings)
 	hud.show_message("У таверны", "Кляксёныш поднимается из чернил.")
 	_enter(State.INTRO)
@@ -131,10 +133,6 @@ func speed_multiplier() -> float:
 
 
 func _begin_wave() -> void:
-	var next_phase := mini(floori(correct / float(config["words_per_phase"])), config["phases"].size() - 1)
-	if next_phase != phase_index:
-		phase_index = next_phase
-		_wave_index = 0
 	var phase_data: Dictionary = config["phases"][phase_index]
 	var patterns: Array = phase_data["patterns"]
 	var attack: Dictionary = patterns[_wave_index % patterns.size()]
@@ -142,6 +140,7 @@ func _begin_wave() -> void:
 	var standing := arena.knight.position
 	arena.start(_settings, attack, {"speed": speed_multiplier()}, float(phase_data["duration"]), false)
 	arena.knight.position = standing
+	arena.show_tracks = _first_word
 	_last_fire = -1.0
 	hud.show_defense()
 	_enter(State.DODGE)
@@ -149,7 +148,6 @@ func _begin_wave() -> void:
 
 
 func _volley_fired(at: float) -> void:
-	arena.release = 1.0
 	if at - _last_fire > 0.25:
 		_play(audio, FIRE)
 		_last_fire = at
@@ -179,9 +177,16 @@ func _wave_complete(_perfect: bool) -> void:
 
 
 func _ask() -> void:
+	var per_phase := int(config["words_per_phase"])
+	var next_phase := mini(floori(correct / float(per_phase)), config["phases"].size() - 1)
+	if next_phase != phase_index:
+		phase_index = next_phase
+		_wave_index = 0
+	_first_word = correct % per_phase == 0
 	question = words.next()
 	hud.show_word(question)
 	_enter(State.WORD)
+	_refresh()
 
 
 func _won() -> void:

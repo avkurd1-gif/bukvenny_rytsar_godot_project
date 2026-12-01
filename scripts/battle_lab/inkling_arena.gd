@@ -1,13 +1,14 @@
 extends "res://scripts/battle_lab/lab_arena.gd"
 
 const COURTYARD := preload("res://assets/battle_lab/inkling_duel/courtyard.webp")
-const KNIGHT_REAR := preload("res://assets/battle_lab/inkling_duel/knight.png")
 const INKLING := preload("res://assets/battle_lab/inkling_duel/inkling.png")
+const KnightArt := preload("res://scripts/battle_lab/inkling_knight_art.gd")
+const Lash := preload("res://scripts/battle_lab/inkling_lash.gd")
 const ORIGIN := Vector2(91, 147)
 const CUE_COLOR := Color("#d5a2f5")
 const INK_CORE := Color("#241833")
 const FLASH := Color("#fff0b6")
-const SHOT_HIT := 0.648
+const SHOT_HIT := .73
 
 var spawn_progress := 0.0
 var defeat_progress := 0.0
@@ -16,15 +17,20 @@ var flare := 0.0
 var release := 0.0
 var hurt := 0.0
 var walk := Vector2.ZERO
+var show_tracks := true
 var _clock := 0.0
-var _walk_clock := 0.0
+var _move_speed := 0.0
+var _art := KnightArt.new()
 var _spell_from := Vector2.ZERO
 var _spell_to := Vector2.ZERO
+var _spell_aim := 0.0
+var _lash_axis := Vector2.DOWN
 
 
 func reset_view(config: Dictionary) -> void:
 	stop()
 	settings = config["arena"]
+	_move_speed = float(config["hero"]["speed"])
 	bounds = Rect2(0, 0, float(settings["width"]), float(settings["height"]))
 	knight.setup(config["hero"], config["shield"], Patterns.point(settings["spawn"], bounds))
 	spawn_progress = 0.0
@@ -34,25 +40,36 @@ func reset_view(config: Dictionary) -> void:
 	flare = 0.0
 	hurt = 0.0
 	walk = Vector2.ZERO
+	show_tracks = true
+	_art.reset()
 
 
 func prepare_spell() -> void:
-	_spell_from = knight.position + Vector2(41, -96)
 	_spell_to = _enemy_feet() + Vector2(0, -39)
+	var heading := knight.position.direction_to(_spell_to)
+	_spell_aim = clampf(Vector2.UP.angle_to(heading) * .67, -.94, .94)
+	_spell_from = _art.tip_at(ORIGIN + knight.position, KnightArt.RELEASE, _spell_aim) - ORIGIN
 	spell_progress = 0.0
 	walk = Vector2.ZERO
 
 
 func step_wave(delta: float, movement: Vector2) -> void:
-	walk = movement
+	var before := knight.position
 	advance(delta, movement, false)
+	walk = ((knight.position - before) / maxf(delta * _move_speed, .001)).limit_length() if active else Vector2.ZERO
+
+
+func _launch(cue: Dictionary) -> void:
+	_lash_axis = _attack_axis(cue)
+	release = 1.0
+	super._launch(cue)
 
 
 func _process(delta: float) -> void:
 	_clock += delta
-	_walk_clock += delta * walk.length() * 18.0
+	_art.tick(delta, walk)
 	hurt = move_toward(hurt, 0.0, delta * 4.0)
-	release = move_toward(release, 0.0, delta * 3.2)
+	release = move_toward(release, 0.0, delta * 2.85)
 	flare = move_toward(flare, 0.0, delta * 2.5)
 	var zoom := 0.0
 	if spell_progress >= 0.0:
@@ -70,10 +87,13 @@ func _draw() -> void:
 		return
 	draw_set_transform(ORIGIN)
 	_draw_edges()
-	_draw_enemy()
 	for cue: Dictionary in cues:
 		if cue.get("announced", false):
-			_draw_attack_cue(cue)
+			if show_tracks:
+				_draw_attack_cue(cue)
+			elif cue["kind"] == "v":
+				_draw_lane_splashes(cue)
+	_draw_enemy(_next_attack())
 	for bullet: Dictionary in bullets:
 		_draw_ink(bullet)
 	_draw_knight()
@@ -103,39 +123,39 @@ func _enemy_feet() -> Vector2:
 	return Vector2(bounds.get_center().x, 13.0)
 
 
-func _draw_enemy() -> void:
+func _draw_enemy(cue: Dictionary) -> void:
 	var foot := _enemy_feet()
 	var height := 109.0
 	var fraction := smoothstep(0.0, .85, spawn_progress)
 	var sink := smoothstep(.2, 1.0, defeat_progress)
 	var breath := sin(_clock * 4.1)
 	var windup := 0.0
-	for cue: Dictionary in cues:
-		if cue.get("announced", false):
-			windup = maxf(windup, 1.0 - clampf((float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0))
-	height *= (1.0 + breath * .028 + windup * .13) * maxf(.12, 1.0 - sink * .87)
-	var width_scale := 1.0 + windup * .10 + release * .18 + sink * .35
+	if not cue.is_empty():
+		windup = smoothstep(0.0, 1.0, 1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue))
+	height *= (1.0 + breath * .028 + windup * .17 - release * .11) * maxf(.12, 1.0 - sink * .87)
+	var width_scale := 1.0 - windup * .06 + release * .20 + sink * .35
 	var pigment := Color.WHITE.lerp(Color("#ffd8a1"), flare * .70)
 	pigment.a = fraction * (1.0 - sink)
 	foot += Vector2(sin(_clock * 25.0) * flare * 4.0, (1.0 - fraction) * 11 - flare * 11)
 	_shadow(_enemy_feet() + Vector2(0, 5), Vector2(61 + sink * 18, 13), Color("#170f2bc4"))
 	_sprite(INKLING, foot, height, width_scale, sin(_clock * 11.0) * flare * .07, pigment)
-	if release > 0.0:
-		_draw_sparks(foot + Vector2(0, -20), 1.0 - release, 13, Color("#cf9cf8"), Color("#653b86"))
+	if windup > .02 or release > 0.0:
+		var axis := _lash_axis if release > 0.0 else _attack_axis(cue)
+		var tip := Lash.draw(self, foot + Vector2(5, -53.0), axis, windup, release)
+		if release > .13:
+			_draw_sparks(tip, 1.0 - release, 15, Color("#cf9cf8"), Color("#653b86"))
+			draw_arc(tip, 11.0 + (1.0 - release) * 29.0, 0.0, TAU, 22,
+				Color("#bc78da", release * .52), 2.0, true)
 
 
 func _draw_knight() -> void:
-	var step := sin(_walk_clock) * walk.length()
-	var sway := walk.x * .045 + step * .021
-	var lift := absf(step) * 5.0
-	if spell_progress >= 0.0:
-		sway += lerpf(-.14, .21, smoothstep(.13, .33, spell_progress)) * sin(spell_progress * PI)
 	var foot := knight.position
 	var pigment := Color.WHITE.lerp(Color("#ffd8cb"), hurt * .8)
 	if knight.invulnerability > 0.0 and floori(knight.invulnerability * 16.0) % 2 == 0:
 		pigment.a = .5
 	_shadow(foot + Vector2(0, 2), Vector2(29, 9), Color("#070d19ce"))
-	_sprite(KNIGHT_REAR, foot + Vector2(0, -lift), 106.0, 1.0, sway, pigment)
+	_art.render(self, ORIGIN + foot, pigment, spell_progress, _spell_aim)
+	draw_set_transform(ORIGIN)
 
 
 func _sprite(texture: Texture2D, foot: Vector2, height: float, width_scale: float, angle: float, tint: Color) -> void:
@@ -150,6 +170,32 @@ func _shadow(point: Vector2, radius: Vector2, tint: Color) -> void:
 	for step: int in range(24):
 		vertices.append(point + Vector2.from_angle(TAU * step / 24.0) * radius)
 	draw_colored_polygon(vertices, tint)
+
+
+func _next_attack() -> Dictionary:
+	for cue: Dictionary in cues:
+		if cue.get("announced", false):
+			return cue
+	return {}
+
+
+func _attack_axis(cue: Dictionary) -> Vector2:
+	if cue.get("kind") == "aim":
+		var source := Patterns.point(cue["origin"], bounds)
+		var target: Vector2 = cue["target"]
+		var direction := source.direction_to(target)
+		if not direction.is_zero_approx():
+			return direction
+	return Vector2.DOWN
+
+
+func _draw_lane_splashes(cue: Dictionary) -> void:
+	var ready := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
+	for origin: Vector2 in Patterns.sources(cue, bounds, _radius(cue)):
+		var entry := Vector2(origin.x, 6)
+		var pigment := Color(CUE_COLOR, .24 + ready * .57)
+		draw_arc(entry, 6.0 + ready * 9.0, .28, PI - .28, 12, pigment, 2.0, true)
+		draw_rect(Rect2(entry - Vector2(1.5, 5 + ready * 6), Vector2(3, 5)), pigment)
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
@@ -211,12 +257,13 @@ func _draw_ink(bullet: Dictionary) -> void:
 
 
 func _draw_spell() -> void:
-	if spell_progress < .19:
-		var charge := spell_progress / .19
-		_draw_sparks(_spell_from, 1.0 - charge, 14, GOLD, FLASH)
-		draw_circle(_spell_from, 10.0 + charge * 10, Color(FLASH, charge * .22), true, -1.0, true)
+	if spell_progress < KnightArt.RELEASE:
+		var charge := spell_progress / KnightArt.RELEASE
+		var tip := _art.tip_at(ORIGIN + knight.position, spell_progress, _spell_aim) - ORIGIN
+		_draw_sparks(tip, 1.0 - charge, 14, GOLD, FLASH)
+		draw_circle(tip, 8.0 + charge * 10, Color(FLASH, charge * .20), true, -1.0, true)
 	elif spell_progress < SHOT_HIT:
-		var travel := inverse_lerp(.19, SHOT_HIT, spell_progress)
+		var travel := inverse_lerp(KnightArt.RELEASE, SHOT_HIT, spell_progress)
 		var point := _spell_from.lerp(_spell_to, ease(travel, .75))
 		var axis := _spell_from.direction_to(_spell_to)
 		var normal := axis.orthogonal()

@@ -26,6 +26,7 @@ func _run() -> void:
 	_check(duel.state == State.REVEAL and duel.words.reviews.has(missed), "wrong spelling is shown and queued")
 	await _wait(State.DODGE)
 	_check(duel.health == 100 and duel.correct == 0 and duel.arena.cues[0]["speed"] == 1.0, "mistake preserves health and starting speed")
+	_check(duel.arena.show_tracks, "first word shows the trajectories even after a mistake")
 	var origin := duel.arena.knight.position
 	_touch("right", true)
 	for frame: int in range(10):
@@ -44,11 +45,22 @@ func _run() -> void:
 			await _wait(State.WON)
 			break
 		await _wait(State.DODGE)
-		_check(duel.phase_index == mini(2, floori(count / 4.0)), "four correct answers advance the phase")
+		_check(duel.phase_index == mini(2, floori((count - 1) / 4.0)), "the wave belongs to the answered word's phase")
+		_check(duel.arena.show_tracks == (count % 4 == 1), "only the first word of each phase shows trajectories")
 		_check(is_equal_approx(duel.arena.cues[0]["speed"], 1.0 + .03 * count), "each correct answer adds exactly 3 percent")
 		await _wait(State.WORD)
+		_check(duel.phase_index == mini(2, floori(count / 4.0)), "next word opens the next phase after four correct answers")
 		if count == 2:
 			_check(duel.question["fullWord"] == missed, "word returns after two other questions")
+		if count == 5:
+			for letter: String in duel.question["options"]:
+				if letter != duel.question["answers"][0]:
+					duel.answer(letter)
+					break
+			await _wait(State.DODGE)
+			_check(not duel.arena.show_tracks and is_equal_approx(duel.arena.cues[0]["speed"], 1.15),
+				"a later mistake neither restores trajectories nor increases speed")
+			await _wait(State.WORD)
 	_check(duel.state == State.WON and duel.correct == 12 and not duel.arena.active, "twelfth answer wins without another wave")
 	duel.restart()
 	await _wait(State.WORD)

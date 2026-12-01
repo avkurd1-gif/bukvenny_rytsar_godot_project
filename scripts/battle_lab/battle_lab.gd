@@ -1,0 +1,330 @@
+extends Control
+
+enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, BETWEEN, VICTORY, DEFEAT }
+
+const View := preload("res://scripts/battle_lab/lab_view.gd")
+const Words := preload("res://scripts/battle_lab/lab_words.gd")
+const DictionarySource := preload("res://scripts/word_manager.gd")
+const BALANCE := "res://data/battle_lab/balance.json"
+const SFX := {
+	"select": preload("res://assets/battle_lab/sfx/select.wav"),
+	"gold": preload("res://assets/battle_lab/sfx/gold.wav"),
+	"ink": preload("res://assets/battle_lab/sfx/ink.wav"),
+	"victory": preload("res://assets/battle_lab/sfx/victory.wav"),
+}
+
+@onready var view: View = $View
+@onready var audio: AudioStreamPlayer = $Audio
+
+var config: Dictionary
+var words := Words.new()
+var question: Dictionary = {}
+var phase := Phase.MENU
+var enemy_index := 0
+var enemy_hp := 0
+var hero_hp := 0
+var light := 0
+var errors := 0
+var control_errors := 0
+var blocks := 0
+var perfects := 0
+var pattern := ""
+var _start_hp := 0
+var _start_light := 0
+var _difficulty: Dictionary
+var _force_pattern := ""
+var _pattern_index := 0
+var _sequential := false
+var _immortal := false
+var _hitboxes := false
+var _debug := false
+var _power_selected := false
+var _powered_strike := false
+var _struck := false
+var _elapsed := 0.0
+var _round_miss := ""
+
+
+func _ready() -> void:
+	config = JSON.parse_string(FileAccess.get_file_as_string(BALANCE)) as Dictionary
+	var source := DictionarySource.new()
+	if not source.load_database():
+		push_error("Battle Lab: не удалось загрузить базу слов.")
+	var empty: Array[String] = []
+	words.setup(config["words"], source.get_words_for_letters(empty))
+	view.build(config)
+	view.start_requested.connect(start_run)
+	view.answered.connect(answer)
+	view.power_changed.connect(_toggle_power)
+	view.restart_requested.connect(restart_enemy)
+	view.next_requested.connect(next_enemy)
+	view.menu_requested.connect(open_menu)
+	view.quit_requested.connect(get_tree().quit)
+	view.action_requested.connect(_advance_outcome)
+	view.arena.hit.connect(_hit)
+	view.arena.blocked.connect(_block)
+	view.arena.completed.connect(_defense_completed)
+	get_window().size_changed.connect(_fit_window)
+	_fit_window()
+
+
+func _fit_window() -> void:
+	var window := get_window()
+	var logical := Vector2i(480, 720) if window.size.x < window.size.y else Vector2i(960, 650)
+	if window.content_scale_size != logical:
+		window.content_scale_size = logical
+
+
+func start_run(index: int, difficulty: int, forced: String, sequential: bool, immortal: bool, hitboxes: bool, debug: bool) -> void:
+	_difficulty = config["difficulties"][difficulty]
+	_force_pattern = forced
+	_sequential = sequential
+	_immortal = immortal
+	_hitboxes = hitboxes
+	_debug = debug
+	errors = 0
+	control_errors = 0
+	blocks = 0
+	perfects = 0
+	hero_hp = int(config["hero"]["hp"])
+	light = 0
+	words.reset()
+	_begin_enemy(index)
+
+
+func _begin_enemy(index: int) -> void:
+	enemy_index = index
+	_start_hp = hero_hp
+	_start_light = light
+	restart_enemy()
+
+
+func restart_enemy() -> void:
+	if phase == Phase.MENU and _difficulty.is_empty():
+		return
+	view.arena.stop()
+	hero_hp = _start_hp
+	light = _start_light
+	enemy_hp = int(_enemy()["hp"])
+	_pattern_index = 0
+	pattern = ""
+	_round_miss = ""
+	_enter(Phase.INTRO)
+	view.show_battle(_debug)
+	view.word_box.hide()
+	view.next.visible = not _sequential and _has_next()
+	view.banner.enemy_tint = Color(_enemy()["tint"])
+	view.banner.set_animation("notice", 0.0)
+	view.transition(0.0)
+	view.status.text = "Кляксёныш заметил рыцаря."
+	_refresh()
+
+
+func next_enemy() -> void:
+	if phase == Phase.MENU or not _has_next() or (_sequential and phase != Phase.VICTORY):
+		return
+	_force_pattern = ""
+	if not _sequential:
+		hero_hp = int(config["hero"]["hp"])
+		light = 0
+	_begin_enemy(enemy_index + 1)
+
+
+func open_menu() -> void:
+	view.arena.stop()
+	audio.stop()
+	_enter(Phase.MENU)
+	view.show_menu()
+
+
+func _show_word() -> void:
+	_enter(Phase.WORD)
+	question = words.next()
+	_power_selected = false
+	_round_miss = ""
+	view.banner.set_animation("", 0.0)
+	view.question(question, light, int(config["light"]["powered_cost"]))
+	_refresh()
+
+
+func _toggle_power(enabled: bool) -> void:
+	_power_selected = enabled
+
+
+func answer(letter: String) -> void:
+	if phase != Phase.WORD or not question["options"].has(letter):
+		return
+	_cue("select")
+	var correct: bool = letter == question["answers"][0]
+	if correct:
+		var cost := int(config["light"]["powered_cost"])
+		_powered_strike = _power_selected and light >= cost
+		if _powered_strike:
+			light -= cost
+		_gain(int(config["light"]["correct_gain"]))
+		_struck = false
+		_enter(Phase.STRIKE)
+		view.banner.set_animation("strike", 0.0, _powered_strike)
+	else:
+		errors += 1
+		_round_miss = question["fullWord"]
+		words.remember(question)
+		_powered_strike = false
+		_enter(Phase.REVEAL)
+	view.reveal(question["fullWord"], correct, _powered_strike)
+	_refresh()
+
+
+func _begin_defense() -> void:
+	var available: Array = _enemy()["patterns"]
+	pattern = _force_pattern if available.has(_force_pattern) else available[_pattern_index % available.size()]
+	_pattern_index += 1
+	var definition: Dictionary = config["patterns"][pattern]
+	_enter(Phase.DEFENSE)
+	view.banner.set_animation("defense", 0.0)
+	view.defense(definition["name"])
+	view.arena.start(config, definition, _difficulty, float(_enemy()["duration"]), _hitboxes)
+	_cue("ink")
+	_refresh()
+
+
+func _hit() -> void:
+	if phase != Phase.DEFENSE:
+		return
+	control_errors += 1
+	if not _immortal:
+		hero_hp = maxi(0, hero_hp - int(config["arena"]["projectile_damage"]))
+	if hero_hp == 0:
+		view.arena.stop()
+		_enter(Phase.DEFEAT)
+		view.banner.set_animation("", 0.0)
+		view.outcome("Поражение", "Орфографических ошибок: %s · попаданий: %s" % [errors, control_errors], false)
+	_refresh()
+
+
+func _block() -> void:
+	blocks += 1
+	_gain(int(config["shield"]["light_per_block"]))
+	_cue("select")
+	_refresh()
+
+
+func _defense_completed(perfect: bool) -> void:
+	_enter(Phase.BETWEEN)
+	view.arena.stop()
+	if perfect:
+		perfects += 1
+		_gain(int(config["light"]["perfect_gain"]))
+	view.status.text = "Безупречная защита" if perfect else "Контратака закончилась"
+	_refresh()
+
+
+func _victory() -> void:
+	_enter(Phase.VICTORY)
+	view.banner.set_animation("victory", 0.0)
+	_cue("victory")
+	view.outcome("Победа", "Орфографических ошибок: %s · попаданий: %s · блоков: %s" % [errors, control_errors, blocks], _has_next())
+	_refresh()
+
+
+func _advance_outcome() -> void:
+	if phase == Phase.VICTORY and _has_next():
+		next_enemy()
+	elif phase in [Phase.VICTORY, Phase.DEFEAT]:
+		open_menu()
+
+
+func _physics_process(delta: float) -> void:
+	if phase == Phase.MENU:
+		return
+	_elapsed += delta
+	var timing: Dictionary = config["timing"]
+	match phase:
+		Phase.INTRO:
+			var progress := _elapsed / float(timing["intro"])
+			view.banner.set_animation("notice", progress)
+			view.transition(progress)
+			if _elapsed >= float(timing["intro"]):
+				_show_word()
+		Phase.STRIKE:
+			var duration := float(timing["strike"])
+			var impact := float(timing["impact"])
+			view.banner.set_animation("strike", _elapsed / duration, _powered_strike, impact / duration)
+			if not _struck and _elapsed >= impact:
+				_struck = true
+				var key := "powered_damage" if _powered_strike else "sword_damage"
+				enemy_hp = maxi(0, enemy_hp - int(config["hero"][key]))
+				_cue("gold")
+				_refresh()
+			if _elapsed >= duration:
+				if enemy_hp == 0:
+					_victory()
+				else:
+					_begin_defense()
+		Phase.REVEAL:
+			if _elapsed >= float(timing["wrong_answer"]):
+				_begin_defense()
+		Phase.DEFENSE:
+			view.arena.advance(delta, view.direction(), view.guard_held())
+			if phase == Phase.DEFENSE:
+				var remaining := maxf(0.0, view.arena.duration - view.arena.elapsed)
+				var feedback := (" · " + _round_miss) if not _round_miss.is_empty() and _elapsed < 2.0 else ""
+				view.status.text = "%s · %.1f с%s" % [config["patterns"][pattern]["name"], remaining, feedback]
+				_refresh_debug()
+		Phase.BETWEEN:
+			if _elapsed >= float(timing["between"]):
+				_show_word()
+		Phase.VICTORY:
+			view.banner.set_animation("victory", _elapsed / .70)
+
+
+func _refresh() -> void:
+	view.vitals(hero_hp, enemy_hp, int(_enemy()["hp"]), light, int(config["light"]["capacity"]), _enemy()["name"])
+	_refresh_debug()
+
+
+func _refresh_debug() -> void:
+	if not _debug:
+		return
+	view.debug_text.text = "%s · %s · %s снарядов · %s луж\nОрфография %s · попадания %s · блоки %s · чистые фазы %s · к повтору %s" % [
+		Phase.keys()[phase], pattern if not pattern.is_empty() else "—", view.arena.bullets.size(), view.arena.puddles.size(),
+		errors, control_errors, blocks, perfects, words.reviews.size(),
+	]
+
+
+func _enter(next_phase: Phase) -> void:
+	phase = next_phase
+	_elapsed = 0.0
+
+
+func _gain(amount: int) -> void:
+	light = mini(int(config["light"]["capacity"]), light + amount)
+
+
+func _enemy() -> Dictionary:
+	return config["enemies"][enemy_index]
+
+
+func _has_next() -> bool:
+	return enemy_index + 1 < config["enemies"].size()
+
+
+func _cue(key: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	audio.stream = SFX[key]
+	audio.play()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_ESCAPE and phase != Phase.MENU:
+		open_menu()
+	elif phase == Phase.WORD:
+		if event.keycode >= KEY_1 and event.keycode <= KEY_6:
+			var index: int = event.keycode - KEY_1
+			if index < question["options"].size():
+				answer(question["options"][index])
+		elif event.unicode != 0:
+			answer(String.chr(event.unicode).to_upper())

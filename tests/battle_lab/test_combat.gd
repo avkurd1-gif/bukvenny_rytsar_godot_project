@@ -14,7 +14,7 @@ func _run() -> void:
 	lab = current_scene
 	await process_frame
 	_check(lab.words.pool.size() == 28, "28 words from the existing dictionary")
-	_check(lab.view.mode_pick.is_item_disabled(1) and lab.view.mode_pick.is_item_disabled(2), "future modes are inactive")
+	_check(not lab.view.mode_pick.is_item_disabled(1) and lab.view.mode_pick.is_item_disabled(2), "hunt is available and the future tactical mode is inactive")
 	lab.words.reset()
 	var first := lab.words.next()
 	lab.words.remember(first)

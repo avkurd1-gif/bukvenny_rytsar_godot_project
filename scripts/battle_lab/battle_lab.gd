@@ -1,6 +1,6 @@
 extends Control
 
-enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, BETWEEN, VICTORY, DEFEAT }
+enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY, DEFEAT }
 
 const View := preload("res://scripts/battle_lab/lab_view.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
@@ -35,6 +35,7 @@ var _difficulty: Dictionary
 var _force_pattern := ""
 var _pattern_index := 0
 var _sequential := false
+var _hunt_mode := false
 var _immortal := false
 var _hitboxes := false
 var _debug := false
@@ -53,6 +54,8 @@ func _ready() -> void:
 	var empty: Array[String] = []
 	words.setup(config["words"], source.get_words_for_letters(empty))
 	view.build(config)
+	if OS.get_cmdline_user_args().has("--battle-lab-mode=b"):
+		view.mode_pick.select(1)
 	view.start_requested.connect(start_run)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
@@ -66,6 +69,7 @@ func _ready() -> void:
 	view.arena.completed.connect(_defense_completed)
 	view.arena.volley_warned.connect(view.banner.warn_volley)
 	view.arena.volley_fired.connect(view.banner.fire_volley)
+	view.arena.rune_collected.connect(answer)
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()
 
@@ -77,13 +81,14 @@ func _fit_window() -> void:
 		window.content_scale_size = logical
 
 
-func start_run(index: int, difficulty: int, forced: String, sequential: bool, immortal: bool, hitboxes: bool, debug: bool) -> void:
+func start_run(index: int, difficulty: int, forced: String, sequential: bool, immortal: bool, hitboxes: bool, debug: bool, mode := 0) -> void:
 	_difficulty = config["difficulties"][difficulty]
 	_force_pattern = forced
 	_sequential = sequential
 	_immortal = immortal
 	_hitboxes = hitboxes
 	_debug = debug
+	_hunt_mode = mode == 1
 	errors = 0
 	control_errors = 0
 	blocks = 0
@@ -140,12 +145,15 @@ func open_menu() -> void:
 
 
 func _show_word() -> void:
-	_enter(Phase.WORD)
 	question = words.next()
 	_power_selected = false
 	_round_miss = ""
 	view.banner.set_animation("", 0.0)
-	view.question(question, light, int(config["light"]["powered_cost"]))
+	if _hunt_mode:
+		_begin_arena(question["options"])
+	else:
+		_enter(Phase.WORD)
+		view.question(question, light, int(config["light"]["powered_cost"]))
 	_refresh()
 
 
@@ -154,7 +162,7 @@ func _toggle_power(enabled: bool) -> void:
 
 
 func answer(letter: String) -> void:
-	if phase != Phase.WORD or not question["options"].has(letter):
+	if phase not in [Phase.WORD, Phase.HUNT] or not question["options"].has(letter):
 		return
 	_cue("select")
 	var correct: bool = letter == question["answers"][0]
@@ -177,21 +185,24 @@ func answer(letter: String) -> void:
 	_refresh()
 
 
-func _begin_defense() -> void:
+func _begin_arena(letters: Array = []) -> void:
 	var available: Array = _enemy()["patterns"]
 	pattern = _force_pattern if available.has(_force_pattern) else available[_pattern_index % available.size()]
 	_pattern_index += 1
 	var definition: Dictionary = config["patterns"][pattern]
-	_enter(Phase.DEFENSE)
+	_enter(Phase.DEFENSE if letters.is_empty() else Phase.HUNT)
 	view.banner.set_animation("defense", 0.0)
-	view.defense(definition["name"])
-	view.arena.start(config, definition, _difficulty, float(_enemy()["duration"]), _hitboxes)
+	if letters.is_empty():
+		view.defense(definition["name"])
+	else:
+		view.hunt_question(question)
+	view.arena.start(config, definition, _difficulty, float(_enemy()["duration"]), _hitboxes, letters)
 	_cue("ink")
 	_refresh()
 
 
 func _hit() -> void:
-	if phase != Phase.DEFENSE:
+	if phase not in [Phase.DEFENSE, Phase.HUNT]:
 		return
 	control_errors += 1
 	if not _immortal:
@@ -212,12 +223,13 @@ func _block() -> void:
 
 
 func _defense_completed(perfect: bool) -> void:
-	_enter(Phase.BETWEEN)
-	view.arena.stop()
 	if perfect:
 		perfects += 1
 		_gain(int(config["light"]["perfect_gain"]))
-	view.status.text = "Безупречная защита" if perfect else "Контратака закончилась"
+	if phase == Phase.DEFENSE:
+		_enter(Phase.BETWEEN)
+		view.arena.stop()
+		view.status.text = "Безупречная защита" if perfect else "Контратака закончилась"
 	_refresh()
 
 
@@ -261,19 +273,25 @@ func _physics_process(delta: float) -> void:
 			if _elapsed >= duration:
 				if enemy_hp == 0:
 					_victory()
+				elif _hunt_mode:
+					_show_word()
 				else:
-					_begin_defense()
+					_begin_arena()
 		Phase.REVEAL:
 			if _elapsed >= float(timing["wrong_answer"]):
-				_begin_defense()
-		Phase.DEFENSE:
+				if _hunt_mode:
+					_show_word()
+				else:
+					_begin_arena()
+		Phase.DEFENSE, Phase.HUNT:
 			view.arena.advance(delta, view.direction(), view.guard_held())
-			if phase == Phase.DEFENSE:
+			if phase in [Phase.DEFENSE, Phase.HUNT]:
 				view.banner.defense_time = view.arena.elapsed
+			if phase == Phase.DEFENSE:
 				var remaining := maxf(0.0, view.arena.duration - view.arena.elapsed)
 				var feedback := (" · " + _round_miss) if not _round_miss.is_empty() and _elapsed < 2.0 else ""
 				view.status.text = "%s · %.1f с%s" % [config["patterns"][pattern]["name"], remaining, feedback]
-				_refresh_debug()
+			_refresh_debug()
 		Phase.BETWEEN:
 			if _elapsed >= float(timing["between"]):
 				_show_word()

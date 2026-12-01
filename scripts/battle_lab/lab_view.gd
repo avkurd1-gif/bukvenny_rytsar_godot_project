@@ -1,6 +1,6 @@
 extends Control
 
-signal start_requested(enemy: int, difficulty: int, pattern: String, sequence: bool, immortal: bool, hitboxes: bool, debug: bool)
+signal start_requested(enemy: int, difficulty: int, pattern: String, sequence: bool, immortal: bool, hitboxes: bool, debug: bool, mode: int)
 signal answered(letter: String)
 signal power_changed(enabled: bool)
 signal action_requested
@@ -37,6 +37,7 @@ var feedback: Label
 var word_box: VBoxContainer
 var controls: HFlowContainer
 var power: CheckButton
+var hunt_power: CheckButton
 var advance: Button
 var next: Button
 var _config: Dictionary
@@ -95,8 +96,7 @@ func _build_menu() -> void:
 	title.add_theme_color_override("font_color", GOLD)
 	_label(menu, "Буквенный рыцарь · испытание боевой системы", 16)
 	enemy_pick = _picker(menu, "Противник", ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку"])
-	mode_pick = _picker(menu, "Режим", ["A · Классический бой", "B · Охота за буквами (позже)", "C · Тактическое слово (позже)"])
-	mode_pick.set_item_disabled(1, true)
+	mode_pick = _picker(menu, "Режим", ["A · Классический бой", "B · Охота за буквами", "C · Тактическое слово (позже)"])
 	mode_pick.set_item_disabled(2, true)
 	pattern_pick = _picker(menu, "Паттерн", [])
 	var difficulty_names: Array[String] = []
@@ -136,7 +136,7 @@ func _start() -> void:
 	var sequential: bool = enemy_pick.selected == _config["enemies"].size()
 	start_requested.emit(0 if sequential else enemy_pick.selected, difficulty_pick.selected,
 		String(pattern_pick.get_item_metadata(pattern_pick.selected)), sequential, immortal_toggle.button_pressed,
-		hitbox_toggle.button_pressed, debug_toggle.button_pressed)
+		hitbox_toggle.button_pressed, debug_toggle.button_pressed, mode_pick.selected)
 
 
 func _build_battle() -> void:
@@ -200,6 +200,8 @@ func _build_battle() -> void:
 			button.icon = _arrow_icon(directions[key])
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_inputs[key] = button
+	hunt_power = _check(battle, "Усилить удар · %s Света" % int(_config["light"]["powered_cost"]))
+	hunt_power.toggled.connect(power_changed.emit)
 	debug_text = _label(battle, "", 13)
 
 
@@ -222,6 +224,9 @@ func show_word_box() -> void:
 	_fingers.clear()
 	arena.hide()
 	controls.hide()
+	hunt_power.hide()
+	status.add_theme_font_size_override("font_size", 15)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	word_box.show()
 
 
@@ -253,6 +258,8 @@ func transition(progress: float) -> void:
 
 
 func reveal(word: String, correct: bool, powered: bool) -> void:
+	show_word_box()
+	advance.hide()
 	letters.hide()
 	power.hide()
 	prompt.text = word
@@ -263,9 +270,19 @@ func reveal(word: String, correct: bool, powered: bool) -> void:
 
 func defense(title: String) -> void:
 	word_box.hide()
+	hunt_power.hide()
 	status.text = title
 	arena.show()
 	controls.show()
+
+
+func hunt_question(data: Dictionary) -> void:
+	_veil.hide()
+	defense(data["word"])
+	status.add_theme_font_size_override("font_size", 28)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hunt_power.set_pressed_no_signal(false)
+	hunt_power.show()
 
 
 func outcome(title: String, detail: String, can_advance: bool) -> void:
@@ -285,6 +302,7 @@ func vitals(hero_hp: int, enemy_hp: int, max_enemy: int, current_light: int, max
 	hp.text = "Рыцарь  %s / %s" % [hero_hp, int(_config["hero"]["hp"])]
 	opponent.text = "%s  ·  %s / %s" % [enemy_name, enemy_hp, max_enemy]
 	light.text = "Свет Первой Буквы  %s / %s" % [current_light, max_light]
+	hunt_power.disabled = current_light < int(_config["light"]["powered_cost"])
 
 
 func _arrow_icon(direction: Vector2i) -> ImageTexture:

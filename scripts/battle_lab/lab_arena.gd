@@ -5,6 +5,7 @@ signal blocked
 signal completed(perfect: bool)
 signal volley_warned(fire_at: float)
 signal volley_fired(at: float)
+signal rune_collected(letter: String)
 
 const Knight := preload("res://scripts/battle_lab/lab_knight.gd")
 const Patterns := preload("res://scripts/battle_lab/lab_patterns.gd")
@@ -18,15 +19,22 @@ var settings: Dictionary
 var cues: Array[Dictionary] = []
 var bullets: Array[Dictionary] = []
 var puddles: Array[Dictionary] = []
+var runes: Array[Dictionary] = []
 var elapsed := 0.0
 var duration := 0.0
 var active := false
 var hitboxes := false
 var hit_count := 0
 var _block_flash := 0.0
+var _hunt_settings: Dictionary = {}
+var _hunt_pattern: Dictionary = {}
+var _hunt_difficulty: Dictionary = {}
+var _hunt_timing: Dictionary = {}
+var _wave_end := 0.0
+var _wave_hits := 0
 
 
-func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, seconds: float, debug_hitboxes: bool) -> void:
+func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, seconds: float, debug_hitboxes: bool, letters: Array = []) -> void:
 	settings = config["arena"]
 	bounds = Rect2(Vector2.ZERO, Vector2(float(settings["width"]), float(settings["height"])))
 	duration = seconds
@@ -36,7 +44,19 @@ func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, s
 	_block_flash = 0.0
 	bullets.clear()
 	puddles.clear()
-	cues = Patterns.schedule(definition, difficulty, config["timing"], duration)
+	runes.clear()
+	_wave_end = duration
+	_wave_hits = 0
+	var timing: Dictionary = config["timing"]
+	if not letters.is_empty():
+		_hunt_settings = config["hunt"]
+		_hunt_pattern = definition
+		_hunt_difficulty = difficulty
+		_hunt_timing = timing.duplicate()
+		_hunt_timing["first_shot"] = _hunt_settings["first_shot"]
+		timing = _hunt_timing
+		_place_runes(letters)
+	cues = Patterns.schedule(definition, difficulty, timing, duration)
 	knight.setup(config["hero"], config["shield"], Patterns.point(settings["spawn"], bounds))
 	active = true
 	queue_redraw()
@@ -47,6 +67,7 @@ func stop() -> void:
 	cues.clear()
 	bullets.clear()
 	puddles.clear()
+	runes.clear()
 	queue_redraw()
 
 
@@ -75,10 +96,40 @@ func advance(delta: float, axis: Vector2, shield_held: bool) -> void:
 	_tick_puddles(delta)
 	if not active:
 		return
+	for rune: Dictionary in runes:
+		if knight.position.distance_to(rune["position"]) <= knight.radius + float(_hunt_settings["pickup_radius"]):
+			var letter: String = rune["letter"]
+			stop()
+			rune_collected.emit(letter)
+			return
 	queue_redraw()
-	if elapsed >= duration:
-		active = false
-		completed.emit(hit_count == 0)
+	if elapsed >= _wave_end:
+		if runes.is_empty():
+			active = false
+			completed.emit(hit_count == 0)
+		else:
+			_repeat_wave()
+
+
+func _place_runes(letters: Array) -> void:
+	var margin := float(_hunt_settings["rune_margin"])
+	var height := float(_hunt_settings["rune_y"])
+	for index: int in letters.size():
+		var x := lerpf(margin, 1.0 - margin, float(index) / maxi(1, letters.size() - 1))
+		runes.append({"position": bounds.position + Vector2(x, height) * bounds.size, "letter": String(letters[index])})
+
+
+func _repeat_wave() -> void:
+	var perfect := _wave_hits == hit_count
+	_wave_hits = hit_count
+	bullets.clear()
+	puddles.clear()
+	cues = Patterns.schedule(_hunt_pattern, _hunt_difficulty, _hunt_timing, duration)
+	var restart_at := elapsed + float(_hunt_settings["wave_pause"])
+	for cue: Dictionary in cues:
+		cue["at"] += restart_at
+	_wave_end = restart_at + duration
+	completed.emit(perfect)
 
 
 func _launch(cue: Dictionary) -> void:
@@ -192,6 +243,8 @@ func _draw() -> void:
 		draw_rect(Rect2(at - Vector2(radius * .42, radius * .48), Vector2(3, 3)), Color("#e2b9ff"))
 		if hitboxes:
 			draw_arc(at, radius, 0, TAU, 18, Color.CORAL if bullet["blockable"] else Color.RED, 1)
+	for rune: Dictionary in runes:
+		_draw_rune(rune)
 	if knight.invulnerability <= 0.0 or floori(knight.invulnerability * 15) % 2 == 0:
 		draw_texture_rect(HERO, Rect2(knight.position - Vector2(18, 19), Vector2(36, 31)), false)
 	if knight.guarding:
@@ -199,6 +252,21 @@ func _draw() -> void:
 	if hitboxes:
 		draw_arc(knight.position, knight.radius, 0, TAU, 20, Color.GREEN_YELLOW, 1)
 	draw_rect(bounds, Color("#d6b7ef"), false, 2)
+
+
+func _draw_rune(rune: Dictionary) -> void:
+	var at: Vector2 = rune["position"]
+	var radius := float(_hunt_settings["pickup_radius"])
+	var tile := Rect2(at - Vector2.ONE * (radius + 2.0), Vector2.ONE * (radius + 2.0) * 2.0)
+	draw_rect(tile, Color("#182537"))
+	draw_rect(tile, Color("#efcb8d"), false, 1.5)
+	var font := ThemeDB.fallback_font
+	var letter: String = rune["letter"]
+	var text_size := 19
+	var width := font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+	draw_string(font, Vector2(at.x - width * .5, at.y + 7.0), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, GOLD)
+	if hitboxes:
+		draw_arc(at, radius, 0, TAU, 20, Color.GOLD, 1)
 
 
 func _draw_warning(cue: Dictionary) -> void:

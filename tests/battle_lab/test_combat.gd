@@ -54,6 +54,12 @@ func _run() -> void:
 	# Stay under the first heavy drop with the shield raised.
 	lab.view.arena.knight.position = Vector2(lab.view.arena.bounds.get_center().x, 93)
 	_send_touch("guard", 2, true)
+	await _await_defense_time(.30)
+	_check(lab.view.banner.enemy_pose() == &"windup" and lab.view.arena.bullets.is_empty(), "visible warning starts the monster windup")
+	await _await_defense_time(.74)
+	_check(lab.view.banner.enemy_pose() == &"swing" and not lab.view.arena.bullets.is_empty(), "the monster attacks on the actual projectile release")
+	await _await_defense_time(1.00)
+	_check(lab.view.banner.enemy_pose() == &"recovery", "monster settles after release")
 	await _frames(140)
 	_check(lab.blocks > 0 and lab.light > 0 and lab.hero_hp == 100, "shield blocks the heavy shot and gives Light")
 	lab.view.arena.puddles.append({"position": lab.view.arena.knight.position, "time": 1.2})
@@ -64,6 +70,8 @@ func _run() -> void:
 	lab.light = int(lab.config["light"]["powered_cost"])
 	lab._toggle_power(true)
 	_correct()
+	await _frames(30)
+	_check(lab.view.banner.enemy_pose() == &"hit", "sword contact plays the monster hit pose")
 	await _await_phase(Lab.Phase.DEFENSE)
 	_check(lab.enemy_hp == 30 and lab.light == 1, "powered sword spends 3, damages 30 and earns 1")
 	lab.restart_enemy()
@@ -94,6 +102,7 @@ func _run() -> void:
 					break
 				await physics_frame
 		_check(lab.phase == Lab.Phase.VICTORY and lab.enemy_hp == 0, "win encounter %s" % (enemy + 1))
+		_check(lab.view.banner.enemy_pose() == &"down", "defeat animation starts with the fall")
 		_check(lab.hero_hp == 100, "immortality holds despite collisions")
 		lab._advance_outcome()
 	_check(lab.phase == Lab.Phase.MENU, "sequence ends at lab")
@@ -136,6 +145,13 @@ func _await_phase(wanted: int) -> void:
 func _frames(count: int) -> void:
 	for frame: int in count:
 		await physics_frame
+
+func _await_defense_time(seconds: float) -> void:
+	for frame: int in range(120):
+		if lab.view.arena.elapsed >= seconds:
+			return
+		await physics_frame
+	_check(false, "defense clock reached its expected cue")
 
 func _check(ok: bool, subject: String) -> void:
 	if not ok:

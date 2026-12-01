@@ -3,6 +3,8 @@ extends Control
 signal hit
 signal blocked
 signal completed(perfect: bool)
+signal volley_warned(fire_at: float)
+signal volley_fired(at: float)
 
 const Knight := preload("res://scripts/battle_lab/lab_knight.gd")
 const Patterns := preload("res://scripts/battle_lab/lab_patterns.gd")
@@ -58,11 +60,15 @@ func advance(delta: float, axis: Vector2, shield_held: bool) -> void:
 		var cue := cues[index]
 		if elapsed < float(cue["at"]) - float(settings["warning"]):
 			continue
-		if cue["kind"] == "aim" and not cue.has("target"):
-			cue["target"] = knight.position
+		if not cue.get("announced", false):
+			cue["announced"] = true
+			if cue["kind"] == "aim":
+				cue["target"] = knight.position
+			volley_warned.emit(float(cue["at"]))
 		if elapsed >= float(cue["at"]):
 			cues.remove_at(index)
 			_launch(cue)
+			volley_fired.emit(elapsed)
 	_tick_bullets(delta)
 	if not active:
 		return

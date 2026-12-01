@@ -148,7 +148,7 @@ func _build_battle() -> void:
 	opponent = _label(battle, "", 17)
 	banner = Banner.new()
 	banner.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	banner.custom_minimum_size.y = 126
+	banner.custom_minimum_size.y = 142
 	battle.add_child(banner)
 	status = _label(battle, "", 15)
 	status.custom_minimum_size.y = 22

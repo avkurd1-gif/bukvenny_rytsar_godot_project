@@ -64,6 +64,8 @@ func _ready() -> void:
 	view.arena.hit.connect(_hit)
 	view.arena.blocked.connect(_block)
 	view.arena.completed.connect(_defense_completed)
+	view.arena.volley_warned.connect(view.banner.warn_volley)
+	view.arena.volley_fired.connect(view.banner.fire_volley)
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()
 
@@ -267,6 +269,7 @@ func _physics_process(delta: float) -> void:
 		Phase.DEFENSE:
 			view.arena.advance(delta, view.direction(), view.guard_held())
 			if phase == Phase.DEFENSE:
+				view.banner.defense_time = view.arena.elapsed
 				var remaining := maxf(0.0, view.arena.duration - view.arena.elapsed)
 				var feedback := (" · " + _round_miss) if not _round_miss.is_empty() and _elapsed < 2.0 else ""
 				view.status.text = "%s · %.1f с%s" % [config["patterns"][pattern]["name"], remaining, feedback]

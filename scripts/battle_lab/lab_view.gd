@@ -189,11 +189,16 @@ func _build_battle() -> void:
 	controls.alignment = FlowContainer.ALIGNMENT_CENTER
 	control_slot.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var captions := {"left": "←", "up": "↑", "down": "↓", "right": "→", "guard": "Щит"}
+	var captions := {"left": "Влево", "up": "Вверх", "down": "Вниз", "right": "Вправо", "guard": "Щит"}
+	var directions := {"left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN, "right": Vector2i.RIGHT}
 	for key: String in captions:
-		var button := _button(controls, captions[key], Callable())
+		var button := _button(controls, captions[key] if key == "guard" else "", Callable())
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size.x = 82 if key == "guard" else 48
+		button.tooltip_text = captions[key]
+		if directions.has(key):
+			button.icon = _arrow_icon(directions[key])
+			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_inputs[key] = button
 	debug_text = _label(battle, "", 13)
 
@@ -279,7 +284,18 @@ func outcome(title: String, detail: String, can_advance: bool) -> void:
 func vitals(hero_hp: int, enemy_hp: int, max_enemy: int, current_light: int, max_light: int, enemy_name: String) -> void:
 	hp.text = "Рыцарь  %s / %s" % [hero_hp, int(_config["hero"]["hp"])]
 	opponent.text = "%s  ·  %s / %s" % [enemy_name, enemy_hp, max_enemy]
-	light.text = "Свет Первой Буквы  %s%s" % ["◆".repeat(current_light), "◇".repeat(max_light - current_light)]
+	light.text = "Свет Первой Буквы  %s / %s" % [current_light, max_light]
+
+
+func _arrow_icon(direction: Vector2i) -> ImageTexture:
+	var icon := Image.create_empty(17, 17, false, Image.FORMAT_RGBA8)
+	var perpendicular := Vector2i(-direction.y, direction.x)
+	for x: int in range(-6, 7):
+		var half_width := 1 if x < 0 else 6 - x
+		for y: int in range(-half_width, half_width + 1):
+			var pixel := Vector2i(8, 8) + direction * x + perpendicular * y
+			icon.set_pixel(pixel.x, pixel.y, PALE)
+	return ImageTexture.create_from_image(icon)
 
 
 func direction() -> Vector2:

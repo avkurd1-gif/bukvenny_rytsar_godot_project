@@ -1,0 +1,221 @@
+extends Control
+
+const Arena := preload("res://scripts/battle_lab/inkling_arena.gd")
+const HUD := preload("res://scripts/battle_lab/inkling_hud.gd")
+const Words := preload("res://scripts/battle_lab/lab_words.gd")
+const Source := preload("res://scripts/word_manager.gd")
+const DATA := "res://data/battle_lab/inkling_duel.json"
+const SHOT := preload("res://assets/battle_lab/sfx/gold.wav")
+const FIRE := preload("res://assets/battle_lab/sfx/ink.wav")
+const WIN := preload("res://assets/battle_lab/sfx/victory.wav")
+const SELECT := preload("res://assets/battle_lab/sfx/select.wav")
+
+enum State { INTRO, WORD, SHOT, REVEAL, DODGE, SETTLE, WON, LOST }
+
+const VIEW_SIZE := Vector2i(1024, 576)
+const SHOT_TIME := 1.05
+const IMPACT_TIME := 0.68
+
+@onready var arena: Arena = $Arena
+@onready var hud: HUD = $HUD
+@onready var audio: AudioStreamPlayer = $Audio
+@onready var impact: AudioStreamPlayer = $Impact
+
+var state := State.INTRO
+var config: Dictionary
+var words := Words.new()
+var question: Dictionary
+var health := 100
+var correct := 0
+var mistakes := 0
+var hits := 0
+var phase_index := 0
+var _settings: Dictionary
+var _wave_index := 0
+var _state_time := 0.0
+var _struck := false
+var _last_fire := -1.0
+
+
+func _ready() -> void:
+	var window := get_window()
+	window.content_scale_size = VIEW_SIZE
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	config = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+	var lab_config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/battle_lab/balance.json"))
+	_settings = {"arena": config["arena"], "hero": config["hero"], "shield": lab_config["shield"], "timing": lab_config["timing"]}
+	var source := Source.new()
+	source.load_database()
+	var available: Array[String] = []
+	words.setup(lab_config["words"], source.get_words_for_letters(available))
+	hud.build()
+	hud.answered.connect(answer)
+	hud.restarted.connect(restart)
+	arena.hit.connect(_hit)
+	arena.completed.connect(_wave_complete)
+	arena.volley_fired.connect(_volley_fired)
+	restart()
+
+
+func restart() -> void:
+	if not is_node_ready():
+		return
+	words.reset()
+	health = int(config["hero"]["hp"])
+	correct = 0
+	mistakes = 0
+	hits = 0
+	phase_index = 0
+	_wave_index = 0
+	arena.reset_view(_settings)
+	hud.show_message("У таверны", "Кляксёныш поднимается из чернил.")
+	_enter(State.INTRO)
+	_refresh()
+
+
+func _physics_process(delta: float) -> void:
+	if config.is_empty():
+		return
+	_state_time += delta
+	match state:
+		State.INTRO:
+			arena.spawn_progress = minf(_state_time / 0.78, 1.0)
+			if _state_time >= 0.96:
+				_ask()
+		State.SHOT:
+			arena.spell_progress = _state_time / SHOT_TIME
+			if _state_time >= IMPACT_TIME and not _struck:
+				_struck = true
+				arena.flare = 1.0
+				_play(impact, SHOT)
+			if _state_time >= SHOT_TIME:
+				arena.spell_progress = -1.0
+				if correct >= _total_words():
+					_won()
+				else:
+					_begin_wave()
+		State.REVEAL:
+			if _state_time >= 1.25:
+				_begin_wave()
+		State.DODGE:
+			arena.step_wave(delta, hud.direction())
+			if state == State.DODGE:
+				hud.set_wave_time(arena.duration - arena.elapsed)
+		State.SETTLE:
+			if _state_time >= 0.44:
+				_ask()
+		State.WON:
+			arena.defeat_progress = minf(_state_time / 1.30, 1.0)
+
+
+func answer(letter: String) -> void:
+	if state != State.WORD or not question["options"].has(letter):
+		return
+	_play(audio, SELECT)
+	if letter == question["answers"][0]:
+		correct += 1
+		_struck = false
+		arena.prepare_spell()
+		hud.show_message(question["fullWord"], "", true)
+		_enter(State.SHOT)
+	else:
+		mistakes += 1
+		words.remember(question)
+		hud.show_message(question["fullWord"], "Правильное написание", false)
+		_enter(State.REVEAL)
+	_refresh()
+
+
+func speed_multiplier() -> float:
+	return 1.0 + correct * float(config["speed_per_answer"])
+
+
+func _begin_wave() -> void:
+	var next_phase := mini(floori(correct / float(config["words_per_phase"])), config["phases"].size() - 1)
+	if next_phase != phase_index:
+		phase_index = next_phase
+		_wave_index = 0
+	var phase_data: Dictionary = config["phases"][phase_index]
+	var patterns: Array = phase_data["patterns"]
+	var attack: Dictionary = patterns[_wave_index % patterns.size()]
+	_wave_index += 1
+	var standing := arena.knight.position
+	arena.start(_settings, attack, {"speed": speed_multiplier()}, float(phase_data["duration"]), false)
+	arena.knight.position = standing
+	_last_fire = -1.0
+	hud.show_defense()
+	_enter(State.DODGE)
+	_refresh()
+
+
+func _volley_fired(at: float) -> void:
+	arena.release = 1.0
+	if at - _last_fire > 0.25:
+		_play(audio, FIRE)
+		_last_fire = at
+
+
+func _hit(damage: int) -> void:
+	if state != State.DODGE:
+		return
+	health = maxi(0, health - damage)
+	hits += 1
+	arena.hurt = 1.0
+	_refresh()
+	if health == 0:
+		arena.stop()
+		arena.walk = Vector2.ZERO
+		hud.show_result("Поражение", correct, _total_words(), mistakes, hits)
+		_enter(State.LOST)
+
+
+func _wave_complete(_perfect: bool) -> void:
+	if state != State.DODGE:
+		return
+	arena.stop()
+	arena.walk = Vector2.ZERO
+	hud.show_settle()
+	_enter(State.SETTLE)
+
+
+func _ask() -> void:
+	question = words.next()
+	hud.show_word(question)
+	_enter(State.WORD)
+
+
+func _won() -> void:
+	arena.stop()
+	_play(audio, WIN)
+	hud.show_result("Кляксёныш повержен", correct, _total_words(), mistakes, hits)
+	_enter(State.WON)
+
+
+func _total_words() -> int:
+	return int(config["words_per_phase"]) * config["phases"].size()
+
+
+func _refresh() -> void:
+	var phase_data: Dictionary = config["phases"][phase_index]
+	var per_phase := int(config["words_per_phase"])
+	hud.refresh(health, correct, _total_words(), phase_index, mini(per_phase, correct - phase_index * per_phase), phase_data["name"])
+
+
+func _enter(next: State) -> void:
+	state = next
+	_state_time = 0.0
+
+
+func _play(player: AudioStreamPlayer, stream: AudioStream) -> void:
+	if DisplayServer.get_name() != "headless":
+		player.stream = stream
+		player.play()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo or state != State.WORD:
+		return
+	if event.keycode >= KEY_1 and event.keycode < KEY_1 + question["options"].size():
+		answer(question["options"][event.keycode - KEY_1])
+	elif event.unicode:
+		answer(String.chr(event.unicode).to_upper())

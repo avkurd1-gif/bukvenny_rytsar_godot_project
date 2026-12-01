@@ -2,6 +2,7 @@ extends SceneTree
 
 const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
 const Boss := preload("res://scripts/battle_lab/lab_boss.gd")
+const Hazards := preload("res://scripts/battle_lab/lab_hazards.gd")
 const STEP := 1.0 / 60.0
 
 var arena := Arena.new()
@@ -76,6 +77,14 @@ func _check_flood(base: Dictionary, data: Dictionary) -> void:
 			for frame: int in range(40):
 				arena.advance(STEP, Vector2.ZERO, true)
 			_check(arena.hit_count == 1, "an active flood hits through the shield")
+			var flood := arena.hazards.areas[0]
+			var full_width := boss.flood_width() * arena.bounds.size.x
+			var edge := Hazards.rectangles(flood, arena.bounds, arena.elapsed, false)[0]
+			_check(edge.size.x > 0.0 and edge.size.x < full_width, "flood has a moving edge after the warning")
+			for frame: int in range(20):
+				arena.advance(STEP, Vector2.ZERO, false)
+			edge = Hazards.rectangles(flood, arena.bounds, arena.elapsed, false)[0]
+			_check(is_equal_approx(edge.size.x, full_width), "flood stops at the marked boundary")
 		var unsafe_width := boss.flood_width() * boss.flooded.size()
 		_check(unsafe_width <= .5 and boss.flooded.size() <= 4, "flood has a finite bound")
 		for tile: int in cleared:

@@ -37,7 +37,14 @@ static func box(rect: Array, bounds: Rect2) -> Rect2:
 
 static func rectangles(area: Dictionary, bounds: Rect2, at: float, warning: bool) -> Array[Rect2]:
 	if area["kind"] != "surge":
-		return [box(area["box"], bounds)] if area.has("box") else []
+		if not area.has("box"):
+			return []
+		var rect := box(area["box"], bounds)
+		var expansion := float(area.get("expansion", 0.0))
+		if warning or expansion <= 0.0:
+			return [rect]
+		var fraction := clampf((at - float(area["start"])) / expansion, 0.0, 1.0)
+		return [_growing_edge(rect, area["grow_from"], fraction)] if fraction > 0.0 else []
 	var depth := float(area["depth"])
 	var gap: Array = area["gap"]
 	var progress := 0.0 if warning else inverse_lerp(float(area["start"]), float(area["end"]), at)
@@ -46,6 +53,16 @@ static func rectangles(area: Dictionary, bounds: Rect2, at: float, warning: bool
 		box([0.0, y, gap[0], depth], bounds),
 		box([gap[1], y, 1.0 - float(gap[1]), depth], bounds),
 	]
+
+
+static func _growing_edge(rect: Rect2, side: String, fraction: float) -> Rect2:
+	if side == "left" or side == "right":
+		var width := rect.size.x * fraction
+		var x := rect.position.x if side == "left" else rect.end.x - width
+		return Rect2(x, rect.position.y, width, rect.size.y)
+	var height := rect.size.y * fraction
+	var y := rect.position.y if side == "top" else rect.end.y - height
+	return Rect2(rect.position.x, y, rect.size.x, height)
 
 
 static func contains(area: Dictionary, bounds: Rect2, at: float, point: Vector2, radius: float) -> bool:
@@ -76,9 +93,10 @@ static func draw(canvas: CanvasItem, area: Dictionary, bounds: Rect2, at: float,
 		if area["kind"] == "slam" and not warning:
 			_draw_arm(canvas, rect, area, at)
 		elif not warning:
+			var padding := minf(4.0, rect.size.x * .25)
 			for y: int in range(8, int(rect.size.y), 13):
 				var ripple := 3.0 * sin(at * 9.0 + y * .2)
-				canvas.draw_line(rect.position + Vector2(4, y), rect.position + Vector2(rect.size.x - 4, y + ripple),
+				canvas.draw_line(rect.position + Vector2(padding, y), rect.position + Vector2(rect.size.x - padding, y + ripple),
 					Color("#a968bb", .42), 1)
 	if warning and area["kind"] == "surge":
 		var gap: Array = area["gap"]

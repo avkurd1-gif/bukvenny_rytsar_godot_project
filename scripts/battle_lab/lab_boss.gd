@@ -107,6 +107,8 @@ func prepare_attack(key: String) -> Dictionary:
 		attack["steps"].append({
 			"kind": "flood", "at": activation, "warning": activation,
 			"box": tile_rect(id), "damage": definition["flood_damage"],
+			"expansion": definition["flood_expansion"] if activation > 0.0 else 0.0,
+			"grow_from": "left" if id % 2 == 0 else "right",
 			"duration": float(phase_data()["duration"]),
 		})
 	return attack

@@ -1,9 +1,11 @@
 extends Control
 
-enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY, DEFEAT }
+enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY, DEFEAT, BOSS_SHIFT, BOSS_END }
 
 const View := preload("res://scripts/battle_lab/lab_view.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
+const Boss := preload("res://scripts/battle_lab/lab_boss.gd")
+const BossArt := preload("res://scripts/battle_lab/lab_boss_art.gd")
 const DictionarySource := preload("res://scripts/word_manager.gd")
 const BALANCE := "res://data/battle_lab/balance.json"
 const SFX := {
@@ -11,13 +13,19 @@ const SFX := {
 	"gold": preload("res://assets/battle_lab/sfx/gold.wav"),
 	"ink": preload("res://assets/battle_lab/sfx/ink.wav"),
 	"victory": preload("res://assets/battle_lab/sfx/victory.wav"),
+	"warning": preload("res://assets/battle_lab/sfx/lake-warning.wav"),
+	"impact": preload("res://assets/battle_lab/sfx/lake-impact.wav"),
+	"cleanse": preload("res://assets/battle_lab/sfx/lake-cleanse.wav"),
 }
+const LAKE_LOOP := preload("res://assets/battle_lab/sfx/lake-loop.wav")
 
 @onready var view: View = $View
 @onready var audio: AudioStreamPlayer = $Audio
 
 var config: Dictionary
 var words := Words.new()
+var boss: Boss
+var _boss_music: AudioStreamPlayer
 var question: Dictionary = {}
 var phase := Phase.MENU
 var enemy_index := 0
@@ -44,19 +52,30 @@ var _powered_strike := false
 var _struck := false
 var _elapsed := 0.0
 var _round_miss := ""
+var _boss_arena_config: Dictionary
+var _boss_checkpoint: Dictionary
+var _last_boss_warning := -1.0
+var _last_boss_impact := -1.0
 
 
 func _ready() -> void:
 	config = JSON.parse_string(FileAccess.get_file_as_string(BALANCE)) as Dictionary
+	config["boss"] = JSON.parse_string(FileAccess.get_file_as_string(Boss.DATA)) as Dictionary
 	var source := DictionarySource.new()
 	if not source.load_database():
 		push_error("Battle Lab: не удалось загрузить базу слов.")
 	var empty: Array[String] = []
 	words.setup(config["words"], source.get_words_for_letters(empty))
 	view.build(config)
-	if OS.get_cmdline_user_args().has("--battle-lab-mode=b"):
+	var args := OS.get_cmdline_user_args()
+	if args.has("--battle-lab-boss=klyaksa"):
+		view.select_boss()
+	elif args.has("--battle-lab-mode=b"):
 		view.mode_pick.select(1)
 	view.start_requested.connect(start_run)
+	view.boss_requested.connect(start_boss)
+	view.boss_restart_phase_requested.connect(restart_boss_phase)
+	view.boss_next_phase_requested.connect(force_next_boss_phase)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
 	view.restart_requested.connect(restart_enemy)
@@ -69,8 +88,17 @@ func _ready() -> void:
 	view.arena.completed.connect(_defense_completed)
 	view.arena.volley_warned.connect(view.banner.warn_volley)
 	view.arena.volley_fired.connect(view.banner.fire_volley)
+	view.arena.volley_warned.connect(_boss_warning)
+	view.arena.volley_fired.connect(_boss_attack_sound)
 	view.arena.rune_collected.connect(answer)
 	get_window().size_changed.connect(_fit_window)
+	_boss_music = AudioStreamPlayer.new()
+	var loop := LAKE_LOOP.duplicate() as AudioStreamWAV
+	loop.loop_end = roundi(loop.get_length() * loop.mix_rate)
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_boss_music.stream = loop
+	_boss_music.volume_db = -15.0
+	add_child(_boss_music)
 	_fit_window()
 
 
@@ -82,6 +110,11 @@ func _fit_window() -> void:
 
 
 func start_run(index: int, difficulty: int, forced: String, sequential: bool, immortal: bool, hitboxes: bool, debug: bool, mode := 0) -> void:
+	boss = null
+	_boss_music.stop()
+	view.banner.boss_art = null
+	view.banner.custom_minimum_size.y = 142
+	view.flood_map([])
 	_difficulty = config["difficulties"][difficulty]
 	_force_pattern = forced
 	_sequential = sequential
@@ -107,6 +140,9 @@ func _begin_enemy(index: int) -> void:
 
 
 func restart_enemy() -> void:
+	if boss != null:
+		start_boss(boss.options)
+		return
 	if phase == Phase.MENU and _difficulty.is_empty():
 		return
 	view.arena.stop()
@@ -127,6 +163,90 @@ func restart_enemy() -> void:
 	_refresh()
 
 
+func start_boss(settings: Dictionary) -> void:
+	boss = Boss.new()
+	boss.start(config["boss"], settings)
+	_boss_arena_config = boss.arena_config(config)
+	_difficulty = config["difficulties"][int(settings.get("difficulty", 1))]
+	_force_pattern = String(settings.get("pattern", ""))
+	_sequential = false
+	_hunt_mode = false
+	_immortal = bool(settings.get("immortal", false))
+	_hitboxes = bool(settings.get("hitboxes", false))
+	_debug = bool(settings.get("debug", false))
+	hero_hp = int(config["hero"]["hp"])
+	light = 0
+	errors = 0
+	control_errors = 0
+	blocks = 0
+	perfects = 0
+	words.reset()
+	view.banner.boss_art = BossArt.new()
+	view.banner.boss_art.shake = bool(settings.get("shake", true))
+	view.banner.custom_minimum_size.y = 155
+	_save_boss_checkpoint()
+	_present_boss_phase()
+
+
+func _save_boss_checkpoint() -> void:
+	_boss_checkpoint = {"hp": hero_hp, "light": light, "errors": errors, "hits": control_errors,
+		"blocks": blocks, "perfects": perfects, "deck": words.deck.duplicate(),
+		"reviews": words.reviews.duplicate(true), "shown": words.shown}
+
+
+func restart_boss_phase() -> void:
+	if boss == null or phase == Phase.MENU:
+		return
+	boss.restart_stage()
+	hero_hp = _boss_checkpoint["hp"]
+	light = _boss_checkpoint["light"]
+	errors = _boss_checkpoint["errors"]
+	control_errors = _boss_checkpoint["hits"]
+	blocks = _boss_checkpoint["blocks"]
+	perfects = _boss_checkpoint["perfects"]
+	words.deck = _boss_checkpoint["deck"].duplicate()
+	words.reviews = _boss_checkpoint["reviews"].duplicate(true)
+	words.shown = _boss_checkpoint["shown"]
+	_present_boss_phase()
+
+
+func force_next_boss_phase() -> void:
+	if _debug and phase not in [Phase.MENU, Phase.BOSS_END, Phase.VICTORY, Phase.DEFEAT] and hero_hp > 0:
+		_next_boss_phase()
+
+
+func _next_boss_phase() -> void:
+	if boss == null or boss.stage >= config["boss"]["phases"].size() - 1:
+		return
+	boss.enter_stage(boss.stage + 1)
+	_save_boss_checkpoint()
+	_present_boss_phase()
+
+
+func _present_boss_phase() -> void:
+	view.arena.stop()
+	enemy_hp = boss.phase_hp(boss.stage)
+	pattern = ""
+	_round_miss = ""
+	view.show_battle(_debug, true)
+	view.boss_next_phase.disabled = boss.stage == 2
+	view.banner.boss_art.stage = boss.stage
+	view.banner.boss_art.tentacles = boss.tentacles
+	view.banner.set_animation("phase_in", 0.0)
+	if DisplayServer.get_name() != "headless":
+		_boss_music.pitch_scale = [0.98, 1.02, 1.10][boss.stage]
+		if not _boss_music.playing:
+			_boss_music.play()
+	view.boss_message([
+		"Клякса поднимается из Чёрного озера.",
+		"Клякса уходит под воду. Чернила подступают к арене.",
+		"Чернила отступают. Открыто ядро Кляксы.",
+	][boss.stage])
+	_enter(Phase.BOSS_SHIFT)
+	_cue("gold" if boss.stage == 2 else "ink")
+	_refresh()
+
+
 func next_enemy() -> void:
 	if phase == Phase.MENU or not _has_next() or (_sequential and phase != Phase.VICTORY):
 		return
@@ -140,7 +260,9 @@ func next_enemy() -> void:
 func open_menu() -> void:
 	view.arena.stop()
 	audio.stop()
+	_boss_music.stop()
 	_enter(Phase.MENU)
+	boss = null
 	view.show_menu()
 
 
@@ -154,6 +276,9 @@ func _show_word() -> void:
 	else:
 		_enter(Phase.WORD)
 		view.question(question, light, int(config["light"]["powered_cost"]))
+	if boss != null:
+		boss.stats["questions"] += 1
+		_show_flood_map()
 	_refresh()
 
 
@@ -182,41 +307,64 @@ func answer(letter: String) -> void:
 		_powered_strike = false
 		_enter(Phase.REVEAL)
 	view.reveal(question["fullWord"], correct, _powered_strike)
+	if boss != null:
+		boss.record_answer(question["fullWord"], correct, _powered_strike)
 	_refresh()
 
 
 func _begin_arena(letters: Array = []) -> void:
-	var available: Array = _enemy()["patterns"]
-	pattern = _force_pattern if available.has(_force_pattern) else available[_pattern_index % available.size()]
-	_pattern_index += 1
-	var definition: Dictionary = config["patterns"][pattern]
+	var definition: Dictionary
+	var arena_config := config
+	var duration: float
+	if boss != null:
+		_last_boss_warning = -1.0
+		_last_boss_impact = -1.0
+		pattern = boss.next_pattern(_force_pattern)
+		definition = boss.prepare_attack(pattern)
+		arena_config = _boss_arena_config
+		duration = float(boss.phase_data()["duration"])
+	else:
+		var available: Array = _enemy()["patterns"]
+		pattern = _force_pattern if available.has(_force_pattern) else available[_pattern_index % available.size()]
+		_pattern_index += 1
+		definition = config["patterns"][pattern]
+		duration = float(_enemy()["duration"])
 	_enter(Phase.DEFENSE if letters.is_empty() else Phase.HUNT)
 	view.banner.set_animation("defense", 0.0)
 	if letters.is_empty():
 		view.defense(definition["name"])
 	else:
 		view.hunt_question(question)
-	view.arena.start(config, definition, _difficulty, float(_enemy()["duration"]), _hitboxes, letters)
+	view.arena.start(arena_config, definition, _difficulty, duration, _hitboxes, letters)
 	_cue("ink")
 	_refresh()
 
 
-func _hit() -> void:
+func _hit(damage: int) -> void:
 	if phase not in [Phase.DEFENSE, Phase.HUNT]:
 		return
 	control_errors += 1
+	var previous_hp := hero_hp
 	if not _immortal:
-		hero_hp = maxi(0, hero_hp - int(config["arena"]["projectile_damage"]))
+		hero_hp = maxi(0, hero_hp - damage)
+	if boss != null:
+		boss.stats["hits"] += 1
+		boss.stats["damage"] += previous_hp - hero_hp
 	if hero_hp == 0:
-		view.arena.stop()
-		_enter(Phase.DEFEAT)
-		view.banner.set_animation("", 0.0)
-		view.outcome("Поражение", "Орфографических ошибок: %s · попаданий: %s" % [errors, control_errors], false)
+		if boss != null:
+			_finish_boss(false)
+		else:
+			view.arena.stop()
+			_enter(Phase.DEFEAT)
+			view.banner.set_animation("", 0.0)
+			view.outcome("Поражение", "Орфографических ошибок: %s · попаданий: %s" % [errors, control_errors], false)
 	_refresh()
 
 
 func _block() -> void:
 	blocks += 1
+	if boss != null:
+		boss.stats["blocks"] += 1
 	_gain(int(config["shield"]["light_per_block"]))
 	_cue("select")
 	_refresh()
@@ -248,10 +396,66 @@ func _advance_outcome() -> void:
 		open_menu()
 
 
+func _boss_impact() -> void:
+	enemy_hp = maxi(boss.finish_hp(), enemy_hp)
+	boss.golden_hit(enemy_hp)
+	view.banner.boss_art.tentacles = boss.tentacles
+	if boss.last_clean >= 0:
+		view.feedback.text = "Очищен участок арены"
+		_show_flood_map(true)
+		_cue("cleanse")
+	else:
+		_cue("gold")
+
+
+func _show_flood_map(highlight := false) -> void:
+	var tiles: Array[Array] = []
+	for id: int in boss.flooded:
+		tiles.append(boss.tile_rect(id))
+	var cleared: Array = []
+	var progress := 0.0
+	if highlight and boss.last_clean >= 0:
+		cleared = boss.tile_rect(boss.last_clean)
+		var timing: Dictionary = config["timing"]
+		progress = inverse_lerp(float(timing["impact"]), float(boss.definition["strike_time"]), _elapsed)
+	view.flood_map(tiles, cleared, progress)
+
+
+func _resolve_boss_strike() -> void:
+	if enemy_hp > boss.finish_hp() and not boss.cleared_enough():
+		_begin_arena()
+	elif boss.stage == 2:
+		view.arena.stop()
+		_enter(Phase.BOSS_END)
+		view.boss_message("Чернила оседают. На дне проступает круг из букв.")
+		view.banner.set_animation("victory", 0.0)
+		_boss_music.stop()
+		_cue("victory")
+	elif boss.is_stage_test():
+		_finish_boss(true)
+	else:
+		_next_boss_phase()
+
+
+func _finish_boss(won: bool) -> void:
+	view.arena.stop()
+	_boss_music.stop()
+	_enter(Phase.VICTORY if won else Phase.DEFEAT)
+	view.boss_next_phase.disabled = true
+	if not won or boss.stage < 2:
+		view.banner.set_animation("", 0.0)
+	var title := "Поражение"
+	if won:
+		title = "Фаза пройдена" if boss.is_stage_test() else "Победа"
+	view.boss_outcome(title, boss.result_text(hero_hp))
+
+
 func _physics_process(delta: float) -> void:
 	if phase == Phase.MENU:
 		return
 	_elapsed += delta
+	if boss != null and phase not in [Phase.VICTORY, Phase.DEFEAT, Phase.BOSS_END]:
+		boss.tick(delta)
 	var timing: Dictionary = config["timing"]
 	match phase:
 		Phase.INTRO:
@@ -261,17 +465,24 @@ func _physics_process(delta: float) -> void:
 			if _elapsed >= float(timing["intro"]):
 				_show_word()
 		Phase.STRIKE:
-			var duration := float(timing["strike"])
+			var duration := float(boss.definition["strike_time"]) if boss != null else float(timing["strike"])
 			var impact := float(timing["impact"])
 			view.banner.set_animation("strike", _elapsed / duration, _powered_strike, impact / duration)
 			if not _struck and _elapsed >= impact:
 				_struck = true
 				var key := "powered_damage" if _powered_strike else "sword_damage"
 				enemy_hp = maxi(0, enemy_hp - int(config["hero"][key]))
-				_cue("gold")
+				if boss != null:
+					_boss_impact()
+				else:
+					_cue("gold")
 				_refresh()
+			if boss != null and _struck and boss.last_clean >= 0:
+				_show_flood_map(true)
 			if _elapsed >= duration:
-				if enemy_hp == 0:
+				if boss != null:
+					_resolve_boss_strike()
+				elif enemy_hp == 0:
 					_victory()
 				elif _hunt_mode:
 					_show_word()
@@ -290,17 +501,38 @@ func _physics_process(delta: float) -> void:
 			if phase == Phase.DEFENSE:
 				var remaining := maxf(0.0, view.arena.duration - view.arena.elapsed)
 				var feedback := (" · " + _round_miss) if not _round_miss.is_empty() and _elapsed < 2.0 else ""
-				view.status.text = "%s · %.1f с%s" % [config["patterns"][pattern]["name"], remaining, feedback]
+				var patterns: Dictionary = config["boss"]["patterns"] if boss != null else config["patterns"]
+				view.status.text = "%s · %.1f с%s" % [patterns[pattern]["name"], remaining, feedback]
 			_refresh_debug()
 		Phase.BETWEEN:
 			if _elapsed >= float(timing["between"]):
 				_show_word()
 		Phase.VICTORY:
-			view.banner.set_animation("victory", _elapsed / .70)
+			if boss == null:
+				view.banner.set_animation("victory", _elapsed / .70)
+		Phase.BOSS_SHIFT:
+			var duration := float(config["boss"]["transition_time"])
+			view.banner.set_animation("phase_in", _elapsed / duration)
+			if _elapsed >= duration:
+				if boss.stage == 0:
+					_show_word()
+				else:
+					_begin_arena()
+		Phase.BOSS_END:
+			var duration := float(config["boss"]["victory_time"])
+			view.banner.set_animation("victory", _elapsed / duration)
+			if _elapsed >= duration:
+				_finish_boss(true)
 
 
 func _refresh() -> void:
-	view.vitals(hero_hp, enemy_hp, int(_enemy()["hp"]), light, int(config["light"]["capacity"]), _enemy()["name"])
+	if boss != null:
+		view.vitals(hero_hp, enemy_hp, boss.max_hp, light, int(config["light"]["capacity"]), boss.definition["name"])
+		view.boss_phase.text = boss.phase_data()["name"]
+		if boss.stage == 0:
+			view.boss_phase.text += " · активных щупалец %d" % boss.tentacles
+	else:
+		view.vitals(hero_hp, enemy_hp, int(_enemy()["hp"]), light, int(config["light"]["capacity"]), _enemy()["name"])
 	_refresh_debug()
 
 
@@ -327,7 +559,7 @@ func _enemy() -> Dictionary:
 
 
 func _has_next() -> bool:
-	return enemy_index + 1 < config["enemies"].size()
+	return boss == null and enemy_index + 1 < config["enemies"].size()
 
 
 func _cue(key: String) -> void:
@@ -335,6 +567,18 @@ func _cue(key: String) -> void:
 		return
 	audio.stream = SFX[key]
 	audio.play()
+
+
+func _boss_warning(_fire_at: float) -> void:
+	if boss != null and view.arena.elapsed - _last_boss_warning >= .45:
+		_last_boss_warning = view.arena.elapsed
+		_cue("warning")
+
+
+func _boss_attack_sound(at: float) -> void:
+	if boss != null and at - _last_boss_impact >= .34:
+		_last_boss_impact = at
+		_cue("impact")
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

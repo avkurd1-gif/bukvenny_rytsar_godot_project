@@ -2,6 +2,8 @@ extends RefCounted
 
 
 static func schedule(definition: Dictionary, difficulty: Dictionary, timing: Dictionary, duration: float) -> Array[Dictionary]:
+	if not definition.has("interval"):
+		return _timed_schedule(definition["steps"], float(difficulty["speed"]), duration)
 	var result: Array[Dictionary] = []
 	var interval := float(definition["interval"]) / float(difficulty["frequency"])
 	var count := maxi(1, roundi(float(definition["count"]) * float(difficulty["amount"])))
@@ -16,6 +18,29 @@ static func schedule(definition: Dictionary, difficulty: Dictionary, timing: Dic
 		cue["radius"] = cue.get("radius", definition.get("radius", 0))
 		cue["blockable"] = cue.get("blockable", definition.get("blockable", true))
 		result.append(cue)
+	return result
+
+
+static func _timed_schedule(steps: Array, speed: float, duration: float) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for step: Dictionary in steps:
+		var cue := step.duplicate()
+		cue["speed"] = float(step.get("speed", 1.0)) * speed
+		cue["radius"] = step.get("radius", 0)
+		cue["blockable"] = step.get("blockable", true)
+		if cue["kind"] == "spiral":
+			for ray: int in int(cue["rays"]):
+				var shot := cue.duplicate()
+				shot["kind"] = "ring"
+				shot["rays"] = 1
+				shot["at"] += float(cue["spacing"]) * ray
+				shot["angle"] += float(cue["turn"]) * ray
+				if ray != 0:
+					shot["warning"] = .25
+				if float(shot["at"]) < duration:
+					result.append(shot)
+		elif float(cue["at"]) < duration:
+			result.append(cue)
 	return result
 
 

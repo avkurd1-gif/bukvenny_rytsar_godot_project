@@ -3,6 +3,7 @@ extends Control
 const SCENE := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/frames.tres")
 const BLOT := preload("res://assets/battle_lab/fighters/blot/frames.tres")
+const BossArt := preload("res://scripts/battle_lab/lab_boss_art.gd")
 const GOLD := Color("#ffd487")
 const RELEASE_POSE_SECONDS := .20
 const RECOVERY_POSE_SECONDS := .44
@@ -13,6 +14,7 @@ var animation := ""
 var progress := 0.0
 var powered := false
 var defense_time := 0.0
+var boss_art: BossArt
 var _warning_deadline := -1.0
 var _release_time := -1.0
 var _impact_at := .60
@@ -65,6 +67,14 @@ func enemy_pose() -> StringName:
 
 
 func _draw() -> void:
+	if boss_art != null:
+		var pose := enemy_pose()
+		if animation == "phase_in":
+			pose = &"recovery"
+		var anchor := boss_art.render(self, pose, animation, progress, clock, pose == &"swing")
+		if animation == "strike":
+			_draw_strike(anchor)
+		return
 	draw_texture_rect_region(SCENE, Rect2(Vector2.ZERO, size), Rect2(0, 39, 480, 128))
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.06, 0.13, .22))
 	var enemy_at := Vector2(size.x * .50, size.y - 5)

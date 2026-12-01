@@ -1,0 +1,103 @@
+extends SceneTree
+
+const Lab := preload("res://scripts/battle_lab/battle_lab.gd")
+const Phase := Lab.Phase
+const SCENE := preload("res://scenes/experiments/BattleLab.tscn")
+
+var lab: Lab
+var failures := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	root.size = Vector2i(420, 820)
+	lab = SCENE.instantiate()
+	root.add_child(lab)
+	lab.view.select_boss()
+	_check(lab.view.boss_form.visible and lab.view.pattern_pick.item_count == 16, "boss and 15 patterns in menu")
+	lab.view.immortal_toggle.button_pressed = true
+	lab.view._start()
+	await _wait_for(Phase.WORD)
+	_check(lab.boss.stage == 0 and lab.enemy_hp == 180, "start at the tentacles")
+	var word: String = lab.question["fullWord"]
+	var wrong: String = lab.question["options"].filter(func(option: String) -> bool: return option != lab.question["answers"][0])[0]
+	lab.answer(wrong)
+	_check(lab.phase == Phase.REVEAL and not lab.view.arena.active and lab.hero_hp == 100, "wrong letter only reveals")
+	_check(lab.view.prompt.text == word and lab.words.reviews.has(word), "word spelling and delayed review")
+	await _wait_for(Phase.WORD)
+	for index: int in range(2):
+		lab.answer(lab.question["answers"][0])
+		await _wait_for(Phase.WORD)
+	_check(lab.question["fullWord"] == word and lab.boss.tentacles == 2, "repeat after two words and one weakened arm")
+	lab.light = 3
+	lab._toggle_power(true)
+	lab.answer(lab.question["answers"][0])
+	await _wait_for(Phase.BOSS_SHIFT)
+	_check(lab.boss.stage == 1 and not lab.view.arena.active and lab.light == 1, "gold changes phase and preserves earned Light")
+	await _wait_for(Phase.WORD)
+	var count: int = lab.boss.flooded.size()
+	_check(count == 2 and not lab.view.arena.active, "the opening flood persists to the question")
+	lab.answer(lab.question["answers"][0])
+	for frame: int in range(32):
+		await physics_frame
+	_check(lab.boss.last_clean >= 0 and lab.boss.flooded.size() == count - 1, "gold impact reclaims a strip before next defense")
+	_check(lab.boss.stats["cleaned"] == 1 and lab.view._flood_map.visible, "cleanup counted and shown")
+	for turn: int in range(12):
+		if lab.phase in [Phase.VICTORY, Phase.DEFEAT]:
+			break
+		if lab.phase != Phase.WORD:
+			for frame: int in range(850):
+				if lab.phase in [Phase.WORD, Phase.VICTORY, Phase.DEFEAT]:
+					break
+				await physics_frame
+		if lab.phase == Phase.WORD:
+			lab.answer(lab.question["answers"][0])
+	_check(lab.phase == Phase.VICTORY and lab.boss.stage == 2 and lab.enemy_hp == 0, "three-stage victory")
+	_check(not lab.view.arena.active and lab.view.banner.progress >= 1.0, "final animation and cleared arena")
+	_check(lab.boss.stats["powered"] == 1 and lab.boss.stats["wrong"] == 1 and lab.boss.stats["missed"].has(word), "results count misses and powered strikes")
+	_check(float(lab.boss.stats["phase_times"][2]) > 0.0, "records time per phase")
+
+	lab.restart_enemy()
+	_check(lab.boss.stage == 0 and lab.boss.stats["questions"] == 0, "whole fight restart resets stats")
+	lab.open_menu()
+	lab.view.boss_form.phase_pick.select(2)
+	lab.view._patterns_for(lab.view.enemy_pick.selected)
+	_check(lab.view.pattern_pick.item_count == 6, "phase limits pattern selection")
+	lab.start_boss({"stage": 1, "pattern": "squeeze", "hp": 195, "flood": .10, "speed": 1.15,
+		"warning": .66, "debug": true})
+	await _wait_for(Phase.DEFENSE)
+	_check(lab.boss.stage == 1 and lab.pattern == "squeeze" and lab.enemy_hp == 130, "standalone stage and chosen pattern")
+	_check(is_equal_approx(lab.boss.flood_width(), .10) and is_equal_approx(lab.view.arena.settings["warning"], .66),
+		"flood width and warning override")
+	_check(is_equal_approx(lab.view.arena.settings["projectile_speed"], 98.0 * 1.15), "projectile speed override")
+	lab.hero_hp = 1
+	lab.view.arena.knight.position = Vector2(20, 85)
+	await _wait_for(Phase.DEFEAT)
+	_check(lab.boss.stats["hits"] == 1 and lab.boss.stats["damage"] == 1 and not lab.view.arena.active, "defeat from live arena damage")
+	lab.restart_boss_phase()
+	_check(lab.hero_hp == 100 and lab.boss.stage == 1 and lab.boss.stats["hits"] == 0, "phase retry restores checkpoint")
+	lab.force_next_boss_phase()
+	_check(lab.boss.stage == 2 and lab.phase == Phase.BOSS_SHIFT and not lab.view.arena.active, "debug next phase")
+	lab.open_menu()
+	lab.start_run(0, 1, "", false, false, false, false, 1)
+	await _wait_for(Phase.HUNT)
+	_check(lab.boss == null and lab.view.banner.boss_art == null, "normal encounters remain available")
+	print("PASS: menus, answers, flood, phases, victory, defeat, settings and restarts" if not failures else "FAILURES %d" % failures)
+	quit(failures)
+
+
+func _wait_for(expected: int) -> void:
+	for frame: int in range(700):
+		if lab.phase == expected:
+			return
+		await physics_frame
+	_check(false, "wait for phase %s, ended in %s" % [Phase.keys()[expected], Phase.keys()[lab.phase]])
+
+
+func _check(ok: bool, subject: String) -> void:
+	if not ok:
+		printerr("FAIL: ", subject)
+		failures += 1

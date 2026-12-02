@@ -1,0 +1,178 @@
+extends "res://scripts/battle_lab/lab_arena.gd"
+
+const Background := preload("res://assets/battle_lab/backdrops/black-lake-topdown.webp")
+const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
+const KnightArt := preload("res://scripts/battle_lab/inkling_knight_art.gd")
+const FloodMap := preload("res://scripts/battle_lab/lab_flood_map.gd")
+const FIELD_TOP := 170.0
+const FIELD_WIDTH := 844.0
+const BOSS_FEET := Vector2(558, 210)
+const BOSS_HEIGHT := 169.0
+const FLASH := Color("#fff1c4")
+
+var projection: Banner
+var flood_tiles: Array[Array] = []
+var reclaimed_tile: Array = []
+var cleanse_progress := 0.0
+var _spawn := Vector2.ZERO
+var _visual_feet := Vector2.ZERO
+var _clock := 0.0
+var _art := KnightArt.new()
+
+
+func set_projection(banner: Banner, config: Dictionary) -> void:
+	projection = banner
+	pivot_offset = Vector2.ZERO
+	scale = Vector2.ONE
+	flood_tiles.clear()
+	reclaimed_tile.clear()
+	if projection != null:
+		settings = config["arena"]
+		bounds = Rect2(0, 0, float(settings["width"]), float(settings["height"]))
+		_spawn = Patterns.point(settings["spawn"], bounds)
+		knight.setup(config["hero"], config["shield"], _spawn)
+		_visual_feet = _spawn
+		_art.reset()
+	queue_redraw()
+
+
+func show_flood(tiles: Array[Array], cleared: Array, wave: float) -> void:
+	flood_tiles = tiles
+	reclaimed_tile = cleared
+	cleanse_progress = wave
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if projection == null:
+		return
+	_clock += delta
+	var previous := _visual_feet
+	if active:
+		_visual_feet = knight.position
+	elif projection.animation == "":
+		_visual_feet = _visual_feet.move_toward(_spawn, delta * 380.0)
+	var stride := ((_visual_feet - previous) / maxf(.01, 160.0 * delta)).limit_length()
+	_art.tick(delta, stride)
+	var shot := projection.progress if projection.animation == "strike" else 0.0
+	pivot_offset = _screen_position(_visual_feet).lerp(BOSS_FEET, .52)
+	scale = Vector2.ONE * (1.0 + .045 * sin(shot * PI))
+	queue_redraw()
+
+
+func _draw() -> void:
+	if projection == null:
+		super._draw()
+		return
+	draw_texture_rect(Background, Rect2(Vector2(0, 49), size - Vector2(0, 37)), false)
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#080d1a26"))
+	_draw_mist()
+	var pose := projection.enemy_pose()
+	if projection.animation == "phase_in":
+		pose = &"recovery"
+	var foot := BOSS_FEET
+	if projection.boss_art != null:
+		foot = projection.boss_art.draw_actor(self, BOSS_FEET, BOSS_HEIGHT, pose, projection.animation,
+			projection.progress, _clock, pose == &"swing")
+
+	draw_set_transform(_field_offset(), 0.0, Vector2.ONE * _field_scale())
+	_draw_bank_edges()
+	if active:
+		_draw_attacks()
+	elif not flood_tiles.is_empty() or not reclaimed_tile.is_empty():
+		FloodMap.draw(self, bounds, flood_tiles, reclaimed_tile, cleanse_progress)
+	if hitboxes:
+		draw_arc(knight.position, knight.radius, 0.0, TAU, 25, Color.GREEN_YELLOW, 1.2)
+	draw_set_transform(Vector2.ZERO)
+
+	var hero_feet := _screen_position(_visual_feet)
+	var target := foot - Vector2(12, 72)
+	var aim := clampf(Vector2.UP.angle_to(hero_feet.direction_to(target)) * .67, -.94, .94)
+	var firing := projection.animation == "strike"
+	var launch := projection.impact_fraction() * .54
+	var swing := _swing_time(projection.progress, launch) if firing else -1.0
+	_draw_knight(hero_feet, swing, aim)
+	if firing:
+		_draw_sword_wave(hero_feet, target, aim, launch)
+
+
+func _field_offset() -> Vector2:
+	return Vector2((size.x - FIELD_WIDTH) * .5, FIELD_TOP)
+
+
+func _field_scale() -> float:
+	return FIELD_WIDTH / bounds.size.x
+
+
+func _screen_position(world: Vector2) -> Vector2:
+	return _field_offset() + world * _field_scale()
+
+
+func _draw_mist() -> void:
+	for strip: int in range(8):
+		var y := 167.0 + strip * 33.0
+		var x := fposmod(_clock * (7.0 + strip % 3) + strip * 127.0, size.x + 115.0) - 70.0
+		draw_rect(Rect2(x, y, 65.0 + strip % 4 * 13.0, 3.0), Color("#c4d2ec0a"))
+
+
+func _draw_bank_edges() -> void:
+	var tint := Color("#c5d5e59c")
+	for corner: Vector2 in [bounds.position, Vector2(bounds.end.x, 0), Vector2(0, bounds.end.y), bounds.end]:
+		var inward := corner.direction_to(bounds.get_center()).sign()
+		draw_line(corner, corner + Vector2(inward.x * 11.0, 0), tint, 1)
+		draw_line(corner, corner + Vector2(0, inward.y * 11.0), tint, 1)
+
+
+func _draw_bullet(bullet: Dictionary) -> void:
+	if projection != null:
+		var at: Vector2 = bullet["position"]
+		var velocity: Vector2 = bullet["velocity"]
+		var radius := float(bullet["radius"])
+		draw_line(at - velocity.normalized() * (radius + 7.0), at, Color("#af68da5c"), radius * .91, true)
+	super._draw_bullet(bullet)
+
+
+func _draw_knight(feet: Vector2, swing: float, aim: float) -> void:
+	var shadow := PackedVector2Array()
+	for step: int in range(24):
+		shadow.append(feet + Vector2.from_angle(TAU * step / 24.0) * Vector2(31, 8))
+	draw_colored_polygon(shadow, Color("#080e1ac7"))
+	var tint := Color.WHITE
+	if active and knight.invulnerability > 0.0 and floori(knight.invulnerability * 15.0) % 2 == 0:
+		tint.a = .56
+	_art.render(self, feet, tint, swing, aim)
+	draw_set_transform(Vector2.ZERO)
+	if active and knight.guarding:
+		var flash := 1.0 if _block_flash > 0.0 else .65
+		draw_arc(feet - Vector2(10, 23), 25, PI * 1.0, PI * 2.0, 25, Color(GOLD, flash), 3.0, true)
+
+
+func _swing_time(progress: float, launch: float) -> float:
+	if progress <= launch:
+		return KnightArt.RELEASE * progress / launch
+	return lerpf(KnightArt.RELEASE, 1.0, inverse_lerp(launch, 1.0, progress))
+
+
+func _draw_sword_wave(hero_feet: Vector2, target: Vector2, aim: float, launch: float) -> void:
+	var p := projection.progress
+	var impact := projection.impact_fraction()
+	var tip := _art.tip_at(hero_feet, KnightArt.RELEASE, aim)
+	if p < launch:
+		var blade := _art.tip_at(hero_feet, _swing_time(p, launch), aim)
+		draw_circle(blade, 9.0, Color(FLASH, .10 + p * .44), true, -1.0, true)
+	elif p < impact:
+		var flow := inverse_lerp(launch, impact, p)
+		var point := tip.lerp(target, ease(flow, .83))
+		var direction := tip.direction_to(target)
+		var tail := point - direction * lerpf(23.0, 60.0, flow)
+		var weight := 9.0 if projection.powered else 6.0
+		draw_line(tail, point, Color(GOLD, .38), weight * 1.7, true)
+		draw_line(tail.lerp(point, .32), point, FLASH, 2.2, true)
+		draw_arc(point, 19.0, direction.angle() - 1.28, direction.angle() + 1.28, 29, FLASH, weight * .52, true)
+	else:
+		var scatter := inverse_lerp(impact, 1.0, p)
+		for index: int in range(20):
+			var ray := Vector2.from_angle(index * 2.4)
+			var point := target + ray * (9 + index * 2.7) * scatter
+			draw_rect(Rect2(point.round(), Vector2.ONE * (3 + index % 4)), Color(GOLD, (1.0 - scatter) * .83))
+		draw_arc(target, 15 + scatter * 41, 0.0, TAU, 22, Color(FLASH, (1.0 - scatter) * .63), 2.2, true)

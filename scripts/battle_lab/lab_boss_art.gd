@@ -1,6 +1,5 @@
 extends RefCounted
 
-const LAKE := preload("res://assets/battle_lab/backdrops/black-lake.webp")
 const FRAMES := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const GOLD := Color("#ffd487")
@@ -12,14 +11,9 @@ var tentacles := 3
 var shake := true
 
 
-func render(canvas: Control, pose: StringName, animation: String, progress: float, clock: float, firing: bool) -> Vector2:
-	var span := canvas.size
-	var center := Vector2(span.x * .60, span.y - 6.0)
-	var ratio := span.x / span.y
-	var region_width := minf(480.0, ratio * 210.0)
-	var lake_view := Rect2((480.0 - region_width) * .5, 0, region_width, region_width / ratio)
-	canvas.draw_texture_rect_region(LAKE, Rect2(Vector2.ZERO, span), lake_view)
-	canvas.draw_rect(Rect2(Vector2.ZERO, span), Color("#0e1028", .16))
+func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: StringName,
+		animation: String, progress: float, clock: float, firing: bool) -> Vector2:
+	var center := feet
 	var size_scale := 1.0 + .022 * sin(clock * 5.2)
 	var tint := Color.WHITE
 	if stage == 1:
@@ -27,33 +21,33 @@ func render(canvas: Control, pose: StringName, animation: String, progress: floa
 		tint = Color("#c4a8e7")
 	if animation == "phase_in":
 		var ripple := sin(progress * PI)
-		center.y += ripple * span.y * (.54 if stage == 1 else .27)
+		center.y += ripple * height_scale * (.54 if stage == 1 else .27)
 		if shake:
 			center.x += sin(progress * 56.0) * ripple * 5.0
 		_ripples(canvas, center, progress, GOLD if stage == 2 else VIOLET)
 	if animation == "victory":
-		center.y += smoothstep(.10, .72, progress) * span.y * .45
+		center.y += smoothstep(.10, .72, progress) * height_scale * .45
 		tint.a = 1.0 - smoothstep(.11, .65, progress)
 		_ripples(canvas, center, minf(progress * 1.32, 1.0), GOLD)
 	var texture := FRAMES.get_frame_texture(pose, 0)
-	var height := span.y * .91 * size_scale
+	var height := height_scale * .91 * size_scale
 	var dimensions := texture.get_size() * height / 139.0
 	var at := (center - Vector2(dimensions.x * .50, dimensions.y)).round()
 	_draw_body(canvas, texture, Rect2(at, dimensions.round()), tint)
 	if animation == "phase_in" and stage == 1:
-		var water := Vector2(span.x * .60, span.y * .87)
+		var water := feet + Vector2(0, -height_scale * .10)
 		Water.bubbles(canvas, water - Vector2(32, 0), 33.0, clock, sin(progress * PI))
 		Water.bubbles(canvas, water + Vector2(29, 5), 41.0, clock + .22, sin(progress * PI))
 	if stage == 0:
-		_draw_arm_count(canvas, center, span, tint)
+		_draw_arm_count(canvas, center, height_scale, tint)
 	elif stage == 2:
-		_core(canvas, center + Vector2(span.y * .02, -span.y * .47), animation, progress, clock, pose, firing, tint.a)
+		_core(canvas, center + Vector2(height_scale * .02, -height_scale * .47), animation, progress, clock, pose, firing, tint.a)
 	if animation == "victory":
-		_ritual(canvas, Vector2(span.x * .53, span.y * .76), span, smoothstep(.39, .87, progress))
+		_ritual(canvas, feet + Vector2(0, 13.0), height_scale, smoothstep(.39, .87, progress))
 	return center
 
 
-func _draw_body(canvas: Control, texture: Texture2D, target: Rect2, tint: Color) -> void:
+func _draw_body(canvas: CanvasItem, texture: Texture2D, target: Rect2, tint: Color) -> void:
 	if stage != 0 or tentacles >= 3:
 		canvas.draw_texture_rect(texture, target, false, tint)
 		return
@@ -68,21 +62,21 @@ func _draw_body(canvas: Control, texture: Texture2D, target: Rect2, tint: Color)
 		_piece(canvas, texture, target, source, 0.0, left, receding)
 
 
-func _piece(canvas: Control, texture: Texture2D, target: Rect2, source: Rect2,
+func _piece(canvas: CanvasItem, texture: Texture2D, target: Rect2, source: Rect2,
 		left: float, width: float, tint: Color) -> void:
 	var destination := Rect2(target.position + Vector2(left * target.size.x, 0), target.size * Vector2(width, 1))
 	var region := Rect2(source.position + Vector2(left * source.size.x, 0), source.size * Vector2(width, 1))
 	canvas.draw_texture_rect_region(texture, destination, region, tint)
 
 
-func _draw_arm_count(canvas: Control, center: Vector2, span: Vector2, tint: Color) -> void:
+func _draw_arm_count(canvas: CanvasItem, center: Vector2, height: float, tint: Color) -> void:
 	for index: int in tentacles:
 		var offset := (index - (tentacles - 1) * .5) * 13.0
-		var point := center + Vector2(offset, -span.y * .04)
+		var point := center + Vector2(offset, -height * .04)
 		canvas.draw_line(point - Vector2(3, 0), point + Vector2(3, 0), Color(VIOLET, tint.a), 3)
 
 
-func _core(canvas: Control, point: Vector2, animation: String, progress: float, clock: float,
+func _core(canvas: CanvasItem, point: Vector2, animation: String, progress: float, clock: float,
 		pose: StringName, firing: bool, opacity: float) -> void:
 	if opacity <= 0.0:
 		return
@@ -104,7 +98,7 @@ func _core(canvas: Control, point: Vector2, animation: String, progress: float, 
 			canvas.draw_polyline(PackedVector2Array([point, bend, end]), Color(GOLD, opacity), 2)
 
 
-func _ripples(canvas: Control, point: Vector2, progress: float, color: Color) -> void:
+func _ripples(canvas: CanvasItem, point: Vector2, progress: float, color: Color) -> void:
 	for index: int in range(3):
 		var radius := 18.0 + progress * 52.0 + index * 13.0
 		var line := PackedVector2Array()
@@ -114,11 +108,11 @@ func _ripples(canvas: Control, point: Vector2, progress: float, color: Color) ->
 		canvas.draw_polyline(line, Color(color, (1.0 - progress) * .67), 2)
 
 
-func _ritual(canvas: Control, point: Vector2, span: Vector2, opacity: float) -> void:
+func _ritual(canvas: CanvasItem, point: Vector2, height: float, opacity: float) -> void:
 	if opacity <= 0.0:
 		return
-	var x := span.y * .58
-	var y := span.y * .18
+	var x := height * .58
+	var y := height * .18
 	_ellipse(canvas, point, Vector2(x, y), Color(GOLD, opacity * .90))
 	_ellipse(canvas, point, Vector2(x * .74, y * .70), Color(GOLD, opacity * .55))
 	var font := ThemeDB.fallback_font
@@ -133,7 +127,7 @@ func _ritual(canvas: Control, point: Vector2, span: Vector2, opacity: float) -> 
 			point + Vector2(cos(last) * x * .60, sin(last) * y * .59), Color(GOLD, opacity * .62), 1)
 
 
-func _ellipse(canvas: Control, point: Vector2, radius: Vector2, tint: Color) -> void:
+func _ellipse(canvas: CanvasItem, point: Vector2, radius: Vector2, tint: Color) -> void:
 	var line := PackedVector2Array()
 	for step: int in range(33):
 		line.append(point + Vector2.from_angle(TAU * step / 32.0) * radius)

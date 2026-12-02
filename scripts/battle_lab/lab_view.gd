@@ -12,10 +12,10 @@ signal boss_next_phase_requested
 signal menu_requested
 signal quit_requested
 
-const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
+const Arena := preload("res://scripts/battle_lab/lab_projected_arena.gd")
 const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
 const BossPanel := preload("res://scripts/battle_lab/lab_boss_panel.gd")
-const FloodMap := preload("res://scripts/battle_lab/lab_flood_map.gd")
+const BossStage := preload("res://scripts/battle_lab/lab_boss_stage.gd")
 const GOLD := Color("#ffd487")
 const PALE := Color("#d1d9ed")
 const RED := Color("#f3a5b1")
@@ -58,7 +58,12 @@ var _veil: ColorRect
 var _mode_label: Label
 var _middle: Control
 var _arena_height := 192.0
-var _flood_map: FloodMap
+var _navigation: HFlowContainer
+var _vitals: HFlowContainer
+var _boss_stage: BossStage
+var _projected := false
+var _stage_slots: Dictionary = {}
+var _classic_slots: Dictionary = {}
 
 
 func build(config: Dictionary) -> void:
@@ -85,6 +90,7 @@ func build(config: Dictionary) -> void:
 	battle = _panel()
 	_build_menu()
 	_build_battle()
+	_build_boss_stage()
 	_veil = ColorRect.new()
 	_veil.color = Color("#110c1e")
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -193,6 +199,7 @@ func _start() -> void:
 
 func _build_battle() -> void:
 	var navigation := HFlowContainer.new()
+	_navigation = navigation
 	battle.add_child(navigation)
 	_button(navigation, "В лабораторию", menu_requested.emit)
 	_button(navigation, "Перезапуск", restart_requested.emit)
@@ -227,17 +234,13 @@ func _build_battle() -> void:
 	power = _check(word_box, "Усиленный удар")
 	power.toggled.connect(power_changed.emit)
 	advance = _button(word_box, "Продолжить", action_requested.emit, true)
-	_flood_map = FloodMap.new()
-	_flood_map.custom_minimum_size.y = 26
-	_flood_map.arena_size = Vector2(float(_config["arena"]["width"]), float(_config["arena"]["height"]))
-	word_box.add_child(_flood_map)
-	_flood_map.hide()
 	arena = Arena.new()
 	arena.clip_contents = true
 	arena.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_middle.add_child(arena)
 	arena.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var vitals := HFlowContainer.new()
+	_vitals = vitals
 	vitals.add_theme_constant_override("h_separation", 16)
 	battle.add_child(vitals)
 	hp = _label(vitals, "", 17)
@@ -268,7 +271,58 @@ func _build_battle() -> void:
 	debug_text = _label(battle, "", 13)
 
 
+func _build_boss_stage() -> void:
+	_boss_stage = BossStage.new()
+	add_child(_boss_stage)
+	_boss_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_boss_stage.build()
+	_stage_slots = {
+		arena: _boss_stage, _navigation: _boss_stage.navigation, opponent: _boss_stage.title_slot,
+		boss_phase: _boss_stage.phase_slot, status: _boss_stage.status_slot,
+		_vitals: _boss_stage.vitals, debug_text: _boss_stage.debug_slot,
+		prompt: _boss_stage.word_text, feedback: _boss_stage.word_text,
+		letters: _boss_stage.word_actions, power: _boss_stage.word_actions, advance: _boss_stage.word_actions,
+	}
+	for button: Button in _inputs.values():
+		_stage_slots[button] = _boss_stage.touch
+	for node: Control in _stage_slots:
+		_classic_slots[node] = [node.get_parent(), node.get_index()]
+	_boss_stage.hide()
+
+
+func _use_boss_stage(enabled: bool) -> void:
+	if _projected == enabled:
+		return
+	_projected = enabled
+	for node: Control in _stage_slots:
+		var home: Array = _classic_slots[node]
+		if enabled:
+			node.reparent(_stage_slots[node], false)
+			if not node.get_parent() is Container and not node is Button:
+				node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		else:
+			node.reparent(home[0], false)
+			node.get_parent().move_child(node, mini(home[1], node.get_parent().get_child_count() - 1))
+			node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT if node == arena else Control.PRESET_TOP_LEFT)
+	if enabled:
+		_boss_stage.move_child(arena, 0)
+		for key: String in _inputs:
+			_boss_stage.place_touch(key, _inputs[key])
+	else:
+		for key: String in _inputs:
+			_inputs[key].custom_minimum_size = Vector2(82 if key == "guard" else 48, 44)
+	_navigation.alignment = FlowContainer.ALIGNMENT_END if enabled else FlowContainer.ALIGNMENT_BEGIN
+	opponent.add_theme_font_size_override("font_size", 22 if enabled else 17)
+	boss_phase.add_theme_font_size_override("font_size", 17 if enabled else 16)
+	power.custom_minimum_size.y = 30 if enabled else 40
+	debug_text.clip_text = enabled
+	_boss_stage.visible = enabled
+	_boss_stage.touch.hide()
+
+
 func show_menu() -> void:
+	_use_boss_stage(false)
+	arena.set_projection(null, {})
 	menu.get_parent().show()
 	battle.get_parent().hide()
 	_fingers.clear()
@@ -276,8 +330,10 @@ func show_menu() -> void:
 
 
 func show_battle(show_debug: bool, boss := false) -> void:
+	_use_boss_stage(boss)
+	arena.set_projection(banner if boss else null, _config)
 	menu.get_parent().hide()
-	battle.get_parent().show()
+	battle.get_parent().visible = not boss
 	debug_text.visible = show_debug
 	show_word_box()
 	next.hide()
@@ -289,21 +345,19 @@ func show_battle(show_debug: bool, boss := false) -> void:
 
 func show_word_box() -> void:
 	_fingers.clear()
-	arena.hide()
+	arena.visible = _projected
 	controls.hide()
+	if _projected:
+		_boss_stage.touch.hide()
+		_boss_stage.set_word_mode(true)
 	hunt_power.hide()
-	status.add_theme_font_size_override("font_size", 15)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	status.add_theme_font_size_override("font_size", 18 if _projected else 15)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _projected else HORIZONTAL_ALIGNMENT_LEFT
 	word_box.show()
 
 
 func flood_map(tiles: Array[Array], just_cleared: Array = [], animation_progress := 0.0) -> void:
-	_flood_map.flooded = tiles
-	_flood_map.cleansed = just_cleared
-	_flood_map.wave = animation_progress
-	_flood_map.custom_minimum_size.y = 26 if just_cleared.is_empty() else 104
-	_flood_map.visible = not (tiles.is_empty() and just_cleared.is_empty())
-	_flood_map.queue_redraw()
+	arena.show_flood(tiles, just_cleared, animation_progress)
 
 
 func boss_message(message: String) -> void:
@@ -316,12 +370,14 @@ func boss_message(message: String) -> void:
 	power.hide()
 	advance.hide()
 	flood_map([])
+	if _projected:
+		_boss_stage.set_word_mode(false)
 
 
 func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
 	_veil.hide()
 	show_word_box()
-	status.text = "Восстанови слово"
+	status.text = "" if _projected else "Восстанови слово"
 	prompt.text = data["word"]
 	prompt.modulate = Color.WHITE
 	feedback.text = "Выбери пропущенную букву."
@@ -335,7 +391,7 @@ func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
 		node.queue_free()
 	for letter: String in data["options"]:
 		var button := _button(letters, letter, answered.emit.bind(letter))
-		button.custom_minimum_size = Vector2(58, 48)
+		button.custom_minimum_size = Vector2(74, 47) if _projected else Vector2(58, 48)
 		button.add_theme_font_size_override("font_size", 22)
 	letters.show()
 
@@ -361,7 +417,10 @@ func defense(title: String) -> void:
 	hunt_power.hide()
 	status.text = title
 	arena.show()
-	controls.show()
+	controls.visible = not _projected
+	if _projected:
+		_boss_stage.set_word_mode(false)
+		_boss_stage.touch.show()
 
 
 func hunt_question(data: Dictionary) -> void:
@@ -389,12 +448,7 @@ func outcome(title: String, detail: String, can_advance: bool) -> void:
 func boss_outcome(title: String, detail: String) -> void:
 	flood_map([])
 	outcome(title, detail, false)
-	call_deferred("_fit_result")
-
-
-func _fit_result() -> void:
-	if advance.visible and battle.get_parent().visible:
-		_middle.custom_minimum_size.y = maxf(_arena_height, word_box.get_combined_minimum_size().y)
+	_boss_stage.set_word_mode(true, true)
 
 
 func vitals(hero_hp: int, enemy_hp: int, max_enemy: int, current_light: int, max_light: int, enemy_name: String) -> void:
@@ -432,7 +486,10 @@ func _held(key: String) -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if controls == null or not controls.is_visible_in_tree():
+	if controls == null:
+		return
+	var touch_controls: Control = _boss_stage.touch if _projected else controls
+	if not touch_controls.is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		if _fingers.has(event.index):

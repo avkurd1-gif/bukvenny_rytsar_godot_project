@@ -261,6 +261,19 @@ func _draw() -> void:
 		draw_line(Vector2(x, 0), Vector2(x, bounds.size.y), Color("#1c213b"), 1)
 	for y: int in range(24, int(bounds.size.y), 24):
 		draw_line(Vector2(0, y), Vector2(bounds.size.x, y), Color("#1c213b"), 1)
+	_draw_attacks()
+	for rune: Dictionary in runes:
+		_draw_rune(rune)
+	if knight.invulnerability <= 0.0 or floori(knight.invulnerability * 15) % 2 == 0:
+		draw_texture_rect(HERO, Rect2(knight.position - Vector2(18, 19), Vector2(36, 31)), false)
+	if knight.guarding:
+		draw_arc(knight.position, 16, -.9, 2.4, 18, GOLD, 2 if _block_flash <= 0.0 else 4)
+	if hitboxes:
+		draw_arc(knight.position, knight.radius, 0, TAU, 20, Color.GREEN_YELLOW, 1)
+	draw_rect(bounds, Color("#d6b7ef"), false, 2)
+
+
+func _draw_attacks() -> void:
 	for area: Dictionary in hazards.areas:
 		Hazards.draw(self, area, bounds, elapsed, false, hitboxes)
 	for cue: Dictionary in cues:
@@ -273,22 +286,17 @@ func _draw() -> void:
 		if hitboxes:
 			draw_arc(pool["position"], radius, 0, TAU, 22, Color.RED, 1)
 	for bullet: Dictionary in bullets:
-		var at: Vector2 = bullet["position"]
-		var radius := float(bullet["radius"])
-		draw_circle(at, radius, Color("#241230"))
-		draw_arc(at, radius - 1, .1, PI * 1.72, 13, PURPLE, 2)
-		draw_rect(Rect2(at - Vector2(radius * .42, radius * .48), Vector2(3, 3)), Color("#e2b9ff"))
-		if hitboxes:
-			draw_arc(at, radius, 0, TAU, 18, Color.CORAL if bullet["blockable"] else Color.RED, 1)
-	for rune: Dictionary in runes:
-		_draw_rune(rune)
-	if knight.invulnerability <= 0.0 or floori(knight.invulnerability * 15) % 2 == 0:
-		draw_texture_rect(HERO, Rect2(knight.position - Vector2(18, 19), Vector2(36, 31)), false)
-	if knight.guarding:
-		draw_arc(knight.position, 16, -.9, 2.4, 18, GOLD, 2 if _block_flash <= 0.0 else 4)
+		_draw_bullet(bullet)
+
+
+func _draw_bullet(bullet: Dictionary) -> void:
+	var at: Vector2 = bullet["position"]
+	var radius := float(bullet["radius"])
+	draw_circle(at, radius, Color("#241230"))
+	draw_arc(at, radius - 1, .1, PI * 1.72, 13, PURPLE, 2)
+	draw_rect(Rect2(at - Vector2(radius * .42, radius * .48), Vector2(3, 3)), Color("#e2b9ff"))
 	if hitboxes:
-		draw_arc(knight.position, knight.radius, 0, TAU, 20, Color.GREEN_YELLOW, 1)
-	draw_rect(bounds, Color("#d6b7ef"), false, 2)
+		draw_arc(at, radius, 0, TAU, 18, Color.CORAL if bullet["blockable"] else Color.RED, 1)
 
 
 func _draw_rune(rune: Dictionary) -> void:

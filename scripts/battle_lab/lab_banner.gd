@@ -46,6 +46,10 @@ func fire_volley(at: float) -> void:
 	_release_time = at
 
 
+func impact_fraction() -> float:
+	return _impact_at
+
+
 func enemy_pose() -> StringName:
 	match animation:
 		"notice":
@@ -67,14 +71,6 @@ func enemy_pose() -> StringName:
 
 
 func _draw() -> void:
-	if boss_art != null:
-		var pose := enemy_pose()
-		if animation == "phase_in":
-			pose = &"recovery"
-		var anchor := boss_art.render(self, pose, animation, progress, clock, pose == &"swing")
-		if animation == "strike":
-			_draw_strike(anchor)
-		return
 	draw_texture_rect_region(SCENE, Rect2(Vector2.ZERO, size), Rect2(0, 39, 480, 128))
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.06, 0.13, .22))
 	var enemy_at := Vector2(size.x * .50, size.y - 5)

@@ -13,7 +13,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	root.size = Vector2i(420, 820)
+	root.size = Vector2i(844, 390)
 	lab = SCENE.instantiate()
 	root.add_child(lab)
 	lab.view.select_boss()
@@ -22,12 +22,24 @@ func _run() -> void:
 	lab.view._start()
 	await _wait_for(Phase.WORD)
 	_check(lab.boss.stage == 0 and lab.enemy_hp == 180, "start at the tentacles")
+	_check(lab.view.arena.is_visible_in_tree() and lab.view.arena.projection == lab.view.banner
+		and root.content_scale_size == Vector2i(1024, 576), "landscape arena stays visible during the question")
 	_check(lab.words.pool.size() == lab.config["words"]["pool"].size(), "all curated words are unambiguous records in the project dictionary")
 	var word: String = lab.question["fullWord"]
 	var wrong: String = lab.question["options"].filter(func(option: String) -> bool: return option != lab.question["answers"][0])[0]
 	lab.answer(wrong)
 	_check(lab.phase == Phase.REVEAL and not lab.view.arena.active and lab.hero_hp == 100, "wrong letter only reveals")
 	_check(lab.view.prompt.text == word and lab.words.reviews.has(word), "word spelling and delayed review")
+	await _wait_for(Phase.DEFENSE)
+	var spawn := lab.view.arena.knight.position
+	_touch("left", 0, true)
+	_touch("guard", 1, true)
+	for frame: int in range(8):
+		await physics_frame
+	_check(lab.view.arena.knight.position.x < spawn.x - 6.0 and lab.view.arena.knight.guarding,
+		"landscape touch buttons move and guard together")
+	_touch("left", 0, false)
+	_touch("guard", 1, false)
 	await _wait_for(Phase.WORD)
 	for index: int in range(2):
 		lab.answer(lab.question["answers"][0])
@@ -45,8 +57,8 @@ func _run() -> void:
 	for frame: int in range(32):
 		await physics_frame
 	_check(lab.boss.last_clean >= 0 and lab.boss.flooded.size() == count - 1, "gold impact reclaims a strip before next defense")
-	_check(lab.boss.stats["cleaned"] == 1 and lab.view._flood_map.visible and lab.view._flood_map.custom_minimum_size.y > 26,
-		"cleanup counted and shown on the enlarged arena diagram")
+	_check(lab.boss.stats["cleaned"] == 1 and lab.view.arena.is_visible_in_tree()
+		and not lab.view.arena.reclaimed_tile.is_empty(), "cleanup counted and drawn directly on the arena")
 	for turn: int in range(12):
 		if lab.phase in [Phase.VICTORY, Phase.DEFEAT]:
 			break
@@ -86,7 +98,8 @@ func _run() -> void:
 	lab.open_menu()
 	lab.start_run(0, 1, "", false, false, false, false, 1)
 	await _wait_for(Phase.HUNT)
-	_check(lab.boss == null and lab.view.banner.boss_art == null, "normal encounters remain available")
+	_check(lab.boss == null and lab.view.banner.boss_art == null and lab.view.arena.projection == null
+		and lab.view.arena.get_parent() == lab.view._middle, "normal encounters restore the classic layout")
 	print("PASS: menus, answers, flood, phases, victory, defeat, settings and restarts" if not failures else "FAILURES %d" % failures)
 	quit(failures)
 
@@ -97,6 +110,14 @@ func _wait_for(expected: int) -> void:
 			return
 		await physics_frame
 	_check(false, "wait for phase %s, ended in %s" % [Phase.keys()[expected], Phase.keys()[lab.phase]])
+
+
+func _touch(control: String, finger: int, pressed: bool) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.index = finger
+	touch.pressed = pressed
+	touch.position = lab.view._inputs[control].get_global_rect().get_center()
+	root.push_input(touch, true)
 
 
 func _check(ok: bool, subject: String) -> void:

@@ -5,6 +5,7 @@ enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY,
 const View := preload("res://scripts/battle_lab/lab_view.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
 const Boss := preload("res://scripts/battle_lab/lab_boss.gd")
+const BossStage := preload("res://scripts/battle_lab/lab_boss_stage.gd")
 const BossArt := preload("res://scripts/battle_lab/lab_boss_art.gd")
 const DictionarySource := preload("res://scripts/word_manager.gd")
 const BALANCE := "res://data/battle_lab/balance.json"
@@ -105,12 +106,19 @@ func _ready() -> void:
 func _fit_window() -> void:
 	var window := get_window()
 	var logical := Vector2i(480, 720) if window.size.x < window.size.y else Vector2i(960, 650)
+	var aspect := Window.CONTENT_SCALE_ASPECT_EXPAND
+	if boss != null:
+		logical = BossStage.VIEW
+		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	if window.content_scale_aspect != aspect:
+		window.content_scale_aspect = aspect
 	if window.content_scale_size != logical:
 		window.content_scale_size = logical
 
 
 func start_run(index: int, difficulty: int, forced: String, sequential: bool, immortal: bool, hitboxes: bool, debug: bool, mode := 0) -> void:
 	boss = null
+	_fit_window()
 	_boss_music.stop()
 	view.banner.boss_art = null
 	view.banner.custom_minimum_size.y = 142
@@ -225,6 +233,7 @@ func _next_boss_phase() -> void:
 
 func _present_boss_phase() -> void:
 	view.arena.stop()
+	_fit_window()
 	enemy_hp = boss.phase_hp(boss.stage)
 	pattern = ""
 	_round_miss = ""
@@ -263,6 +272,7 @@ func open_menu() -> void:
 	_boss_music.stop()
 	_enter(Phase.MENU)
 	boss = null
+	_fit_window()
 	view.show_menu()
 
 

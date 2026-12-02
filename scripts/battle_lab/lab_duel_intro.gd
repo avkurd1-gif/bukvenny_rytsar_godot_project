@@ -4,15 +4,10 @@ signal shield_contact
 signal black_reached
 signal finished
 
-const KNIGHT := preload("res://assets/battle_lab/fighters/knight/intro.png")
-const KNIGHT_TILE := Vector2(124, 98)
-# Keep the original pose grid for staging and shield anchors.
-const KNIGHT_FRAME := KNIGHT_TILE * 2.0
-const KNIGHT_FEET := Vector2(118, 187)
-const KNIGHT_FIRST_HIT := 7
+const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
+const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
 const KNIGHT_SHIELD := [
-	Vector2(193, 91), Vector2(235, 57), Vector2(234, 58), Vector2(234, 60), Vector2(232, 62),
-	Vector2(228, 64), Vector2(217, 68), Vector2(204, 76), Vector2(199, 87),
+	Vector2(104, 84), Vector2(134, 82), Vector2(153, 76), Vector2(103, 87),
 ]
 const BLOT := preload("res://assets/battle_lab/fighters/blot/frames.tres")
 const KLYAKSA := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
@@ -84,10 +79,10 @@ func _draw() -> void:
 	var floor_y := 225.0 if _at_lake else 222.0
 	var hero_feet := Vector2((113.0 if _at_lake else 119.0) - recoil, floor_y)
 	var enemy_feet := Vector2((345.0 if _at_lake else 359.0) - lunge, floor_y)
-	var hero_scale := .49 if _at_lake else .58
+	var hero_scale := .83 if _at_lake else 1.0
 	var hero_frame := _knight_frame()
-	var shield_tip: Vector2 = KNIGHT_SHIELD[maxi(0, hero_frame - KNIGHT_FIRST_HIT)]
-	var shield := hero_feet + (shield_tip - KNIGHT_FEET) * hero_scale
+	var shield_tip: Vector2 = KNIGHT_SHIELD[hero_frame]
+	var shield := hero_feet + (shield_tip - Sprites.FEET) * hero_scale
 	var claw := enemy_feet + (Vector2(-98, -56) if _at_lake else Vector2(-73, -45))
 	var enemy_frames := KLYAKSA if _at_lake else BLOT
 	var attacking := attack_age >= 0.0
@@ -113,22 +108,20 @@ func _attack_frame(frames: SpriteFrames, age: float) -> int:
 
 
 func _knight_frame() -> int:
-	var age := elapsed - BRACE_TIME
-	if age < 0.0:
-		return floori(elapsed * 7.0 / 4.0) % KNIGHT_FIRST_HIT
-	# Knight.tscn holds the first raised-shield pose for 2.3 frames at 15 fps.
-	if age < 1.0 / 15.0:
-		return KNIGHT_FIRST_HIT
-	if age < 3.3 / 15.0:
-		return KNIGHT_FIRST_HIT + 1
-	return mini(15, KNIGHT_FIRST_HIT + 2 + floori(age * 15.0 - 3.3))
+	if elapsed < BRACE_TIME:
+		return Sprites.Pose.IDLE
+	if elapsed < CONTACT_TIME - .03:
+		return Sprites.Pose.WINDUP
+	if elapsed < CONTACT_TIME + .24:
+		return Sprites.Pose.SWING
+	return Sprites.Pose.RECOVERY
 
 
 func _draw_knight(feet: Vector2, visual_scale: float, frame: int) -> void:
-	var source := Rect2(Vector2(frame % 8, floori(frame / 8.0)) * KNIGHT_TILE, KNIGHT_TILE)
-	var destination := Rect2((feet - KNIGHT_FEET * visual_scale).round(), KNIGHT_FRAME * visual_scale)
+	var source := Sprites.region(frame)
+	var destination := Sprites.destination(feet, Vector2.ONE * visual_scale)
 	var reflection := destination
-	reflection.position.y = feet.y + 1.0 + (KNIGHT_FRAME.y - KNIGHT_FEET.y) * visual_scale * .24
+	reflection.position.y = feet.y + 1.0 + (Sprites.TILE.y - Sprites.FEET.y) * visual_scale * .24
 	reflection.size.y *= -.24
 	draw_texture_rect_region(KNIGHT, reflection, source, Color(.56, .69, .92, .23 if _at_lake else .12))
 	draw_texture_rect_region(KNIGHT, destination, source)

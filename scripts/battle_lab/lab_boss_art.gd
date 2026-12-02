@@ -1,6 +1,8 @@
 extends RefCounted
 
-const FRAMES := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
+const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
+const ATLAS := preload("res://assets/battle_lab/fighters/klaksa/front.png")
+const IDLE_HEIGHT := 116.0
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const GOLD := Color("#ffd487")
 const VIOLET := Color("#db8dfe")
@@ -28,11 +30,14 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 		center.y += smoothstep(.10, .72, progress) * height_scale * .45
 		tint.a = 1.0 - smoothstep(.11, .65, progress)
 		_ripples(canvas, feet, minf(progress * 1.32, 1.0), Color("#a2bcda"))
-	var texture := FRAMES.get_frame_texture(pose, 0)
-	var height := height_scale * .91 * size_scale
-	var dimensions := texture.get_size() * height / 139.0
-	var at := (center - Vector2(dimensions.x * .50, dimensions.y)).round()
-	_draw_body(canvas, texture, Rect2(at, dimensions.round()), tint)
+	elif pose == &"hit":
+		var impact := 1.0 - smoothstep(.45, 1.0, progress)
+		center.x += sin(clock * 44.0) * impact * 6.0
+		tint = tint.lerp(GOLD, impact * .65)
+	var scale := Vector2.ONE * (height_scale * .91 * size_scale / IDLE_HEIGHT)
+	if pose == &"down":
+		scale.y *= lerpf(1.0, .26, smoothstep(.10, .65, progress))
+	_draw_body(canvas, _frame(pose), Sprites.destination(center, scale), tint)
 	if animation == "phase_in" and stage == 1:
 		var water := feet + Vector2(0, -height_scale * .10)
 		Water.bubbles(canvas, water - Vector2(32, 0), 33.0, clock, sin(progress * PI))
@@ -40,30 +45,41 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 	if stage == 0:
 		_draw_arm_count(canvas, center, height_scale, tint)
 	elif stage == 2:
-		_core(canvas, center + Vector2(height_scale * .02, -height_scale * .47), animation, progress, clock, pose, firing, tint.a)
+		_core(canvas, center + Vector2(height_scale * .02, -height_scale * .54), animation, progress, clock, pose, firing, tint.a)
 	return center
 
 
-func _draw_body(canvas: CanvasItem, texture: Texture2D, target: Rect2, tint: Color) -> void:
+func _frame(pose: StringName) -> int:
+	match pose:
+		&"windup":
+			return Sprites.Pose.WINDUP
+		&"swing":
+			return Sprites.Pose.SWING
+		&"recovery", &"hit", &"down":
+			return Sprites.Pose.RECOVERY
+	return Sprites.Pose.IDLE
+
+
+func _draw_body(canvas: CanvasItem, frame: int, target: Rect2, tint: Color) -> void:
+	var source := Sprites.region(frame)
 	if stage != 0 or tentacles >= 3:
-		canvas.draw_texture_rect(texture, target, false, tint)
+		canvas.draw_texture_rect_region(ATLAS, target, source, tint)
 		return
-	var source := Rect2(Vector2.ZERO, texture.get_size())
-	var left := .18 if tentacles <= 1 else 0.0
-	var right := .18
+	var left := .23 if tentacles <= 1 else 0.0
+	var right := .23
 	var keep := 1.0 - left - right
-	_piece(canvas, texture, target, source, left, keep, tint)
+	_piece(canvas, target, source, left, keep, tint)
 	var receding := Color(tint, tint.a * .27)
-	_piece(canvas, texture, target, source, left + keep, right, receding)
+	_piece(canvas, target, source, left + keep, right, receding)
 	if left > 0.0:
-		_piece(canvas, texture, target, source, 0.0, left, receding)
+		_piece(canvas, target, source, 0.0, left, receding)
 
 
-func _piece(canvas: CanvasItem, texture: Texture2D, target: Rect2, source: Rect2,
+func _piece(canvas: CanvasItem, target: Rect2, source: Rect2,
 		left: float, width: float, tint: Color) -> void:
 	var destination := Rect2(target.position + Vector2(left * target.size.x, 0), target.size * Vector2(width, 1))
 	var region := Rect2(source.position + Vector2(left * source.size.x, 0), source.size * Vector2(width, 1))
-	canvas.draw_texture_rect_region(texture, destination, region, tint)
+	canvas.draw_texture_rect_region(ATLAS, destination, region, tint)
 
 
 func _draw_arm_count(canvas: CanvasItem, center: Vector2, height: float, tint: Color) -> void:

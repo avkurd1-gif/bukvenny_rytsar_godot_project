@@ -2,6 +2,7 @@ extends SceneTree
 
 const Duel := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
+const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const Lab := preload("res://scripts/battle_lab/battle_lab.gd")
 const State := Duel.State
 const DELTA := 1.0 / 60.0
@@ -36,16 +37,16 @@ func _run() -> void:
 		return
 	duel.intro.shield_contact.connect(func() -> void:
 		shield_contacts += 1
-		_check(duel.intro._knight_frame() == Intro.KNIGHT_FIRST_HIT + 1,
-			"the blow lands during the original raised-shield pose")
+		_check(duel.intro._knight_frame() == Sprites.Pose.SWING,
+			"the blow lands during the approved raised-shield pose")
 	)
 	duel.intro.black_reached.connect(func() -> void: blackouts += 1)
 	while duel.intro.elapsed < 2.90:
 		await physics_frame
 	duel.answer("О")
 	_check(duel.state == State.INTRO and not duel.arena.visible and not duel.hud.visible
-		and shield_contacts == 0 and duel.correct == 0 and duel.intro._knight_frame() < Intro.KNIGHT_FIRST_HIT,
-		"the first three seconds use the original idle poses and cannot accept answers")
+		and shield_contacts == 0 and duel.correct == 0 and duel.intro._knight_frame() == Sprites.Pose.IDLE,
+		"the first three seconds use the approved idle pose and cannot accept answers")
 	while duel.intro.elapsed < Intro.FADE_START + .20:
 		await physics_frame
 	_check(duel.intro.visible and shield_contacts == 1 and not duel.arena.visible,

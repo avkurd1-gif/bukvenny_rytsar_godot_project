@@ -23,7 +23,6 @@ var _art := KnightArt.new()
 var _spell_from := Vector2.ZERO
 var _spell_to := Vector2.ZERO
 var _spell_aim := 0.0
-var _lash_axis := Vector2.DOWN
 
 
 func reset_view(config: Dictionary) -> void:
@@ -59,7 +58,6 @@ func step_wave(delta: float, movement: Vector2) -> void:
 
 
 func _launch(cue: Dictionary) -> void:
-	_lash_axis = _attack_axis(cue)
 	release = 1.0
 	super._launch(cue)
 
@@ -131,9 +129,8 @@ func _draw_enemy(cue: Dictionary) -> void:
 		windup = smoothstep(0.0, 1.0, 1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue))
 	foot += Vector2(sin(_clock * 25.0) * flare * 5.0, 8 + (1.0 - fraction) * 11 - flare * 8)
 	_shadow(_enemy_feet() + Vector2(0, 9), Vector2(68 + sink * 18, 13), Color("#170f2bc4"))
-	var axis := _lash_axis if release > 0.0 else _attack_axis(cue)
-	var tip := InklingArt.draw(self, foot, axis, _clock, windup, release, flare, fraction * (1.0 - sink), sink)
-	if release > .13:
+	var tip := InklingArt.draw(self, foot, _clock, windup, release, flare, fraction * (1.0 - sink), sink)
+	if release >= .48:
 		_draw_sparks(tip, 1.0 - release, 15, Color("#cf9cf8"), Color("#653b86"))
 		draw_arc(tip, 11.0 + (1.0 - release) * 29.0, 0.0, TAU, 22,
 			Color("#bc78da", release * .52), 2.0, true)
@@ -161,16 +158,6 @@ func _next_attack() -> Dictionary:
 		if cue.get("announced", false):
 			return cue
 	return {}
-
-
-func _attack_axis(cue: Dictionary) -> Vector2:
-	if cue.get("kind") == "aim":
-		var source := Patterns.point(cue["origin"], bounds)
-		var target: Vector2 = cue["target"]
-		var direction := source.direction_to(target)
-		if not direction.is_zero_approx():
-			return direction
-	return Vector2.DOWN
 
 
 func _draw_lane_splashes(cue: Dictionary) -> void:

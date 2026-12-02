@@ -1,18 +1,12 @@
 extends RefCounted
 
-const ATLAS := preload("res://assets/battle_lab/inkling_duel/knight_rig.png")
-const FRAME := Vector2(151, 184)
-const FEET := Vector2(60, 181)
-const SHOULDER := Vector2(95, 66)
-const TIP := Vector2(148, 4)
-const SIZE := 106.0 / FRAME.y
-
+const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
+const ATLAS := preload("res://assets/battle_lab/fighters/knight/rear.png")
+const TIPS := [Vector2(150, 62), Vector2(113, 24), Vector2(165, 28), Vector2(148, 55)]
 const RELEASE := .34
-const CUT_END := .45
 
 var _pace := 0.0
 var _stride := 0.0
-var _clock := 0.0
 var _drift := Vector2.ZERO
 
 
@@ -23,101 +17,65 @@ func reset() -> void:
 
 
 func tick(delta: float, movement: Vector2) -> void:
-	_clock += delta
 	_pace = move_toward(_pace, movement.length(), delta * 8.0)
 	_stride = fposmod(_stride + delta * _pace * 19.0, TAU)
 	_drift = _drift.lerp(movement, 1.0 - exp(-delta * 9.0))
 
 
 func tip_at(foot: Vector2, progress: float, aim: float) -> Vector2:
-	var frame := _body(foot, progress)
-	return frame * (SHOULDER - FEET + (TIP - SHOULDER).rotated(_swing(progress, aim)))
+	var tip: Vector2 = TIPS[_pose(progress)]
+	return _body(foot, progress, aim) * (tip - Sprites.FEET)
 
 
 func render(canvas: CanvasItem, foot: Vector2, tint: Color, progress: float, aim: float) -> void:
-	var frame := _body(foot, progress)
-	_leg(canvas, frame, 1, Vector2(33, 118), _stride, tint)
-	_leg(canvas, frame, 2, Vector2(91, 145), _stride + PI, tint)
-	_part(canvas, frame, 4, SHOULDER, Vector2.ZERO, _swing(progress, aim), tint)
-	_part(canvas, frame, 0, FEET, Vector2.ZERO, 0.0, tint)
-	_cloak(canvas, frame, tint, progress)
-	if progress > .27 and progress < CUT_END:
-		_cut_trail(canvas, foot, progress, aim, tint.a)
+	canvas.draw_set_transform_matrix(_body(foot, progress, aim))
+	if progress < 0.0 and _pace > .02:
+		_draw_stride(canvas, tint)
+	else:
+		Sprites.draw(canvas, ATLAS, _pose(progress), Vector2.ZERO, Vector2.ONE, tint)
 
 
-func _body(foot: Vector2, progress: float) -> Transform2D:
+func _pose(progress: float) -> int:
+	if progress < .05 or progress >= .94:
+		return Sprites.Pose.IDLE
+	if progress < RELEASE - .025:
+		return Sprites.Pose.WINDUP
+	if progress < .59:
+		return Sprites.Pose.SWING
+	return Sprites.Pose.RECOVERY
+
+
+func _body(foot: Vector2, progress: float, aim: float) -> Transform2D:
 	var step := sin(_stride) * _pace
-	var lift := absf(step) * 2.5
-	var yaw := _drift.x * .075 + step * .027
+	var yaw := _drift.x * .055 + step * .022
 	if progress >= 0.0:
-		yaw += sin(clampf(progress, 0.0, 1.0) * TAU) * .10
-	return Transform2D(yaw, Vector2.ONE * SIZE, 0.0, foot + Vector2(0.0, -lift))
+		yaw += sin(clampf(progress, 0.0, 1.0) * PI) * aim * .15
+	return Transform2D(yaw, (foot - Vector2(0.0, absf(step) * 2.5)).round())
 
 
-func _swing(progress: float, aim: float) -> float:
-	var rest := sin(_clock * 2.3) * .033 + _pace * sin(_stride + PI) * .13
-	if progress < 0.0:
-		return rest
-	var chamber := -1.32 + aim
-	var finish := .90 + aim
-	if progress <= .25:
-		return lerpf(rest, chamber, smoothstep(0.0, .25, progress))
-	if progress < CUT_END:
-		return lerpf(chamber, finish, smoothstep(.25, CUT_END, progress))
-	return lerpf(finish, rest, smoothstep(CUT_END, .94, progress))
-
-
-func _leg(canvas: CanvasItem, frame: Transform2D, id: int, joint: Vector2, phase: float, tint: Color) -> void:
-	var rhythm := cos(phase) * _pace
-	var lift := maxf(0.0, sin(phase)) * _pace
-	# Legs alternate forward reach and lift. The body stays over its collision point.
-	var shift := Vector2(_drift.x * rhythm * 11.0, (_drift.y * rhythm * 11.0) - lift * 9.0)
-	_part(canvas, frame, id, joint, shift, rhythm * (.10 + absf(_drift.x) * .08), tint)
-
-
-func _part(canvas: CanvasItem, frame: Transform2D, id: int, joint: Vector2, shift: Vector2,
-		angle: float, tint: Color) -> void:
-	canvas.draw_set_transform_matrix(frame * Transform2D(angle, joint - FEET + shift))
-	canvas.draw_texture_rect_region(ATLAS, Rect2(-joint, FRAME), Rect2(Vector2(id * FRAME.x, 0), FRAME), tint)
-
-
-func _cloak(canvas: CanvasItem, frame: Transform2D, tint: Color, progress: float) -> void:
-	canvas.draw_set_transform_matrix(frame)
+func _draw_stride(canvas: CanvasItem, tint: Color) -> void:
+	# The left and right boots move in counterphase, and the cloak trails the body.
+	var columns := [0.0, 75.0, 96.0, 115.0, Sprites.TILE.x]
+	var rows := [0.0, 80.0, 113.0, 136.0, Sprites.TILE.y]
 	var colors := PackedColorArray([tint, tint, tint, tint])
-	var top := 72.0
-	var rows := 7
-	for index: int in range(rows):
-		var y0 := lerpf(top, FRAME.y, index / float(rows))
-		var y1 := lerpf(top, FRAME.y, (index + 1) / float(rows))
-		var left_top := Vector2(0, y0)
-		var right_top := Vector2(FRAME.x, y0)
-		var right_bottom := Vector2(FRAME.x, y1)
-		var left_bottom := Vector2(0, y1)
-		var points := PackedVector2Array()
-		var uv := PackedVector2Array()
-		for point: Vector2 in [left_top, right_top, right_bottom, left_bottom]:
-			points.append(point - FEET + _cloth_offset(point, progress))
-			uv.append((Vector2(FRAME.x * 3.0, 0) + point) / ATLAS.get_size())
-		canvas.draw_primitive(points, colors, uv, ATLAS)
+	for row: int in range(rows.size() - 1):
+		for col: int in range(columns.size() - 1):
+			var top_left := Vector2(columns[col], rows[row])
+			var bottom_right := Vector2(columns[col + 1], rows[row + 1])
+			var quad := [top_left, Vector2(bottom_right.x, top_left.y), bottom_right, Vector2(top_left.x, bottom_right.y)]
+			var points := PackedVector2Array()
+			var uv := PackedVector2Array()
+			for point: Vector2 in quad:
+				points.append(point - Sprites.FEET + _stride_offset(point))
+				uv.append(point / ATLAS.get_size())
+			canvas.draw_primitive(points, colors, uv, ATLAS)
 
 
-func _cloth_offset(point: Vector2, progress: float) -> Vector2:
-	var hem := smoothstep(72.0, FRAME.y, point.y)
-	var folds := sin(_clock * 5.2 - point.y * .078 + point.x * .019)
-	var kick := 0.0
-	if progress >= .23 and progress <= .77:
-		kick = sin(inverse_lerp(.23, .77, progress) * PI) * 15.0
-	return Vector2((folds * (4.0 + _pace * 10.0) - _drift.x * 21.0 + kick) * hem,
-		(cos(_clock * 7.0 - point.y * .058) * (1.3 + _pace * 4.5) + _drift.y * 11.0) * hem)
-
-
-func _cut_trail(canvas: CanvasItem, foot: Vector2, progress: float, aim: float, opacity: float) -> void:
-	canvas.draw_set_transform(Vector2.ZERO)
-	var points := PackedVector2Array()
-	var start := maxf(.25, progress - .072)
-	for step: int in range(10):
-		var trailing := lerpf(start, progress, step / 9.0)
-		points.append(tip_at(foot, trailing, aim))
-	var fade := opacity * (1.0 - smoothstep(.35, CUT_END, progress))
-	canvas.draw_polyline(points, Color("#f0ae59", fade * .4), 8.0, true)
-	canvas.draw_polyline(points, Color("#ffedc4", fade * .85), 2.0, true)
+func _stride_offset(point: Vector2) -> Vector2:
+	var lower := smoothstep(108.0, 136.0, point.y)
+	var side := clampf((point.x - Sprites.FEET.x) / 17.0, -1.0, 1.0)
+	var step := sin(_stride) * _pace * side
+	var cloth := smoothstep(73.0, 123.0, point.y) * (1.0 - lower)
+	var sway := sin(_stride - point.y * .04) * 3.0 * _pace - _drift.x * 5.0
+	return Vector2(sway * cloth + 4.0 * step * _drift.x * lower,
+		(5.0 * step * _drift.y - 3.0 * maxf(0.0, step)) * lower)

@@ -5,7 +5,9 @@ signal black_reached
 signal finished
 
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/intro.png")
-const KNIGHT_FRAME := Vector2(248, 196)
+const KNIGHT_TILE := Vector2(124, 98)
+# Keep the original pose grid for staging and shield anchors.
+const KNIGHT_FRAME := KNIGHT_TILE * 2.0
 const KNIGHT_FEET := Vector2(118, 187)
 const KNIGHT_FIRST_HIT := 7
 const KNIGHT_SHIELD := [
@@ -123,7 +125,7 @@ func _knight_frame() -> int:
 
 
 func _draw_knight(feet: Vector2, visual_scale: float, frame: int) -> void:
-	var source := Rect2(Vector2(frame % 8, floori(frame / 8.0)) * KNIGHT_FRAME, KNIGHT_FRAME)
+	var source := Rect2(Vector2(frame % 8, floori(frame / 8.0)) * KNIGHT_TILE, KNIGHT_TILE)
 	var destination := Rect2((feet - KNIGHT_FEET * visual_scale).round(), KNIGHT_FRAME * visual_scale)
 	var reflection := destination
 	reflection.position.y = feet.y + 1.0 + (KNIGHT_FRAME.y - KNIGHT_FEET.y) * visual_scale * .24

@@ -1,9 +1,8 @@
 extends "res://scripts/battle_lab/lab_arena.gd"
 
 const COURTYARD := preload("res://assets/battle_lab/inkling_duel/courtyard.webp")
-const INKLING := preload("res://assets/battle_lab/inkling_duel/inkling.png")
 const KnightArt := preload("res://scripts/battle_lab/inkling_knight_art.gd")
-const Lash := preload("res://scripts/battle_lab/inkling_lash.gd")
+const InklingArt := preload("res://scripts/battle_lab/inkling_creature_art.gd")
 const ORIGIN := Vector2(91, 147)
 const CUE_COLOR := Color("#d5a2f5")
 const INK_CORE := Color("#241833")
@@ -125,27 +124,19 @@ func _enemy_feet() -> Vector2:
 
 func _draw_enemy(cue: Dictionary) -> void:
 	var foot := _enemy_feet()
-	var height := 109.0
 	var fraction := smoothstep(0.0, .85, spawn_progress)
 	var sink := smoothstep(.2, 1.0, defeat_progress)
-	var breath := sin(_clock * 4.1)
 	var windup := 0.0
 	if not cue.is_empty():
 		windup = smoothstep(0.0, 1.0, 1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue))
-	height *= (1.0 + breath * .028 + windup * .17 - release * .11) * maxf(.12, 1.0 - sink * .87)
-	var width_scale := 1.0 - windup * .06 + release * .20 + sink * .35
-	var pigment := Color.WHITE.lerp(Color("#ffd8a1"), flare * .70)
-	pigment.a = fraction * (1.0 - sink)
-	foot += Vector2(sin(_clock * 25.0) * flare * 4.0, (1.0 - fraction) * 11 - flare * 11)
-	_shadow(_enemy_feet() + Vector2(0, 5), Vector2(61 + sink * 18, 13), Color("#170f2bc4"))
-	_sprite(INKLING, foot, height, width_scale, sin(_clock * 11.0) * flare * .07, pigment)
-	if windup > .02 or release > 0.0:
-		var axis := _lash_axis if release > 0.0 else _attack_axis(cue)
-		var tip := Lash.draw(self, foot + Vector2(5, -53.0), axis, windup, release)
-		if release > .13:
-			_draw_sparks(tip, 1.0 - release, 15, Color("#cf9cf8"), Color("#653b86"))
-			draw_arc(tip, 11.0 + (1.0 - release) * 29.0, 0.0, TAU, 22,
-				Color("#bc78da", release * .52), 2.0, true)
+	foot += Vector2(sin(_clock * 25.0) * flare * 5.0, 8 + (1.0 - fraction) * 11 - flare * 8)
+	_shadow(_enemy_feet() + Vector2(0, 9), Vector2(68 + sink * 18, 13), Color("#170f2bc4"))
+	var axis := _lash_axis if release > 0.0 else _attack_axis(cue)
+	var tip := InklingArt.draw(self, foot, axis, _clock, windup, release, flare, fraction * (1.0 - sink), sink)
+	if release > .13:
+		_draw_sparks(tip, 1.0 - release, 15, Color("#cf9cf8"), Color("#653b86"))
+		draw_arc(tip, 11.0 + (1.0 - release) * 29.0, 0.0, TAU, 22,
+			Color("#bc78da", release * .52), 2.0, true)
 
 
 func _draw_knight() -> void:
@@ -155,13 +146,6 @@ func _draw_knight() -> void:
 		pigment.a = .5
 	_shadow(foot + Vector2(0, 2), Vector2(29, 9), Color("#070d19ce"))
 	_art.render(self, ORIGIN + foot, pigment, spell_progress, _spell_aim)
-	draw_set_transform(ORIGIN)
-
-
-func _sprite(texture: Texture2D, foot: Vector2, height: float, width_scale: float, angle: float, tint: Color) -> void:
-	var width := height * texture.get_width() / float(texture.get_height()) * width_scale
-	draw_set_transform(ORIGIN + foot.round(), angle)
-	draw_texture_rect(texture, Rect2(-width * .50, -height, width, height), false, tint)
 	draw_set_transform(ORIGIN)
 
 

@@ -1,0 +1,435 @@
+extends Control
+
+signal start_requested(enemy: int, difficulty: int, pattern: String, sequence: bool, immortal: bool, hitboxes: bool, debug: bool, mode: int)
+signal answered(letter: String)
+signal power_changed(enabled: bool)
+signal action_requested
+signal restart_requested
+signal next_requested
+signal menu_requested
+signal quit_requested
+
+const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
+const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
+const GOLD := Color("#ffd487")
+const PALE := Color("#d1d9ed")
+const RED := Color("#f3a5b1")
+
+var arena: Arena
+var banner: Banner
+var menu: VBoxContainer
+var battle: VBoxContainer
+var enemy_pick: OptionButton
+var mode_pick: OptionButton
+var pattern_pick: OptionButton
+var difficulty_pick: OptionButton
+var immortal_toggle: CheckButton
+var hitbox_toggle: CheckButton
+var debug_toggle: CheckButton
+var status: Label
+var opponent: Label
+var hp: Label
+var light: Label
+var debug_text: Label
+var prompt: Label
+var letters: HFlowContainer
+var feedback: Label
+var word_box: VBoxContainer
+var controls: HFlowContainer
+var power: CheckButton
+var hunt_power: CheckButton
+var advance: Button
+var next: Button
+var _config: Dictionary
+var _menu_guide: Label
+var _inputs: Dictionary = {}
+var _fingers: Dictionary = {}
+var _center: CenterContainer
+var _veil: ColorRect
+
+
+func build(config: Dictionary) -> void:
+	_config = config
+	theme = _theme()
+	var background := ColorRect.new()
+	background.color = Color("#101321")
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(background)
+	var margin := MarginContainer.new()
+	for edge: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + edge, 12)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(margin)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(scroll)
+	_center = CenterContainer.new()
+	_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_center)
+	menu = _panel()
+	battle = _panel()
+	_build_menu()
+	_build_battle()
+	_veil = ColorRect.new()
+	_veil.color = Color("#110c1e")
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_veil)
+	resized.connect(_reflow)
+	_reflow()
+	show_menu()
+
+
+func _panel() -> VBoxContainer:
+	var panel := PanelContainer.new()
+	_center.add_child(panel)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 7)
+	panel.add_child(stack)
+	return stack
+
+
+func _build_menu() -> void:
+	var title := _label(menu, "Battle Lab", 27)
+	title.add_theme_color_override("font_color", GOLD)
+	_label(menu, "Буквенный рыцарь · испытание боевой системы", 16)
+	enemy_pick = _picker(menu, "Противник", ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку"])
+	mode_pick = _picker(menu, "Режим", ["A · Классический бой", "B · Охота за буквами", "C · Тактическое слово (позже)"])
+	mode_pick.set_item_disabled(2, true)
+	pattern_pick = _picker(menu, "Паттерн", [])
+	var difficulty_names: Array[String] = []
+	for difficulty: Dictionary in _config["difficulties"]:
+		difficulty_names.append(difficulty["name"])
+	difficulty_pick = _picker(menu, "Сложность", difficulty_names)
+	difficulty_pick.select(1)
+	var cheats := HFlowContainer.new()
+	menu.add_child(cheats)
+	immortal_toggle = _check(cheats, "Бессмертие")
+	hitbox_toggle = _check(cheats, "Хитбоксы")
+	debug_toggle = _check(cheats, "Отладка")
+	_menu_guide = _label(menu, "", 14)
+	var actions := HFlowContainer.new()
+	menu.add_child(actions)
+	_button(actions, "Начать бой", _start, true)
+	_button(actions, "Закрыть лабораторию", quit_requested.emit)
+	enemy_pick.item_selected.connect(_patterns_for)
+	_patterns_for(0)
+
+
+func _patterns_for(index: int) -> void:
+	pattern_pick.clear()
+	pattern_pick.add_item("По очереди")
+	pattern_pick.set_item_metadata(0, "")
+	var sequential: bool = index == _config["enemies"].size()
+	pattern_pick.disabled = sequential
+	if not sequential:
+		for key: String in _config["enemies"][index]["patterns"]:
+			pattern_pick.add_item(_config["patterns"][key]["name"])
+			pattern_pick.set_item_metadata(pattern_pick.item_count - 1, key)
+	pattern_pick.select(0)
+	_menu_guide.text = "От №1 к №3. Каждый противник использует свои атаки." if sequential else _config["enemies"][index]["role"]
+
+
+func _start() -> void:
+	var sequential: bool = enemy_pick.selected == _config["enemies"].size()
+	start_requested.emit(0 if sequential else enemy_pick.selected, difficulty_pick.selected,
+		String(pattern_pick.get_item_metadata(pattern_pick.selected)), sequential, immortal_toggle.button_pressed,
+		hitbox_toggle.button_pressed, debug_toggle.button_pressed, mode_pick.selected)
+
+
+func _build_battle() -> void:
+	var navigation := HFlowContainer.new()
+	battle.add_child(navigation)
+	_button(navigation, "В лабораторию", menu_requested.emit)
+	_button(navigation, "Перезапуск", restart_requested.emit)
+	next = _button(navigation, "Следующий", next_requested.emit)
+	opponent = _label(battle, "", 17)
+	banner = Banner.new()
+	banner.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	banner.custom_minimum_size.y = 142
+	battle.add_child(banner)
+	status = _label(battle, "", 15)
+	status.custom_minimum_size.y = 22
+	var middle := Control.new()
+	middle.custom_minimum_size.y = maxf(192, float(_config["arena"]["height"]) + 8.0)
+	battle.add_child(middle)
+	word_box = VBoxContainer.new()
+	word_box.add_theme_constant_override("separation", 8)
+	middle.add_child(word_box)
+	word_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prompt = _label(word_box, "", 31)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	letters = HFlowContainer.new()
+	letters.alignment = FlowContainer.ALIGNMENT_CENTER
+	word_box.add_child(letters)
+	feedback = _label(word_box, "", 15)
+	feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	power = _check(word_box, "Усиленный удар")
+	power.toggled.connect(power_changed.emit)
+	advance = _button(word_box, "Продолжить", action_requested.emit, true)
+	arena = Arena.new()
+	arena.clip_contents = true
+	arena.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	middle.add_child(arena)
+	arena.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var vitals := HFlowContainer.new()
+	vitals.add_theme_constant_override("h_separation", 16)
+	battle.add_child(vitals)
+	hp = _label(vitals, "", 17)
+	light = _label(vitals, "", 17)
+	hp.autowrap_mode = TextServer.AUTOWRAP_OFF
+	light.autowrap_mode = TextServer.AUTOWRAP_OFF
+	light.add_theme_color_override("font_color", GOLD)
+	var control_slot := Control.new()
+	control_slot.custom_minimum_size.y = 44
+	battle.add_child(control_slot)
+	controls = HFlowContainer.new()
+	controls.alignment = FlowContainer.ALIGNMENT_CENTER
+	control_slot.add_child(controls)
+	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var captions := {"left": "Влево", "up": "Вверх", "down": "Вниз", "right": "Вправо", "guard": "Щит"}
+	var directions := {"left": Vector2i.LEFT, "up": Vector2i.UP, "down": Vector2i.DOWN, "right": Vector2i.RIGHT}
+	for key: String in captions:
+		var button := _button(controls, captions[key] if key == "guard" else "", Callable())
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size.x = 82 if key == "guard" else 48
+		button.tooltip_text = captions[key]
+		if directions.has(key):
+			button.icon = _arrow_icon(directions[key])
+			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_inputs[key] = button
+	hunt_power = _check(battle, "Усилить удар · %s Света" % int(_config["light"]["powered_cost"]))
+	hunt_power.toggled.connect(power_changed.emit)
+	debug_text = _label(battle, "", 13)
+
+
+func show_menu() -> void:
+	menu.get_parent().show()
+	battle.get_parent().hide()
+	_fingers.clear()
+	_veil.hide()
+
+
+func show_battle(show_debug: bool) -> void:
+	menu.get_parent().hide()
+	battle.get_parent().show()
+	debug_text.visible = show_debug
+	show_word_box()
+	next.hide()
+
+
+func show_word_box() -> void:
+	_fingers.clear()
+	arena.hide()
+	controls.hide()
+	hunt_power.hide()
+	status.add_theme_font_size_override("font_size", 15)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	word_box.show()
+
+
+func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
+	_veil.hide()
+	show_word_box()
+	status.text = "Восстанови слово"
+	prompt.text = data["word"]
+	prompt.modulate = Color.WHITE
+	feedback.text = "Выбери пропущенную букву."
+	advance.hide()
+	power.show()
+	power.set_pressed_no_signal(false)
+	power.disabled = snapshot_light < cost
+	power.text = "Усилить удар · %s Света" % cost
+	for node: Node in letters.get_children():
+		letters.remove_child(node)
+		node.queue_free()
+	for letter: String in data["options"]:
+		var button := _button(letters, letter, answered.emit.bind(letter))
+		button.custom_minimum_size = Vector2(58, 48)
+		button.add_theme_font_size_override("font_size", 22)
+	letters.show()
+
+
+func transition(progress: float) -> void:
+	_veil.show()
+	_veil.modulate.a = sin(clampf(progress, 0.0, 1.0) * PI) * .97
+
+
+func reveal(word: String, correct: bool, powered: bool) -> void:
+	show_word_box()
+	advance.hide()
+	letters.hide()
+	power.hide()
+	prompt.text = word
+	prompt.modulate = GOLD if correct else RED
+	feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Правильное написание"
+	status.text = "Удар рыцаря" if correct else "Готовься защищаться"
+
+
+func defense(title: String) -> void:
+	word_box.hide()
+	hunt_power.hide()
+	status.text = title
+	arena.show()
+	controls.show()
+
+
+func hunt_question(data: Dictionary) -> void:
+	_veil.hide()
+	defense(data["word"])
+	status.add_theme_font_size_override("font_size", 28)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hunt_power.set_pressed_no_signal(false)
+	hunt_power.show()
+
+
+func outcome(title: String, detail: String, can_advance: bool) -> void:
+	show_word_box()
+	status.text = ""
+	prompt.text = title
+	prompt.modulate = GOLD if title == "Победа" else RED
+	letters.hide()
+	power.hide()
+	feedback.text = detail
+	next.visible = can_advance
+	advance.text = "Следующий противник" if can_advance else "В лабораторию"
+	advance.show()
+
+
+func vitals(hero_hp: int, enemy_hp: int, max_enemy: int, current_light: int, max_light: int, enemy_name: String) -> void:
+	hp.text = "Рыцарь  %s / %s" % [hero_hp, int(_config["hero"]["hp"])]
+	opponent.text = "%s  ·  %s / %s" % [enemy_name, enemy_hp, max_enemy]
+	light.text = "Свет Первой Буквы  %s / %s" % [current_light, max_light]
+	hunt_power.disabled = current_light < int(_config["light"]["powered_cost"])
+
+
+func _arrow_icon(direction: Vector2i) -> ImageTexture:
+	var icon := Image.create_empty(17, 17, false, Image.FORMAT_RGBA8)
+	var perpendicular := Vector2i(-direction.y, direction.x)
+	for x: int in range(-6, 7):
+		var half_width := 1 if x < 0 else 6 - x
+		for y: int in range(-half_width, half_width + 1):
+			var pixel := Vector2i(8, 8) + direction * x + perpendicular * y
+			icon.set_pixel(pixel.x, pixel.y, PALE)
+	return ImageTexture.create_from_image(icon)
+
+
+func direction() -> Vector2:
+	var x := float(_held("right") or Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))
+	x -= float(_held("left") or Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
+	var y := float(_held("down") or Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S))
+	y -= float(_held("up") or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W))
+	return Vector2(x, y).limit_length()
+
+
+func guard_held() -> bool:
+	return _held("guard") or Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SPACE)
+
+
+func _held(key: String) -> bool:
+	return _fingers.values().has(key) or _inputs[key].button_pressed
+
+
+func _input(event: InputEvent) -> void:
+	if controls == null or not controls.is_visible_in_tree():
+		return
+	if event is InputEventScreenTouch:
+		if _fingers.has(event.index):
+			_fingers.erase(event.index)
+			get_viewport().set_input_as_handled()
+		if event.pressed and _set_finger(event.index, event.position):
+			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag and _fingers.has(event.index):
+		_set_finger(event.index, event.position)
+		get_viewport().set_input_as_handled()
+
+
+func _set_finger(index: int, point: Vector2) -> bool:
+	for key: String in _inputs:
+		if _inputs[key].get_global_rect().has_point(point):
+			_fingers[index] = key
+			return true
+	if _fingers.has(index):
+		_fingers[index] = ""
+	return false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_fingers.clear()
+
+
+func _reflow() -> void:
+	var width := minf(610, maxf(340, size.x - 36))
+	menu.custom_minimum_size.x = width
+	battle.custom_minimum_size.x = width
+
+
+func _label(parent: Control, text: String, font_size: int) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	parent.add_child(label)
+	return label
+
+
+func _button(parent: Control, text: String, listener: Callable, primary := false) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size.y = 44
+	if listener.is_valid():
+		button.pressed.connect(listener)
+	if primary:
+		button.add_theme_color_override("font_color", Color("#291d28"))
+		button.add_theme_color_override("font_hover_color", Color("#291d28"))
+		button.add_theme_stylebox_override("normal", _style(GOLD, Color("#ffe4a8")))
+		button.add_theme_stylebox_override("hover", _style(Color("#ffe3a3"), Color("#fff1c8")))
+	parent.add_child(button)
+	return button
+
+
+func _check(parent: Control, caption: String) -> CheckButton:
+	var button := CheckButton.new()
+	button.text = caption
+	button.custom_minimum_size.y = 40
+	parent.add_child(button)
+	return button
+
+
+func _picker(parent: Control, caption: String, items: Array) -> OptionButton:
+	_label(parent, caption, 14)
+	var picker := OptionButton.new()
+	picker.custom_minimum_size.y = 43
+	for item: String in items:
+		picker.add_item(item)
+	parent.add_child(picker)
+	return picker
+
+
+func _theme() -> Theme:
+	var ui := Theme.new()
+	ui.default_font_size = 16
+	ui.set_color("font_color", "Label", PALE)
+	ui.set_stylebox("panel", "PanelContainer", _style(Color("#181d30"), Color("#3d4968")))
+	for widget: String in ["Button", "OptionButton", "CheckButton"]:
+		ui.set_stylebox("normal", widget, _style(Color("#242d46"), Color("#55627f")))
+		ui.set_stylebox("hover", widget, _style(Color("#303d5c"), Color("#9aaed1")))
+		ui.set_stylebox("pressed", widget, _style(Color("#34314d"), GOLD))
+		ui.set_stylebox("disabled", widget, _style(Color("#222437"), Color("#353b54")))
+		ui.set_stylebox("focus", widget, _style(Color.TRANSPARENT, GOLD))
+	return ui
+
+
+func _style(fill: Color, edge: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.content_margin_top = 7
+	style.content_margin_bottom = 7
+	style.content_margin_left = 9
+	style.content_margin_right = 9
+	return style

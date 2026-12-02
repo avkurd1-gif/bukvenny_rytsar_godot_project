@@ -20,6 +20,11 @@ func _run() -> void:
 	_check(lab.view.boss_form.visible and lab.view.pattern_pick.item_count == 16, "boss and 15 patterns in menu")
 	lab.view.immortal_toggle.button_pressed = true
 	lab.view._start()
+	_check(lab.phase == Phase.BOSS_INTRO and lab.intro.visible and not lab.view.visible
+		and not lab.view.arena.active, "the full boss fight opens with the side view")
+	await _wait_for(Phase.BOSS_SHIFT)
+	_check(lab.intro.visible and lab.view.arena.is_visible_in_tree() and lab.boss.stats["phase_times"][0] == 0.0,
+		"the boss arena replaces the side view under the blackout before the battle clock starts")
 	await _wait_for(Phase.WORD)
 	_check(lab.boss.stage == 0 and lab.enemy_hp == 180, "start at the tentacles")
 	_check(lab.view.arena.is_visible_in_tree() and lab.view.arena.projection == lab.view.banner
@@ -82,8 +87,10 @@ func _run() -> void:
 	_check(float(lab.boss.stats["phase_times"][2]) > 0.0, "records time per phase")
 
 	lab.restart_enemy()
-	_check(lab.boss.stage == 0 and lab.boss.stats["questions"] == 0, "whole fight restart resets stats")
+	_check(lab.boss.stage == 0 and lab.boss.stats["questions"] == 0 and lab.phase == Phase.BOSS_INTRO,
+		"whole fight restart resets stats and replays the introduction")
 	lab.open_menu()
+	_check(not lab.intro.visible, "return to lab cancels the cinematic")
 	lab.view.boss_form.phase_pick.select(2)
 	lab.view._patterns_for(lab.view.enemy_pick.selected)
 	_check(lab.view.pattern_pick.item_count == 6, "phase limits pattern selection")

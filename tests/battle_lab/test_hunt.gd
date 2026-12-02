@@ -15,11 +15,7 @@ func _run() -> void:
 	await scene_changed
 	lab = current_scene
 	await physics_frame
-	lab.view.mode_pick.select(1)
-	lab.view.enemy_pick.select(0)
-	lab.view._patterns_for(0)
-	lab.view.pattern_pick.select(1)
-	lab.view._start()
+	lab.start_run(0, 1, "drop", false, false, false, false, 1)
 	await _wait_for(Lab.Phase.HUNT)
 	_check(lab.view.arena.runes.size() == 3 and lab.view.status.text == "С_БАКА", "runes and readable masked word share the arena")
 	_check(lab.view.arena.bullets.is_empty() and not lab.view.word_box.visible, "first volley leaves time to see the runes")

@@ -1,6 +1,7 @@
 extends Control
 
 signal start_requested(enemy: int, difficulty: int, pattern: String, sequence: bool, immortal: bool, hitboxes: bool, debug: bool, mode: int)
+signal inkling_requested
 signal answered(letter: String)
 signal power_changed(enabled: bool)
 signal action_requested
@@ -56,6 +57,10 @@ var _fingers: Dictionary = {}
 var _center: CenterContainer
 var _veil: ColorRect
 var _mode_label: Label
+var _pattern_label: Label
+var _difficulty_label: Label
+var _cheats: HFlowContainer
+var _show_archive := false
 var _middle: Control
 var _arena_height := 192.0
 var _navigation: HFlowContainer
@@ -66,8 +71,9 @@ var _stage_slots: Dictionary = {}
 var _classic_slots: Dictionary = {}
 
 
-func build(config: Dictionary) -> void:
+func build(config: Dictionary, show_archive: bool) -> void:
 	_config = config
+	_show_archive = show_archive
 	theme = _theme()
 	var background := ColorRect.new()
 	background.color = Color("#101321")
@@ -114,7 +120,10 @@ func _build_menu() -> void:
 	var title := _label(menu, "Battle Lab", 27)
 	title.add_theme_color_override("font_color", GOLD)
 	_label(menu, "Буквенный рыцарь · испытание боевой системы", 16)
-	enemy_pick = _picker(menu, "Противник", ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]])
+	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"]]
+	if _show_archive:
+		encounters = ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]]
+	enemy_pick = _picker(menu, "Противник", encounters)
 	mode_pick = _picker(menu, "Режим", ["A · Классический бой", "B · Охота за буквами", "C · Тактическое слово (позже)"])
 	_mode_label = menu.get_child(mode_pick.get_index() - 1)
 	mode_pick.set_item_disabled(2, true)
@@ -123,16 +132,18 @@ func _build_menu() -> void:
 	boss_form.build(_config["boss"])
 	boss_form.phase_changed.connect(func() -> void: _patterns_for(enemy_pick.selected))
 	pattern_pick = _picker(menu, "Паттерн", [])
+	_pattern_label = menu.get_child(pattern_pick.get_index() - 1)
 	var difficulty_names: Array[String] = []
 	for difficulty: Dictionary in _config["difficulties"]:
 		difficulty_names.append(difficulty["name"])
 	difficulty_pick = _picker(menu, "Сложность", difficulty_names)
+	_difficulty_label = menu.get_child(difficulty_pick.get_index() - 1)
 	difficulty_pick.select(1)
-	var cheats := HFlowContainer.new()
-	menu.add_child(cheats)
-	immortal_toggle = _check(cheats, "Бессмертие")
-	hitbox_toggle = _check(cheats, "Хитбоксы")
-	debug_toggle = _check(cheats, "Отладка")
+	_cheats = HFlowContainer.new()
+	menu.add_child(_cheats)
+	immortal_toggle = _check(_cheats, "Бессмертие")
+	hitbox_toggle = _check(_cheats, "Хитбоксы")
+	debug_toggle = _check(_cheats, "Отладка")
 	_menu_guide = _label(menu, "", 14)
 	var actions := HFlowContainer.new()
 	menu.add_child(actions)
@@ -146,11 +157,14 @@ func _patterns_for(index: int) -> void:
 	pattern_pick.clear()
 	pattern_pick.add_item("По очереди")
 	pattern_pick.set_item_metadata(0, "")
-	var sequential: bool = index == _config["enemies"].size()
 	var boss := index == _boss_index()
+	var sequential: bool = _show_archive and index == _config["enemies"].size()
+	var options_visible := boss or _show_archive
 	boss_form.visible = boss
-	mode_pick.visible = not boss
-	_mode_label.visible = not boss
+	mode_pick.visible = _show_archive and not boss
+	_mode_label.visible = mode_pick.visible
+	for control: Control in [pattern_pick, _pattern_label, difficulty_pick, _difficulty_label, _cheats]:
+		control.visible = options_visible
 	pattern_pick.disabled = sequential
 	if boss:
 		var stage := boss_form.phase_pick.selected - 1
@@ -159,14 +173,16 @@ func _patterns_for(index: int) -> void:
 			if stage == -1 or stage == phase_index:
 				for key: String in phases[phase_index]["patterns"]:
 					_add_pattern(key, _config["boss"]["patterns"][key]["name"])
-	elif not sequential:
+	elif _show_archive and not sequential:
 		for key: String in _config["enemies"][index]["patterns"]:
 			_add_pattern(key, _config["patterns"][key]["name"])
 	pattern_pick.select(0)
 	if boss:
 		_menu_guide.text = "Восстанавливай слова и очищай арену золотыми ударами."
-	else:
+	elif _show_archive:
 		_menu_guide.text = "От №1 к №3. Каждый противник использует свои атаки." if sequential else _config["enemies"][index]["role"]
+	else:
+		_menu_guide.text = "Один Кляксёныш. Три фазы по четыре словарных слова."
 
 
 func _add_pattern(key: String, title: String) -> void:
@@ -175,7 +191,7 @@ func _add_pattern(key: String, title: String) -> void:
 
 
 func _boss_index() -> int:
-	return _config["enemies"].size() + 1
+	return enemy_pick.item_count - 1
 
 
 func select_boss() -> void:
@@ -184,6 +200,9 @@ func select_boss() -> void:
 
 
 func _start() -> void:
+	if not _show_archive and enemy_pick.selected != _boss_index():
+		inkling_requested.emit()
+		return
 	var forced := String(pattern_pick.get_item_metadata(pattern_pick.selected))
 	if enemy_pick.selected == _boss_index():
 		var options := boss_form.options()

@@ -14,27 +14,13 @@ func _run() -> void:
 	lab = current_scene
 	await process_frame
 	_check(lab.words.pool.size() == 28, "28 words from the existing dictionary")
-	_check(not lab.view.mode_pick.is_item_disabled(1) and lab.view.mode_pick.is_item_disabled(2), "hunt is available and the future tactical mode is inactive")
 	lab.words.reset()
 	var first := lab.words.next()
 	lab.words.remember(first)
 	_check(lab.words.next()["fullWord"] != first["fullWord"], "review does not immediately repeat")
 	_check(lab.words.next()["fullWord"] != first["fullWord"], "two intervening words")
 	_check(lab.words.next()["fullWord"] == first["fullWord"], "misspelled word returns")
-	lab.view.enemy_pick.select(2)
-	lab.view.enemy_pick.item_selected.emit(2)
-	lab.view.pattern_pick.select(1)
-	lab.view.hitbox_toggle.button_pressed = true
-	lab.view.debug_toggle.button_pressed = true
-	await _frames(3)
-	var started := false
-	for node: Node in lab.view.menu.find_children("*", "Button", true, false):
-		var button := node as Button
-		if button.text == "Начать бой":
-			await _click(button)
-			started = true
-			break
-	_check(started, "menu exposes a start button")
+	lab.start_run(2, 1, "heavy", false, false, true, true)
 	await _await_phase(Lab.Phase.WORD)
 	_check(lab.question["fullWord"] == "СОБАКА", "intro ends in the opening word")
 	await _frames(130)
@@ -115,16 +101,6 @@ func _send_touch(key: String, id: int, pressed: bool) -> void:
 	event.pressed = pressed
 	event.position = lab.view._inputs[key].get_global_rect().get_center()
 	root.push_input(event, true)
-
-func _click(button: Button) -> void:
-	for pressed: bool in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.pressed = pressed
-		event.position = button.get_global_rect().get_center()
-		event.global_position = event.position
-		root.push_input(event, true)
-		await process_frame
 
 func _correct() -> void:
 	lab.answer(lab.question["answers"][0])

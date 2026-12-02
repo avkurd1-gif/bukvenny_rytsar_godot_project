@@ -1,12 +1,15 @@
 extends Control
 
-enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY, DEFEAT, BOSS_SHIFT, BOSS_END }
+enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY, DEFEAT, BOSS_SHIFT, BOSS_END, BOSS_INTRO }
 
 const View := preload("res://scripts/battle_lab/lab_view.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
 const Boss := preload("res://scripts/battle_lab/lab_boss.gd")
 const BossStage := preload("res://scripts/battle_lab/lab_boss_stage.gd")
 const BossArt := preload("res://scripts/battle_lab/lab_boss_art.gd")
+const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
+const Inkling := preload("res://scripts/battle_lab/inkling_duel.gd")
+const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const DictionarySource := preload("res://scripts/word_manager.gd")
 const BALANCE := "res://data/battle_lab/balance.json"
 const SFX := {
@@ -26,6 +29,8 @@ const LAKE_LOOP := preload("res://assets/battle_lab/sfx/lake-loop.wav")
 var config: Dictionary
 var words := Words.new()
 var boss: Boss
+var inkling: Inkling
+var intro := Intro.new()
 var _boss_music: AudioStreamPlayer
 var question: Dictionary = {}
 var phase := Phase.MENU
@@ -67,13 +72,16 @@ func _ready() -> void:
 		push_error("Battle Lab: не удалось загрузить базу слов.")
 	var empty: Array[String] = []
 	words.setup(config["words"], source.get_words_for_letters(empty))
-	view.build(config)
 	var args := OS.get_cmdline_user_args()
+	view.build(config, args.has("--battle-lab-legacy") or args.has("--battle-lab-mode=b"))
 	if args.has("--battle-lab-boss=klyaksa"):
 		view.select_boss()
 	elif args.has("--battle-lab-mode=b"):
 		view.mode_pick.select(1)
+	elif args.has("--battle-lab-inkling"):
+		start_inkling.call_deferred()
 	view.start_requested.connect(start_run)
+	view.inkling_requested.connect(start_inkling)
 	view.boss_requested.connect(start_boss)
 	view.boss_restart_phase_requested.connect(restart_boss_phase)
 	view.boss_next_phase_requested.connect(force_next_boss_phase)
@@ -92,6 +100,11 @@ func _ready() -> void:
 	view.arena.volley_warned.connect(_boss_warning)
 	view.arena.volley_fired.connect(_boss_attack_sound)
 	view.arena.rune_collected.connect(answer)
+	add_child(intro)
+	intro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	intro.shield_contact.connect(_cue.bind("impact"))
+	intro.black_reached.connect(_reveal_boss)
+	intro.finished.connect(_unlock_view)
 	get_window().size_changed.connect(_fit_window)
 	_boss_music = AudioStreamPlayer.new()
 	var loop := LAKE_LOOP.duplicate() as AudioStreamWAV
@@ -110,13 +123,26 @@ func _fit_window() -> void:
 	if boss != null:
 		logical = BossStage.VIEW
 		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	elif is_instance_valid(inkling):
+		logical = Inkling.VIEW_SIZE
+		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	if window.content_scale_aspect != aspect:
 		window.content_scale_aspect = aspect
 	if window.content_scale_size != logical:
 		window.content_scale_size = logical
 
 
+func start_inkling() -> void:
+	open_menu()
+	view.hide()
+	inkling = INKLING_DUEL.instantiate()
+	inkling.lab_requested.connect(open_menu)
+	add_child(inkling)
+	_fit_window()
+
+
 func start_run(index: int, difficulty: int, forced: String, sequential: bool, immortal: bool, hitboxes: bool, debug: bool, mode := 0) -> void:
+	open_menu()
 	boss = null
 	_fit_window()
 	_boss_music.stop()
@@ -172,6 +198,7 @@ func restart_enemy() -> void:
 
 
 func start_boss(settings: Dictionary) -> void:
+	open_menu()
 	boss = Boss.new()
 	boss.start(config["boss"], settings)
 	_boss_arena_config = boss.arena_config(config)
@@ -193,7 +220,23 @@ func start_boss(settings: Dictionary) -> void:
 	view.banner.boss_art.shake = bool(settings.get("shake", true))
 	view.banner.custom_minimum_size.y = 155
 	_save_boss_checkpoint()
+	if boss.is_stage_test():
+		_present_boss_phase()
+	else:
+		_enter(Phase.BOSS_INTRO)
+		_fit_window()
+		view.hide()
+		view.process_mode = Node.PROCESS_MODE_DISABLED
+		intro.play(true)
+
+
+func _reveal_boss() -> void:
 	_present_boss_phase()
+	view.show()
+
+
+func _unlock_view() -> void:
+	view.process_mode = Node.PROCESS_MODE_INHERIT
 
 
 func _save_boss_checkpoint() -> void:
@@ -203,7 +246,7 @@ func _save_boss_checkpoint() -> void:
 
 
 func restart_boss_phase() -> void:
-	if boss == null or phase == Phase.MENU:
+	if boss == null or phase == Phase.MENU or intro.visible:
 		return
 	boss.restart_stage()
 	hero_hp = _boss_checkpoint["hp"]
@@ -218,7 +261,7 @@ func restart_boss_phase() -> void:
 
 
 func force_next_boss_phase() -> void:
-	if _debug and phase not in [Phase.MENU, Phase.BOSS_END, Phase.VICTORY, Phase.DEFEAT] and hero_hp > 0:
+	if _debug and not intro.visible and phase not in [Phase.MENU, Phase.BOSS_END, Phase.VICTORY, Phase.DEFEAT] and hero_hp > 0:
 		_next_boss_phase()
 
 
@@ -266,6 +309,12 @@ func next_enemy() -> void:
 
 
 func open_menu() -> void:
+	intro.cancel()
+	_unlock_view()
+	if is_instance_valid(inkling):
+		remove_child(inkling)
+		inkling.queue_free()
+		inkling = null
 	view.arena.stop()
 	audio.stop()
 	_boss_music.stop()
@@ -273,6 +322,7 @@ func open_menu() -> void:
 	boss = null
 	_fit_window()
 	view.show_menu()
+	view.show()
 
 
 func _show_word() -> void:
@@ -458,7 +508,7 @@ func _finish_boss(won: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if phase == Phase.MENU:
+	if phase == Phase.MENU or intro.visible:
 		return
 	_elapsed += delta
 	if boss != null and phase not in [Phase.VICTORY, Phase.DEFEAT, Phase.BOSS_END]:

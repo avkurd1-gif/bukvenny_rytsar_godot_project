@@ -32,14 +32,17 @@ func _run() -> void:
 	_check(lab.view.prompt.text == word and lab.words.reviews.has(word), "word spelling and delayed review")
 	await _wait_for(Phase.DEFENSE)
 	var spawn := lab.view.arena.knight.position
+	var guard: Button = lab.view._inputs["guard"]
+	_check(not guard.is_visible_in_tree() and lab.view._boss_stage.touch.get_child_count() == 4,
+		"boss layout only shows four movement buttons")
 	_touch("left", 0, true)
-	_touch("guard", 1, true)
+	guard.set_pressed_no_signal(true)
 	for frame: int in range(8):
 		await physics_frame
-	_check(lab.view.arena.knight.position.x < spawn.x - 6.0 and lab.view.arena.knight.guarding,
-		"landscape touch buttons move and guard together")
+	_check(lab.view.arena.knight.position.x < spawn.x - 15.0 and not lab.view.arena.knight.guarding
+		and not lab.view.guard_held(), "touch movement runs at full speed without guard")
 	_touch("left", 0, false)
-	_touch("guard", 1, false)
+	guard.set_pressed_no_signal(false)
 	await _wait_for(Phase.WORD)
 	for index: int in range(2):
 		lab.answer(lab.question["answers"][0])
@@ -59,6 +62,7 @@ func _run() -> void:
 	_check(lab.boss.last_clean >= 0 and lab.boss.flooded.size() == count - 1, "gold impact reclaims a strip before next defense")
 	_check(lab.boss.stats["cleaned"] == 1 and lab.view.arena.is_visible_in_tree()
 		and not lab.view.arena.reclaimed_tile.is_empty(), "cleanup counted and drawn directly on the arena")
+	var saw_outro := false
 	for turn: int in range(12):
 		if lab.phase in [Phase.VICTORY, Phase.DEFEAT]:
 			break
@@ -66,11 +70,14 @@ func _run() -> void:
 			for frame: int in range(850):
 				if lab.phase in [Phase.WORD, Phase.VICTORY, Phase.DEFEAT]:
 					break
+				if lab.phase == Phase.BOSS_END and not saw_outro:
+					saw_outro = true
+					_check(lab.view.status.text == "Чернила оседают. Вода успокаивается.", "outro only describes the lake settling")
 				await physics_frame
 		if lab.phase == Phase.WORD:
 			lab.answer(lab.question["answers"][0])
 	_check(lab.phase == Phase.VICTORY and lab.boss.stage == 2 and lab.enemy_hp == 0, "three-stage victory")
-	_check(not lab.view.arena.active and lab.view.banner.progress >= 1.0, "final animation and cleared arena")
+	_check(saw_outro and not lab.view.arena.active and lab.view.banner.progress >= 1.0, "final animation and cleared arena")
 	_check(lab.boss.stats["powered"] == 1 and lab.boss.stats["wrong"] == 1 and lab.boss.stats["missed"].has(word), "results count misses and powered strikes")
 	_check(float(lab.boss.stats["phase_times"][2]) > 0.0, "records time per phase")
 

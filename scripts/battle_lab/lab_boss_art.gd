@@ -4,7 +4,6 @@ const FRAMES := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const GOLD := Color("#ffd487")
 const VIOLET := Color("#db8dfe")
-const RITUAL := "АВГДЖЗКЛМНОПРСТУ"
 
 var stage := 0
 var tentacles := 3
@@ -28,7 +27,7 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 	if animation == "victory":
 		center.y += smoothstep(.10, .72, progress) * height_scale * .45
 		tint.a = 1.0 - smoothstep(.11, .65, progress)
-		_ripples(canvas, center, minf(progress * 1.32, 1.0), GOLD)
+		_ripples(canvas, feet, minf(progress * 1.32, 1.0), Color("#a2bcda"))
 	var texture := FRAMES.get_frame_texture(pose, 0)
 	var height := height_scale * .91 * size_scale
 	var dimensions := texture.get_size() * height / 139.0
@@ -42,8 +41,6 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 		_draw_arm_count(canvas, center, height_scale, tint)
 	elif stage == 2:
 		_core(canvas, center + Vector2(height_scale * .02, -height_scale * .47), animation, progress, clock, pose, firing, tint.a)
-	if animation == "victory":
-		_ritual(canvas, feet + Vector2(0, 13.0), height_scale, smoothstep(.39, .87, progress))
 	return center
 
 
@@ -106,29 +103,3 @@ func _ripples(canvas: CanvasItem, point: Vector2, progress: float, color: Color)
 			var angle := TAU * step / 28.0
 			line.append(point + Vector2(cos(angle) * radius, sin(angle) * radius * .24))
 		canvas.draw_polyline(line, Color(color, (1.0 - progress) * .67), 2)
-
-
-func _ritual(canvas: CanvasItem, point: Vector2, height: float, opacity: float) -> void:
-	if opacity <= 0.0:
-		return
-	var x := height * .58
-	var y := height * .18
-	_ellipse(canvas, point, Vector2(x, y), Color(GOLD, opacity * .90))
-	_ellipse(canvas, point, Vector2(x * .74, y * .70), Color(GOLD, opacity * .55))
-	var font := ThemeDB.fallback_font
-	for index: int in RITUAL.length():
-		var angle := TAU * index / RITUAL.length()
-		var at := point + Vector2(cos(angle) * x * .87, sin(angle) * y * .83)
-		canvas.draw_string(font, at + Vector2(-4, 3), RITUAL[index], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(GOLD, opacity))
-	for index: int in range(5):
-		var first := TAU * index / 5.0
-		var last := TAU * (index + 2) / 5.0
-		canvas.draw_line(point + Vector2(cos(first) * x * .60, sin(first) * y * .59),
-			point + Vector2(cos(last) * x * .60, sin(last) * y * .59), Color(GOLD, opacity * .62), 1)
-
-
-func _ellipse(canvas: CanvasItem, point: Vector2, radius: Vector2, tint: Color) -> void:
-	var line := PackedVector2Array()
-	for step: int in range(33):
-		line.append(point + Vector2.from_angle(TAU * step / 32.0) * radius)
-	canvas.draw_polyline(line, tint, 2)

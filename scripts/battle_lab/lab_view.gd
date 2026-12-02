@@ -283,8 +283,8 @@ func _build_boss_stage() -> void:
 		prompt: _boss_stage.word_text, feedback: _boss_stage.word_text,
 		letters: _boss_stage.word_actions, power: _boss_stage.word_actions, advance: _boss_stage.word_actions,
 	}
-	for button: Button in _inputs.values():
-		_stage_slots[button] = _boss_stage.touch
+	for key: String in BossStage.PAD:
+		_stage_slots[_inputs[key]] = _boss_stage.touch
 	for node: Control in _stage_slots:
 		_classic_slots[node] = [node.get_parent(), node.get_index()]
 	_boss_stage.hide()
@@ -306,11 +306,11 @@ func _use_boss_stage(enabled: bool) -> void:
 			node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT if node == arena else Control.PRESET_TOP_LEFT)
 	if enabled:
 		_boss_stage.move_child(arena, 0)
-		for key: String in _inputs:
+		for key: String in BossStage.PAD:
 			_boss_stage.place_touch(key, _inputs[key])
 	else:
-		for key: String in _inputs:
-			_inputs[key].custom_minimum_size = Vector2(82 if key == "guard" else 48, 44)
+		for key: String in BossStage.PAD:
+			_inputs[key].custom_minimum_size = Vector2(48, 44)
 	_navigation.alignment = FlowContainer.ALIGNMENT_END if enabled else FlowContainer.ALIGNMENT_BEGIN
 	opponent.add_theme_font_size_override("font_size", 22 if enabled else 17)
 	boss_phase.add_theme_font_size_override("font_size", 17 if enabled else 16)
@@ -478,7 +478,7 @@ func direction() -> Vector2:
 
 
 func guard_held() -> bool:
-	return _held("guard") or Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SPACE)
+	return not _projected and (_held("guard") or Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SPACE))
 
 
 func _held(key: String) -> bool:
@@ -504,7 +504,8 @@ func _input(event: InputEvent) -> void:
 
 func _set_finger(index: int, point: Vector2) -> bool:
 	for key: String in _inputs:
-		if _inputs[key].get_global_rect().has_point(point):
+		var button: Button = _inputs[key]
+		if button.is_visible_in_tree() and button.get_global_rect().has_point(point):
 			_fingers[index] = key
 			return true
 	if _fingers.has(index):

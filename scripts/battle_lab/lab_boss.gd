@@ -21,7 +21,7 @@ func start(data: Dictionary, settings: Dictionary) -> void:
 	max_hp = clampi(int(settings.get("hp", data["hp"])), 90, 360)
 	stats = {
 		"time": 0.0, "questions": 0, "correct": 0, "wrong": 0, "missed": {},
-		"hits": 0, "damage": 0, "blocks": 0, "cleaned": 0, "powered": 0,
+		"hits": 0, "damage": 0, "cleaned": 0, "powered": 0,
 		"phase_times": [0.0, 0.0, 0.0],
 	}
 	enter_stage(maxi(0, int(settings.get("stage", -1))))
@@ -160,8 +160,8 @@ func result_text(health: int) -> String:
 	var times: Array = stats["phase_times"]
 	return ("Время %.1f с · I %.1f / II %.1f / III %.1f с\n" +
 		"Задания %d · верно %d · ошибок %d\nСлова с ошибками · %s\n" +
-		"Попадания %d · урон %d · блоки %d\nОчищения %d · усиленные удары %d · здоровье %d") % [
+		"Попадания %d · урон %d\nОчищения %d · усиленные удары %d · здоровье %d") % [
 		stats["time"], times[0], times[1], times[2], stats["questions"], stats["correct"],
 		stats["wrong"], "—" if missed.is_empty() else ", ".join(missed),
-		stats["hits"], stats["damage"], stats["blocks"], stats["cleaned"], stats["powered"], health,
+		stats["hits"], stats["damage"], stats["cleaned"], stats["powered"], health,
 	]

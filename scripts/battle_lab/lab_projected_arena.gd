@@ -142,9 +142,6 @@ func _draw_knight(feet: Vector2, swing: float, aim: float) -> void:
 		tint.a = .56
 	_art.render(self, feet, tint, swing, aim)
 	draw_set_transform(Vector2.ZERO)
-	if active and knight.guarding:
-		var flash := 1.0 if _block_flash > 0.0 else .65
-		draw_arc(feet - Vector2(10, 23), 25, PI * 1.0, PI * 2.0, 25, Color(GOLD, flash), 3.0, true)
 
 
 func _swing_time(progress: float, launch: float) -> float:

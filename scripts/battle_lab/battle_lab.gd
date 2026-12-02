@@ -198,7 +198,7 @@ func start_boss(settings: Dictionary) -> void:
 
 func _save_boss_checkpoint() -> void:
 	_boss_checkpoint = {"hp": hero_hp, "light": light, "errors": errors, "hits": control_errors,
-		"blocks": blocks, "perfects": perfects, "deck": words.deck.duplicate(),
+		"perfects": perfects, "deck": words.deck.duplicate(),
 		"reviews": words.reviews.duplicate(true), "shown": words.shown}
 
 
@@ -210,7 +210,6 @@ func restart_boss_phase() -> void:
 	light = _boss_checkpoint["light"]
 	errors = _boss_checkpoint["errors"]
 	control_errors = _boss_checkpoint["hits"]
-	blocks = _boss_checkpoint["blocks"]
 	perfects = _boss_checkpoint["perfects"]
 	words.deck = _boss_checkpoint["deck"].duplicate()
 	words.reviews = _boss_checkpoint["reviews"].duplicate(true)
@@ -373,8 +372,6 @@ func _hit(damage: int) -> void:
 
 func _block() -> void:
 	blocks += 1
-	if boss != null:
-		boss.stats["blocks"] += 1
 	_gain(int(config["shield"]["light_per_block"]))
 	_cue("select")
 	_refresh()
@@ -437,7 +434,7 @@ func _resolve_boss_strike() -> void:
 	elif boss.stage == 2:
 		view.arena.stop()
 		_enter(Phase.BOSS_END)
-		view.boss_message("Чернила оседают. На дне проступает круг из букв.")
+		view.boss_message("Чернила оседают. Вода успокаивается.")
 		view.banner.set_animation("victory", 0.0)
 		_boss_music.stop()
 		_cue("victory")
@@ -549,9 +546,10 @@ func _refresh() -> void:
 func _refresh_debug() -> void:
 	if not _debug:
 		return
-	view.debug_text.text = "%s · %s · %s снарядов · %s луж\nОрфография %s · попадания %s · блоки %s · чистые фазы %s · к повтору %s" % [
+	var block_stats := " · блоки %s" % blocks if boss == null else ""
+	view.debug_text.text = "%s · %s · %s снарядов · %s луж\nОрфография %s · попадания %s%s · чистые фазы %s · к повтору %s" % [
 		Phase.keys()[phase], pattern if not pattern.is_empty() else "—", view.arena.bullets.size(), view.arena.puddles.size(),
-		errors, control_errors, blocks, perfects, words.reviews.size(),
+		errors, control_errors, block_stats, perfects, words.reviews.size(),
 	]
 
 

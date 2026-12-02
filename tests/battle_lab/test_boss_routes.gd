@@ -32,7 +32,9 @@ func _run() -> void:
 				var seconds := float(stage_data["duration"])
 				_safe_route(config, attack, difficulty, seconds, key)
 	_check_flood(base, data)
+	_check_successive_cleanses(base, data)
 	_check_target_lock(base, data)
+	_check_arm_count(data)
 	print("PASS: %d unshielded Klyaksa routes, flood bounds and warning lock" % paths if not failures else "FAILURES %d" % failures)
 	quit(failures)
 
@@ -50,7 +52,9 @@ func _safe_route(config: Dictionary, attack: Dictionary, difficulty: Dictionary,
 				target.y = .49 + .33 * sin(t * (1.1 + candidate % 6 * .2) + candidate * .20)
 			var direction := (target * arena.bounds.size - arena.knight.position) / (float(config["hero"]["speed"]) * STEP)
 			arena.advance(STEP, direction.limit_length(), false)
-			saw_attack = saw_attack or not (arena.bullets.is_empty() and arena.hazards.areas.is_empty() and arena.puddles.is_empty())
+			saw_attack = saw_attack or not (arena.bullets.is_empty() and arena.puddles.is_empty())
+			for area: Dictionary in arena.hazards.areas:
+				saw_attack = saw_attack or area["kind"] != "flood"
 			if not arena.active or arena.hit_count > 0:
 				break
 		if not arena.active and arena.hit_count == 0 and saw_attack:
@@ -94,6 +98,37 @@ func _check_flood(base: Dictionary, data: Dictionary) -> void:
 			_check(not boss.flooded.has(boss.last_clean), "golden hit removes a strip")
 			cleared.append(boss.last_clean)
 	_check(cleared.size() == 4 and boss.cleared_enough(), "four existing strips can be cleared")
+
+
+func _check_successive_cleanses(base: Dictionary, data: Dictionary) -> void:
+	var boss := Boss.new()
+	boss.start(data, {"stage": 1})
+	var hp := boss.phase_hp(1)
+	var cleansed: Array[int] = []
+	for strike: int in range(4):
+		var attack := boss.prepare_attack(boss.next_pattern(""))
+		if strike == 0:
+			var onsets: Array[float] = []
+			for cue: Dictionary in attack["steps"]:
+				if cue["kind"] == "flood":
+					onsets.append(float(cue["at"]))
+			_check(onsets.size() == 3 and onsets[2] > onsets[0], "third opening strip warns and arrives later")
+		for id: int in cleansed:
+			_check(not boss.flooded.has(id), "successful defence preserves previously cleared strips")
+		hp -= int(base["hero"]["sword_damage"])
+		boss.golden_hit(hp)
+		_check(boss.last_clean >= 0, "each of four regular strikes reclaims a strip")
+		cleansed.append(boss.last_clean)
+	_check(cleansed == [2, 3, 1, 0] and boss.cleared_enough(), "each clearance joins the center without requiring errors")
+
+
+func _check_arm_count(data: Dictionary) -> void:
+	var boss := Boss.new()
+	boss.start(data, {"stage": 0})
+	for test_case: Array in [[180, 3], [150, 2], [135, 1]]:
+		boss.golden_hit(test_case[0])
+		var attack := boss.prepare_attack("vertical")
+		_check(attack["steps"].size() == int(test_case[1]), "fewer live arms supply fewer swipes")
 
 
 func _check_target_lock(base: Dictionary, data: Dictionary) -> void:

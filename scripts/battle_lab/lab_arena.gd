@@ -308,7 +308,7 @@ func _draw_rune(rune: Dictionary) -> void:
 
 func _draw_warning(cue: Dictionary) -> void:
 	if Hazards.accepts(cue["kind"]):
-		Hazards.draw(self, cue, bounds, elapsed, true, hitboxes)
+		Hazards.draw(self, cue, bounds, elapsed, true, hitboxes, _warning_time(cue))
 		return
 	var radius := _radius(cue)
 	var tint := Color(0.72, 0.43, 0.93, .26)

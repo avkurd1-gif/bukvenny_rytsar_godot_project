@@ -87,7 +87,7 @@ func prepare_attack(key: String) -> Dictionary:
 	var source: Dictionary = definition["patterns"][key]
 	var attack := {"name": source["name"], "steps": []}
 	for step: Dictionary in source["steps"]:
-		if step.get("extra", false) and tentacles < 3:
+		if tentacles < int(step.get("arms", 1)):
 			continue
 		attack["steps"].append(step)
 	if stage != 1 or flood_width() <= 0.0:
@@ -104,8 +104,9 @@ func prepare_attack(key: String) -> Dictionary:
 			quota -= 1
 	for id: int in flooded:
 		var activation := float(definition["flood_warning"]) if new_tiles.has(id) else 0.0
+		var stagger := float(definition["flood_stagger"]) if attack_index == 1 and id >= 2 else 0.0
 		attack["steps"].append({
-			"kind": "flood", "at": activation, "warning": activation,
+			"kind": "flood", "at": activation + stagger if activation > 0.0 else 0.0, "warning": activation,
 			"box": tile_rect(id), "damage": definition["flood_damage"],
 			"expansion": definition["flood_expansion"] if activation > 0.0 else 0.0,
 			"grow_from": "left" if id % 2 == 0 else "right",

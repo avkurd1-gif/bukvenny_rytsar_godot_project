@@ -22,6 +22,7 @@ func _run() -> void:
 	lab.view._start()
 	await _wait_for(Phase.WORD)
 	_check(lab.boss.stage == 0 and lab.enemy_hp == 180, "start at the tentacles")
+	_check(lab.words.pool.size() == lab.config["words"]["pool"].size(), "all curated words are unambiguous records in the project dictionary")
 	var word: String = lab.question["fullWord"]
 	var wrong: String = lab.question["options"].filter(func(option: String) -> bool: return option != lab.question["answers"][0])[0]
 	lab.answer(wrong)
@@ -39,12 +40,13 @@ func _run() -> void:
 	_check(lab.boss.stage == 1 and not lab.view.arena.active and lab.light == 1, "gold changes phase and preserves earned Light")
 	await _wait_for(Phase.WORD)
 	var count: int = lab.boss.flooded.size()
-	_check(count == 2 and not lab.view.arena.active, "the opening flood persists to the question")
+	_check(count == 3 and not lab.view.arena.active, "the staggered opening flood persists to the question")
 	lab.answer(lab.question["answers"][0])
 	for frame: int in range(32):
 		await physics_frame
 	_check(lab.boss.last_clean >= 0 and lab.boss.flooded.size() == count - 1, "gold impact reclaims a strip before next defense")
-	_check(lab.boss.stats["cleaned"] == 1 and lab.view._flood_map.visible, "cleanup counted and shown")
+	_check(lab.boss.stats["cleaned"] == 1 and lab.view._flood_map.visible and lab.view._flood_map.custom_minimum_size.y > 26,
+		"cleanup counted and shown on the enlarged arena diagram")
 	for turn: int in range(12):
 		if lab.phase in [Phase.VICTORY, Phase.DEFEAT]:
 			break

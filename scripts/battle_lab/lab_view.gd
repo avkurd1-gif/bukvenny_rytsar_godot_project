@@ -229,6 +229,7 @@ func _build_battle() -> void:
 	advance = _button(word_box, "Продолжить", action_requested.emit, true)
 	_flood_map = FloodMap.new()
 	_flood_map.custom_minimum_size.y = 26
+	_flood_map.arena_size = Vector2(float(_config["arena"]["width"]), float(_config["arena"]["height"]))
 	word_box.add_child(_flood_map)
 	_flood_map.hide()
 	arena = Arena.new()
@@ -300,6 +301,7 @@ func flood_map(tiles: Array[Array], just_cleared: Array = [], animation_progress
 	_flood_map.flooded = tiles
 	_flood_map.cleansed = just_cleared
 	_flood_map.wave = animation_progress
+	_flood_map.custom_minimum_size.y = 26 if just_cleared.is_empty() else 104
 	_flood_map.visible = not (tiles.is_empty() and just_cleared.is_empty())
 	_flood_map.queue_redraw()
 

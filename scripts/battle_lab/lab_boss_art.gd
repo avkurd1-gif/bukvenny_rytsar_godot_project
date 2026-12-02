@@ -2,6 +2,7 @@ extends RefCounted
 
 const LAKE := preload("res://assets/battle_lab/backdrops/black-lake.webp")
 const FRAMES := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
+const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const GOLD := Color("#ffd487")
 const VIOLET := Color("#db8dfe")
 const RITUAL := "АВГДЖЗКЛМНОПРСТУ"
@@ -39,6 +40,10 @@ func render(canvas: Control, pose: StringName, animation: String, progress: floa
 	var dimensions := texture.get_size() * height / 139.0
 	var at := (center - Vector2(dimensions.x * .50, dimensions.y)).round()
 	_draw_body(canvas, texture, Rect2(at, dimensions.round()), tint)
+	if animation == "phase_in" and stage == 1:
+		var water := Vector2(span.x * .60, span.y * .87)
+		Water.bubbles(canvas, water - Vector2(32, 0), 33.0, clock, sin(progress * PI))
+		Water.bubbles(canvas, water + Vector2(29, 5), 41.0, clock + .22, sin(progress * PI))
 	if stage == 0:
 		_draw_arm_count(canvas, center, span, tint)
 	elif stage == 2:

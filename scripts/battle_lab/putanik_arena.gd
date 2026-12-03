@@ -30,23 +30,6 @@ func _backdrop() -> Texture2D:
 	return CELLAR
 
 
-func _draw_air() -> void:
-	var bowl := size * Vector2(.502, .458)
-	var spiral := PackedVector2Array()
-	for step: int in range(91):
-		var fraction := step / 90.0
-		var angle := fraction * TAU * 2.8
-		spiral.append(bowl + Vector2.from_angle(angle) * Vector2(159, 76) * fraction)
-	draw_polyline(spiral, Color("#9f37ef32"), 7.0, true)
-	draw_polyline(spiral, Color("#cb7cfe67"), 1.5, true)
-	for spark: int in range(8):
-		var part := 1.0 - fposmod(_clock * .27 + spark / 8.0, 1.0)
-		var point := bowl + Vector2.from_angle(part * TAU * 2.8) * Vector2(159, 76) * part
-		draw_rect(Rect2(point.round(), Vector2(3.0, 2.0)), Color(Magic.LILAC, .2 + sin(part * PI) * .42))
-	draw_circle(bowl, 18.0 + sin(_clock * 2.4) * 4.0, Color("#b264f12c"), true, -1.0, true)
-	super._draw_air()
-
-
 func _enemy_feet() -> Vector2:
 	return Vector2(bounds.get_center().x + 43.0, -32.0)
 
@@ -114,11 +97,34 @@ func _draw_knight() -> void:
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
-	if not Hazards.accepts(cue["kind"]):
-		super._draw_attack_cue(cue)
-		return
 	var strength := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
-	_draw_magic_area(cue, strength, true)
+	if Hazards.accepts(cue["kind"]):
+		_draw_magic_area(cue, strength, true)
+	else:
+		_draw_projectile_traces(cue, strength)
+
+
+func _draw_projectile_traces(cue: Dictionary, strength: float) -> void:
+	var origin: Vector2 = Patterns.sources(cue, bounds, _radius(cue))[0]
+	if cue["kind"] == "aim":
+		_draw_sparks_along_ray(origin, origin.direction_to(cue["target"]), strength)
+	elif cue["kind"] == "ring":
+		var rays := int(cue["rays"])
+		for ray: int in range(rays):
+			if not cue["skip"].has(ray):
+				var axis := Vector2.from_angle(TAU * ray / rays + float(cue["angle"]))
+				_draw_sparks_along_ray(origin, axis, strength)
+
+
+func _draw_sparks_along_ray(origin: Vector2, axis: Vector2, strength: float) -> void:
+	if axis.is_zero_approx():
+		return
+	var length := origin.distance_to(_ray_end(origin, axis))
+	for index: int in range(floori(length / 24.0)):
+		var distance := 24.0 * (index + fposmod(_clock * 3.1, 1.0))
+		var point := origin + axis * distance
+		var fade := 1.0 - .68 * (distance / length)
+		draw_line(point.round(), (point + axis * 5).round(), Color(Magic.BRIGHT, strength * fade * .79), 2)
 
 
 func _draw_magic_area(cue: Dictionary, strength: float, warning: bool) -> void:
@@ -126,45 +132,44 @@ func _draw_magic_area(cue: Dictionary, strength: float, warning: bool) -> void:
 		if warning:
 			Magic.seal_warning(self, cue["center"], float(cue["area_radius"]), _clock, strength)
 		else:
-			draw_circle(cue["center"], float(cue["area_radius"]), Color(Magic.INK, .62))
-			draw_arc(cue["center"], float(cue["area_radius"]), 0, TAU, 36, Color(Magic.LILAC, .91), 2.2)
+			Magic.seal_splatter(self, cue["center"], float(cue["area_radius"]), _clock)
 		return
 	var reverse: bool = cue.get("reverse", false)
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, warning):
 		_draw_script_line(rect, strength, warning, reverse)
-	var gap: Array = cue["gap"]
-	for edge: float in gap:
-		var x := bounds.position.x + bounds.size.x * edge
-		draw_dashed_line(Vector2(x, bounds.position.y), Vector2(x, bounds.end.y),
-			Color("#e2c9ff8c" if warning else "#e8ceff70"), 1.5, 9)
 
 
 func _draw_script_line(rect: Rect2, strength: float, warning: bool, reverse: bool) -> void:
 	var direction := -1.0 if reverse else 1.0
 	var front := rect.position.y if reverse else rect.end.y
-	var slots := maxi(1, floori(rect.size.x / 22.0))
-	if warning:
-		draw_rect(rect, Color(Magic.LILAC, .40 + strength * .41), false, 1.6)
-	else:
-		draw_rect(rect, Color(Magic.INK, .72))
-		draw_rect(rect, Color(Magic.LILAC, .72), false, 1.7)
-		draw_line(Vector2(rect.position.x, front), Vector2(rect.end.x, front), Magic.BRIGHT, 2.3)
+	var slots := maxi(2, floori(rect.size.x / 12.0))
 	var spacing := rect.size.x / slots
-	for index: int in slots:
+	var crest := PackedVector2Array()
+	var wake := PackedVector2Array()
+	for index: int in range(slots + 1):
+		var x := rect.position.x + index * spacing
+		var flicker := sin(_clock * 19.0 - index * 1.7)
+		crest.append(Vector2(x, front - direction * (1.8 + 1.6 * flicker)))
+		wake.append(Vector2(x, front - direction * rect.size.y * (.66 + .28 * flicker)))
+	if not warning:
+		wake.reverse()
+		var body := crest.duplicate()
+		body.append_array(wake)
+		draw_colored_polygon(body, Color(Magic.INK, .89))
+	for index: int in range(slots):
 		var x := rect.position.x + (index + .5) * spacing
-		var tip := Vector2(x, front)
+		var tip := Vector2(x, front - direction * (.7 + absf(sin(_clock * 16.0 + index * 1.8)) * 3.8))
 		if warning:
-			var ruler := tip - Vector2.DOWN * direction * 8.0
-			draw_polyline(PackedVector2Array([ruler + Vector2(-4, -5 * direction), ruler,
-				ruler + Vector2(4, -5 * direction)]), Color(Magic.LILAC, .52 + strength * .41), 1.6)
+			var pulse := fposmod(_clock * 2.9 + index * .48, 1.0)
+			var drop := tip - Vector2.DOWN * direction * lerpf(15.0, 2.0, pulse)
+			draw_line((drop + Vector2(-2, -direction * 7)).round(), drop.round(),
+				Color(Magic.LILAC, sin(pulse * PI) * (.63 + strength * .34)), 2.4)
 			continue
-		var depth := rect.size.y * (.44 + .27 * sin(_clock * 19.0 - index * 1.7))
-		var end := tip - Vector2.DOWN * direction * depth
-		var half_width := spacing * .38
-		var slope := Vector2(half_width * .43, -direction * depth * .58)
-		draw_colored_polygon(PackedVector2Array([tip - Vector2(half_width, direction * 3),
-			tip, tip + Vector2(half_width, -direction * 3), tip + slope, end]),
-			Magic.VIOLET if index % 2 == 0 else Color(Magic.LILAC, .86))
+		var foam := tip - Vector2.DOWN * direction * (5.0 + 3.0 * sin(_clock * 23.0 - index * 1.8))
+		var spray := PackedVector2Array([crest[index], tip, crest[index + 1], foam + Vector2(spacing * .4, -direction * 8.0),
+			foam - Vector2(spacing * .4, direction * 7.0)])
+		draw_colored_polygon(spray, Magic.VIOLET if index % 2 == 0 else Magic.LILAC)
+		draw_line(crest[index], tip, Color(Magic.BRIGHT, .85), 1.6)
 
 
 func _draw_ink(bullet: Dictionary) -> void:

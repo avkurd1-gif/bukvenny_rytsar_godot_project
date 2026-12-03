@@ -70,12 +70,27 @@ static func shield_impact(canvas: CanvasItem, point: Vector2, age: float) -> voi
 
 static func seal_warning(canvas: CanvasItem, center: Vector2, radius: float, clock: float,
 		strength: float) -> void:
-	canvas.draw_arc(center, radius, 0, TAU, 36, Color(LILAC, .40 + strength * .46), 2.0)
-	for notch: int in range(4):
-		var angle := clock * -.67 + notch * TAU / 4
-		var inward := Vector2.from_angle(angle) * radius * lerpf(.78, .61, strength)
-		canvas.draw_arc(center, inward.length(), angle, angle + .42, 11, Color(LILAC, strength * .70), 2)
-		_diamond(canvas, (center + inward).round(), -inward.normalized(), 2, 5, 4, Color(BRIGHT, strength * .70))
+	for index: int in range(13):
+		var axis := Vector2.from_angle(index * 2.4 + clock * .21)
+		var drift := fposmod(clock * (1.1 + index % 3 * .14) + index * .37, 1.0)
+		var reach := radius * lerpf(.92, .18, drift)
+		var opacity := (.26 + sin(drift * PI) * .74) * (.66 + strength * .34)
+		var point := (center + axis * reach).round()
+		_diamond(canvas, point, -axis, 2.0 + strength * 1.4, 4.0, 7.0, Color(LILAC, opacity))
+		_diamond(canvas, point - axis * 2.0, -axis, 1.0, 2.2, 2.0, Color(BRIGHT, opacity))
+
+
+static func seal_splatter(canvas: CanvasItem, center: Vector2, radius: float, clock: float) -> void:
+	for index: int in range(17):
+		var axis := Vector2.from_angle(index * 2.399 + .4)
+		var spread := sqrt(float(index) / 17.0)
+		var ripple := .75 + sin(clock * 13.0 - index * 1.3) * .25
+		var point := (center + axis * radius * .88 * spread).round()
+		var length := radius * lerpf(.31, .068, spread)
+		_diamond(canvas, point, axis, length * .64, length * 1.4, length * .8, Color(INK, .83))
+		_diamond(canvas, point, axis, length * .20, length, length * .48, Color(VIOLET, .61 * ripple))
+		_diamond(canvas, point + axis * length * .21, axis, 1.4, length * .24, length * .14,
+			Color(LILAC, .72 * ripple))
 
 
 static func seal_burst(canvas: CanvasItem, center: Vector2, radius: float, progress: float) -> void:

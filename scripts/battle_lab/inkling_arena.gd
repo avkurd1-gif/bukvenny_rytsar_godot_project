@@ -6,6 +6,11 @@ const InklingArt := preload("res://scripts/battle_lab/inkling_creature_art.gd")
 const ORIGIN := Vector2(91, 147)
 const CUE_COLOR := Color("#d5a2f5")
 const INK_CORE := Color("#241833")
+const DROP_OUTLINE := [
+	Vector2(.98, 0), Vector2(.73, .47), Vector2(.32, .76), Vector2(-.16, .79),
+	Vector2(-.66, .53), Vector2(-1.65, .04), Vector2(-.74, -.51),
+	Vector2(-.25, -.78), Vector2(.28, -.75), Vector2(.74, -.43),
+]
 const FLASH := Color("#fff0b6")
 const SHOT_HIT := .73
 
@@ -62,7 +67,16 @@ func step_wave(delta: float, movement: Vector2) -> void:
 
 func _launch(cue: Dictionary) -> void:
 	release = 1.0
+	if cue["kind"] == "ring":
+		cue["skip"] = _skipped_rays(cue)
 	super._launch(cue)
+
+
+func _skipped_rays(cue: Dictionary) -> Array[int]:
+	var result: Array[int] = []
+	for ray: float in cue.get("skip", []):
+		result.append(int(ray))
+	return result
 
 
 func _process(delta: float) -> void:
@@ -90,10 +104,8 @@ func _draw() -> void:
 	_draw_floor_hazards()
 	for cue: Dictionary in cues:
 		if cue.get("announced", false):
-			if _show_attack_cue(cue):
+			if _show_attack_cue(cue) or cue["kind"] == "v":
 				_draw_attack_cue(cue)
-			elif cue["kind"] == "v":
-				_draw_lane_splashes(cue)
 	_draw_projectile_shadows()
 	_draw_enemy(_next_attack())
 	for bullet: Dictionary in bullets:
@@ -148,6 +160,8 @@ func _draw_enemy(cue: Dictionary) -> void:
 	var windup := 0.0
 	if not cue.is_empty():
 		windup = smoothstep(0.0, 1.0, 1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue))
+		if not show_tracks and cue["kind"] != "v":
+			_draw_attack_cue(cue)
 	foot += Vector2(sin(_clock * 25.0) * flare * 5.0, 8 + (1.0 - fraction) * 11 - flare * 8)
 	_shadow(_enemy_feet() + Vector2(0, 9), Vector2(68 + sink * 18, 13), Color("#170f2bc4"))
 	var tip := InklingArt.draw(self, foot, _clock, windup, release, flare, fraction * (1.0 - sink), sink)
@@ -181,39 +195,46 @@ func _next_attack() -> Dictionary:
 	return {}
 
 
-func _draw_lane_splashes(cue: Dictionary) -> void:
-	var ready := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
-	for origin: Vector2 in Patterns.sources(cue, bounds, _radius(cue)):
-		var entry := Vector2(origin.x, 6)
-		var pigment := Color(CUE_COLOR, .24 + ready * .57)
-		draw_arc(entry, 6.0 + ready * 9.0, .28, PI - .28, 12, pigment, 2.0, true)
-		draw_rect(Rect2(entry - Vector2(1.5, 5 + ready * 6), Vector2(3, 5)), pigment)
-
-
 func _draw_attack_cue(cue: Dictionary) -> void:
-	var radius := _radius(cue)
-	var origins := Patterns.sources(cue, bounds, radius)
-	var tint := Color(CUE_COLOR, .18 + .09 * sin(_clock * 18))
+	var strength := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
+	var origins := Patterns.sources(cue, bounds, _radius(cue))
 	match String(cue["kind"]):
 		"aim":
 			var origin := origins[0]
 			var target: Vector2 = cue["target"]
-			var axis := origin.direction_to(target)
-			if not axis.is_zero_approx():
-				_draw_track(origin, _ray_end(origin, axis), radius, tint)
-			draw_arc(target, radius + 9.0, 0.0, TAU, 22, CUE_COLOR, 2, true)
+			_draw_ink_specks(origin, origin.direction_to(target), strength)
 		"v":
+			var axis := Vector2.UP if cue.get("reverse", false) else Vector2.DOWN
+			var edge := bounds.end.y - 1.0 if axis.y < 0.0 else bounds.position.y + 1.0
 			for origin: Vector2 in origins:
-				var entry := Vector2(origin.x, 0)
-				_draw_track(entry, Vector2(origin.x, bounds.end.y), radius, tint)
-				_shadow(entry + Vector2(0, 6), Vector2(radius, 5), Color("#c990dc6e"))
+				_draw_ink_specks(Vector2(origin.x, edge), axis, strength)
 		"ring":
 			var rays := int(cue["rays"])
-			for index: int in rays:
-				if cue["skip"].has(index):
-					continue
-				var axis := Vector2.from_angle(TAU * index / rays + float(cue["angle"]))
-				_draw_track(origins[0], _ray_end(origins[0], axis), radius, Color(CUE_COLOR, .13))
+			var skipped := _skipped_rays(cue)
+			for index: int in range(rays):
+				if not skipped.has(index):
+					var axis := Vector2.from_angle(TAU * index / rays + float(cue["angle"]))
+					_draw_ink_specks(origins[0], axis, strength)
+
+
+func _draw_ink_specks(origin: Vector2, axis: Vector2, strength: float) -> void:
+	if axis.is_zero_approx():
+		return
+	var length := origin.distance_to(_ray_end(origin, axis))
+	var preview := minf(96.0, length) if not show_tracks else length
+	var spacing := 62.0 if show_tracks else 42.0
+	for index: int in range(ceili(preview / spacing)):
+		var phase := fposmod(_clock * 2.2 + index * .43, 1.0)
+		var distance := spacing * (index + .20 + phase * .42)
+		if distance >= preview:
+			break
+		var center := (origin + axis * distance).round()
+		if not bounds.has_point(center):
+			continue
+		var alpha := (.36 + .64 * sin(phase * PI)) * lerpf(.38, .82, strength)
+		var radius := 2.0 + (index % 3) * .54
+		draw_circle(center, radius, Color("#ad74d3", alpha))
+		draw_circle((center - axis * (radius + 2.8) + axis.orthogonal() * 2).round(), 1.5, Color(CUE_COLOR, alpha * .66))
 
 
 func _ray_end(point: Vector2, axis: Vector2) -> Vector2:
@@ -226,25 +247,27 @@ func _ray_end(point: Vector2, axis: Vector2) -> Vector2:
 	return point + axis * minf(horizontal, vertical)
 
 
-func _draw_track(start: Vector2, end: Vector2, radius: float, tint: Color) -> void:
-	var side := start.direction_to(end).orthogonal() * radius
-	draw_colored_polygon(PackedVector2Array([start + side, end + side, end - side, start - side]), tint)
-	draw_line(start + side, end + side, Color(CUE_COLOR, .46), 1.2, true)
-	draw_line(start - side, end - side, Color(CUE_COLOR, .46), 1.2, true)
-	draw_dashed_line(start, end, Color(CUE_COLOR, .53), 1.1, 7.0)
-
-
 func _draw_ink(bullet: Dictionary) -> void:
 	var point: Vector2 = bullet["position"]
 	var speed: Vector2 = bullet["velocity"]
-	var axis := speed.normalized()
+	var axis := speed.normalized() if not speed.is_zero_approx() else Vector2.DOWN
+	var side := axis.orthogonal()
 	var radius := float(bullet["radius"])
-	var tail := point - axis * (radius * 1.4 + 8.0)
-	draw_line(tail, point, Color("#74458e75"), radius * 1.2, true)
-	draw_circle(point, radius + 3.0, Color("#a165d34d"), true, -1.0, true)
-	draw_circle(point, radius, INK_CORE, true, -1.0, true)
-	draw_arc(point, radius - 1.0, -.4, 3.2, 21, Color("#bf8bf0"), 2, true)
-	draw_rect(Rect2(point + Vector2(-radius * .27, -radius * .49), Vector2(4, 3)), Color("#edc3f6"))
+	var vertices := PackedVector2Array()
+	var sheen := PackedVector2Array()
+	var flex := .12 * sin(_clock * 14.0 + point.x * .02)
+	for vertex: Vector2 in DROP_OUTLINE:
+		var slip := maxf(-vertex.x, 0.0) * flex
+		var pixel := (point + radius * (vertex.x * axis + (vertex.y + slip) * side)).round()
+		vertices.append(pixel)
+		sheen.append(point.lerp(pixel, .68).round() - side * radius * .10)
+	draw_colored_polygon(vertices, INK_CORE)
+	draw_colored_polygon(sheen, Color("#5d3178"))
+	draw_polyline(PackedVector2Array([vertices[6], vertices[7], vertices[8], vertices[9]]), Color("#b17ed3"), 1.8)
+	var gleam := (point + axis * radius * .31 - side * radius * .36).round()
+	draw_rect(Rect2(gleam, Vector2(3, 2)), Color("#e8c6f4"))
+	var wake := (point - axis * (radius * 2.02) + side * radius * flex * 1.5).round()
+	draw_circle(wake, maxf(1.25, radius * .15), Color("#9145ae82"))
 
 
 func _draw_spell() -> void:

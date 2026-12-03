@@ -22,8 +22,6 @@ func _launch(cue: Dictionary) -> void:
 		var origin := _shot_origin()
 		if kind == "aim":
 			_release_axis = origin.direction_to(cue["target"])
-		else:
-			cue["skip"] = _skip_indices(cue)
 		var fraction := (origin - bounds.position) / bounds.size
 		cue["origin"] = [fraction.x, fraction.y]
 	super._launch(cue)
@@ -108,18 +106,11 @@ func _draw_projectile_traces(cue: Dictionary, strength: float) -> void:
 		_draw_sparks_along_ray(origin, origin.direction_to(cue["target"]), strength)
 	elif cue["kind"] == "ring":
 		var rays := int(cue["rays"])
-		var skipped := _skip_indices(cue)
+		var skipped := _skipped_rays(cue)
 		for ray: int in range(rays):
 			if not skipped.has(ray):
 				var axis := Vector2.from_angle(TAU * ray / rays + float(cue["angle"]))
 				_draw_sparks_along_ray(origin, axis, strength)
-
-
-func _skip_indices(cue: Dictionary) -> Array[int]:
-	var result: Array[int] = []
-	for index: float in cue.get("skip", []):
-		result.append(int(index))
-	return result
 
 
 func _draw_sparks_along_ray(origin: Vector2, axis: Vector2, strength: float) -> void:

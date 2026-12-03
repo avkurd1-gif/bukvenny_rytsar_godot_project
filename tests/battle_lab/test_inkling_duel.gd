@@ -142,6 +142,11 @@ func _check_routes() -> void:
 					passed = true
 					break
 			_check(passed, "damage-free route in " + String(phase["name"]))
+	var final_phase: Dictionary = duel.config["phases"].back()
+	for pattern: Dictionary in final_phase["patterns"]:
+		arena.start(duel._settings, pattern, {"speed": 1.0}, float(final_phase["duration"]), false)
+		arena._launch(arena.cues.back())
+		_check(arena.bullets.size() == 4, "the fan fires only along its four marked rays")
 	arena.stop()
 
 

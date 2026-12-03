@@ -85,11 +85,27 @@ func _draw_floor_hazards() -> void:
 
 func _draw_attack_cue(cue: Dictionary) -> void:
 	if cue["kind"] != "area":
-		super._draw_attack_cue(cue)
+		_draw_aim_cue(cue)
 		return
 	var rise := inverse_lerp(float(cue["at"]) - _warning_time(cue), float(cue["at"]), elapsed)
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, true):
 		Silk.floor_web(self, rect, clampf(rise, 0.0, 1.0), _clock, true)
+
+
+func _draw_aim_cue(cue: Dictionary) -> void:
+	var radius := _radius(cue)
+	var origin := Patterns.sources(cue, bounds, radius)[0]
+	var target: Vector2 = cue["target"]
+	var axis := origin.direction_to(target)
+	if not axis.is_zero_approx():
+		var end := _ray_end(origin, axis)
+		var side := axis.orthogonal() * radius
+		var tint := Color(CUE_COLOR, .18 + .09 * sin(_clock * 18))
+		draw_colored_polygon(PackedVector2Array([origin + side, end + side, end - side, origin - side]), tint)
+		draw_line(origin + side, end + side, Color(CUE_COLOR, .46), 1.2, true)
+		draw_line(origin - side, end - side, Color(CUE_COLOR, .46), 1.2, true)
+		draw_dashed_line(origin, end, Color(CUE_COLOR, .53), 1.1, 7.0)
+	draw_arc(target, radius + 9.0, 0.0, TAU, 22, CUE_COLOR, 2, true)
 
 
 func _draw_ink(bullet: Dictionary) -> void:

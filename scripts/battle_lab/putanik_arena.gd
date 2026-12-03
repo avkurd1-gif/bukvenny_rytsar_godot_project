@@ -4,6 +4,7 @@ const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
 const CELLAR := preload("res://assets/battle_lab/backdrops/putanik-cellar-topdown.webp")
 const PUTANIK := preload("res://assets/battle_lab/fighters/putanik/front.png")
 const STAFF_UV := Vector2(.15, .15)
+const BOWL_FLAME_UV := Vector2(.502, .535)
 const ROBE_ROWS := [0.0, .26, .58, .78, 1.0]
 const CAST_FLASH := .22
 
@@ -28,6 +29,16 @@ func _launch(cue: Dictionary) -> void:
 
 func _backdrop() -> Texture2D:
 	return CELLAR
+
+
+func _draw_air() -> void:
+	super._draw_air()
+	var bowl := (size * BOWL_FLAME_UV).round()
+	var shimmer := .83 + .17 * sin(_clock * 6.0)
+	for halo: int in range(3):
+		var width := 43.0 + halo * 9.0
+		_shadow(bowl + Vector2(0, 12), Vector2(width, width * .42), Color(Magic.LILAC, .023 * shimmer))
+	Magic.bowl_fire(self, bowl, _clock)
 
 
 func _enemy_feet() -> Vector2:

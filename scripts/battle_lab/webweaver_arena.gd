@@ -6,8 +6,10 @@ const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
 const LIBRARY := preload("res://assets/battle_lab/backdrops/library-topdown.webp")
 const SPIDER := preload("res://assets/battle_lab/fighters/spider/front.png")
 const THREAD := Silk.EDGE
+const FLOOR_FLIGHT := .24
 var _cast_at := -1.0
 var _cast_target := Vector2.ZERO
+var _cast_flight := 0.0
 
 
 func stop() -> void:
@@ -16,12 +18,9 @@ func stop() -> void:
 
 
 func _launch(cue: Dictionary) -> void:
-	_cast_at = elapsed
-	if cue["kind"] == "area":
-		var strip := Hazards.box(cue["box"], bounds)
-		_cast_target = Vector2(strip.get_center().x, strip.position.y + minf(strip.size.y * .5, 65.0))
-	else:
-		_cast_target = cue.get("target", knight.position)
+	_cast_flight = FLOOR_FLIGHT if cue["kind"] == "area" else 0.0
+	_cast_at = elapsed - _cast_flight
+	_cast_target = _web_landing(cue) if _cast_flight > 0.0 else cue.get("target", knight.position)
 	super._launch(cue)
 
 
@@ -42,8 +41,15 @@ func _draw_enemy(cue: Dictionary) -> void:
 	var vanish := smoothstep(.12, .85, defeat_progress)
 	var breathe := sin(_clock * 3.7) * .013
 	var age := elapsed - _cast_at if _cast_at >= 0.0 else INF
-	if age >= Motion.RECOVERY and not cue.is_empty():
-		age = elapsed - float(cue["at"])
+	var flight := _cast_flight
+	var target := _cast_target
+	if not cue.is_empty():
+		var next_flight := FLOOR_FLIGHT if cue["kind"] == "area" else 0.0
+		var next_age := elapsed - float(cue["at"]) + next_flight
+		if next_age >= -Motion.WINDUP and (age >= .22 or next_age >= 0.0):
+			age = next_age
+			flight = next_flight
+			target = _web_landing(cue) if flight > 0.0 else cue.get("target", knight.position)
 	var frame := Motion.attack_index(age) if age >= -Motion.WINDUP and age < Motion.RECOVERY else 0
 	var pose := Sprites.Pose.RECOVERY if flare > .08 or vanish > 0.0 else Motion.pose(frame)
 	var crouch: float = float(Motion.CROUCH[frame]) / 23.0
@@ -55,32 +61,42 @@ func _draw_enemy(cue: Dictionary) -> void:
 	Sprites.draw(self, SPIDER, pose, center + Vector2(sin(_clock * 24.0) * flare * 5.0, vanish * 15.0),
 		sprite_size, ink)
 	if age >= -.14 and age < .38:
-		_draw_cast(center + Vector2(0, -30.0 + crouch * 8.0), age)
+		_draw_cast(center + Vector2(0, -30.0 + crouch * 8.0), target, age, flight)
 	if vanish > 0.0 and vanish < 1.0:
 		_draw_sparks(center - Vector2(0, 20), vanish, 24, THREAD, Color("#542374"))
 
 
-func _draw_cast(mouth: Vector2, age: float) -> void:
+func _web_landing(cue: Dictionary) -> Vector2:
+	var strip := Hazards.box(cue["box"], bounds)
+	return Vector2(strip.get_center().x, strip.position.y + minf(strip.size.y * .50, 65.0))
+
+
+func _draw_cast(mouth: Vector2, target: Vector2, age: float, flight: float) -> void:
 	if age < 0.0:
 		var charge := smoothstep(-.14, 0.0, age)
 		Silk.net(self, mouth, Vector2.DOWN, 5.0 + charge * 9.0, _clock, charge)
 		return
-	var fade := 1.0 - smoothstep(.08, .38, age)
-	var step := smoothstep(0.0, .22, age)
-	var head := mouth.lerp(_cast_target, step)
-	if step > .02:
-		var from := Vector2(mouth.x, _enemy_feet().y + 3.0)
-		var to := head + Vector2(0, lerpf(from.y - mouth.y, 3.0, step))
-		AttackShadows.trail(self, PackedVector2Array([from, to]), Vector2(3, 0), 5.0, fade * .53)
-	Silk.strand(self, mouth, head, age, fade, 1.5)
-	Silk.net(self, head, mouth.direction_to(_cast_target), 8.0 + 16.0 * step, _clock, fade)
+	if flight <= 0.0:
+		var flash := 1.0 - smoothstep(0.0, .12, age)
+		Silk.net(self, mouth.lerp(target, .045), mouth.direction_to(target), 8.0 + age * 23.0, _clock, flash * .73)
+		return
+	var step := clampf(age / flight, 0.0, 1.0)
+	var ground := _enemy_feet().lerp(target, step)
+	var lift := (1.0 - step) * (_enemy_feet().y - mouth.y) + 22.0 * sin(step * PI)
+	var head := Vector2(mouth.x, _enemy_feet().y).lerp(target, step) - Vector2(0, lift)
+	var fade := 1.0 - smoothstep(flight, flight + .12, age)
+	Silk.strand(self, mouth, head, age, fade, 1.2)
+	if step < 1.0:
+		AttackShadows.shadow(self, ground + Vector2(4, 3), 9.0 + step * 6.0, fade * .53)
+		Silk.net(self, head, mouth.direction_to(target), 8.0 + 13.0 * step, _clock, fade)
 
 
 func _draw_floor_hazards() -> void:
 	for area: Dictionary in hazards.areas:
 		var age := elapsed - float(area["start"])
+		var time_left := float(area["end"]) - elapsed
 		for rect: Rect2 in Hazards.rectangles(area, bounds, elapsed, false):
-			Silk.floor_web(self, rect, smoothstep(0.0, .22, age), _clock, false)
+			Silk.floor_web(self, rect, smoothstep(0.0, .23, age), _clock, .78 + .22 * smoothstep(0.0, .17, time_left))
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
@@ -105,11 +121,13 @@ func _draw_thread_hint(start: Vector2, end: Vector2, rise: float, knots: int) ->
 	var side := axis.orthogonal()
 	for index: int in range(knots):
 		var point := start.lerp(end, (index + .5) / knots)
-		var pull := .76 + .24 * sin(_clock * 9.0 + index * 1.6)
-		var length := (6.0 + rise * 7.0) * pull
-		var fiber := PackedVector2Array([point - axis * length - side * 4, point, point + axis * length + side * 4])
-		draw_polyline(fiber, Color(Silk.EDGE, .39 + rise * .28), 1.4)
-		draw_line(point - side * 5, point + side * 5, Color(Silk.CORE, .29 + rise * .30), 1.2)
+		var pull := sin(_clock * 8.5 + index * 1.51)
+		var reach := 9.0 + rise * 14.0
+		var ends := Vector2(.66 + .3 * pull, .82 - .14 * pull)
+		var fiber := PackedVector2Array([point - axis * reach * ends.x - side * 5, point + side * pull * 3,
+			point + axis * reach * ends.y + side * 5])
+		draw_polyline(fiber, Color(Silk.EDGE, .48 + rise * .26), 1.5)
+		draw_line(point - side * 6.0, point + side * 4.0, Color(Silk.CORE, .38 + rise * .31), 1.4)
 
 
 func _draw_ink(bullet: Dictionary) -> void:

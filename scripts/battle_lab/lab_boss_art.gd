@@ -13,7 +13,7 @@ var shake := true
 
 
 func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: StringName,
-		animation: String, progress: float, clock: float, firing: bool) -> Vector2:
+		animation: String, progress: float, clock: float, motion: Vector2) -> Vector2:
 	var center := feet
 	var size_scale := 1.0 + .022 * sin(clock * 5.2)
 	var tint := Color.WHITE
@@ -34,7 +34,12 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 		var impact := 1.0 - smoothstep(.45, 1.0, progress)
 		center.x += sin(clock * 44.0) * impact * 6.0
 		tint = tint.lerp(GOLD, impact * .65)
-	var scale := Vector2.ONE * (height_scale * .91 * size_scale / IDLE_HEIGHT)
+	var scale := Vector2(1.0 - .065 * motion.x + .14 * motion.y, 1.0 + .16 * motion.x - .10 * motion.y)
+	scale *= height_scale * .91 * size_scale / IDLE_HEIGHT
+	center.y += height_scale * (.059 * motion.y - .024 * motion.x)
+	if motion.length_squared() > .001:
+		var water := feet + Vector2(sin(clock * 7.0) * 23.0, 4.0)
+		Water.bubbles(canvas, water, 52.0, clock, motion.x * .58 + motion.y * .92)
 	if pose == &"down":
 		scale.y *= lerpf(1.0, .26, smoothstep(.10, .65, progress))
 	_draw_body(canvas, _frame(pose), Sprites.destination(center, scale), tint)
@@ -45,7 +50,7 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 	if stage == 0:
 		_draw_arm_count(canvas, center, height_scale, tint)
 	elif stage == 2:
-		_core(canvas, center + Vector2(height_scale * .02, -height_scale * .54), animation, progress, clock, pose, firing, tint.a)
+		_core(canvas, center + Vector2(height_scale * .02, -height_scale * .54), animation, progress, clock, pose, motion.y, tint.a)
 	return center
 
 
@@ -90,12 +95,11 @@ func _draw_arm_count(canvas: CanvasItem, center: Vector2, height: float, tint: C
 
 
 func _core(canvas: CanvasItem, point: Vector2, animation: String, progress: float, clock: float,
-		pose: StringName, firing: bool, opacity: float) -> void:
+		pose: StringName, firing: float, opacity: float) -> void:
 	if opacity <= 0.0:
 		return
 	var radius := 7.0 + 1.5 * sin(clock * 8.0)
-	if pose == &"windup" or firing:
-		radius += 3.0
+	radius += firing * 4.0 + (2.0 if pose == &"windup" else 0.0)
 	var color := GOLD if animation == "victory" or pose == &"hit" else VIOLET
 	canvas.draw_circle(point, radius + 5.0, Color(color, opacity * .24))
 	canvas.draw_arc(point, radius + 2.0, 0.0, TAU, 12, Color(color, opacity), 2)

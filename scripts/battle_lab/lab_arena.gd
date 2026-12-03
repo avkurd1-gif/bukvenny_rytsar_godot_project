@@ -304,11 +304,7 @@ func _draw_attacks() -> void:
 		if cue.get("announced", false):
 			_draw_warning(cue)
 	for pool: Dictionary in puddles:
-		var radius := float(settings["puddle_radius"])
-		draw_circle(pool["position"], radius, Color("#3d154c"))
-		draw_arc(pool["position"], radius - 1.0, 0, TAU, 22, Color("#be63e7"), 2)
-		if hitboxes:
-			draw_arc(pool["position"], radius, 0, TAU, 22, Color.RED, 1)
+		_draw_puddle(pool)
 	_draw_projectile_shadows()
 	for bullet: Dictionary in bullets:
 		_draw_bullet(bullet)
@@ -331,6 +327,14 @@ func _draw_projectile_shadows() -> void:
 
 func _draw_hazard(area: Dictionary) -> void:
 	Hazards.draw(self, area, bounds, elapsed, false, hitboxes)
+
+
+func _draw_puddle(pool: Dictionary) -> void:
+	var radius := float(settings["puddle_radius"])
+	draw_circle(pool["position"], radius, Color("#3d154c"))
+	draw_arc(pool["position"], radius - 1.0, 0, TAU, 22, Color("#be63e7"), 2)
+	if hitboxes:
+		draw_arc(pool["position"], radius, 0, TAU, 22, Color.RED, 1)
 
 
 func _draw_bullet(bullet: Dictionary) -> void:
@@ -362,7 +366,7 @@ func _draw_warning(cue: Dictionary) -> void:
 	if not has_preview(cue) and not hitboxes:
 		return
 	if Hazards.accepts(cue["kind"]):
-		Hazards.draw(self, cue, bounds, elapsed, true, hitboxes, _warning_time(cue))
+		Hazards.draw(self, cue, bounds, elapsed, true, hitboxes)
 		return
 	var radius := _radius(cue)
 	var tint := Color(0.72, 0.43, 0.93, .26)

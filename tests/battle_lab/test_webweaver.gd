@@ -5,6 +5,7 @@ const Duel := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
 const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
 const Motion := preload("res://scripts/battle_lab/webweaver_motion.gd")
+const WebArena := preload("res://scripts/battle_lab/webweaver_arena.gd")
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const STEP := 1.0 / 60.0
 
@@ -49,6 +50,10 @@ func _run() -> void:
 	while duel.arena.elapsed < 1.14 and duel.state == Duel.State.DODGE:
 		await physics_frame
 	_check(duel.health == 88 and not duel.arena.hazards.areas.is_empty(), "a tightened thread has a real hitbox")
+	var web_arena := duel.arena as WebArena
+	_check(not duel.arena.hazards.areas.is_empty() and
+		is_equal_approx(web_arena._cast_at + web_arena._cast_flight, float(duel.arena.hazards.areas[0]["start"])),
+		"airborne silk lands when the floor web starts dealing damage")
 	await _wait(Duel.State.WORD)
 	_check(duel.arena.hazards.areas.is_empty(), "active webs clear before the next word")
 	_check(is_equal_approx(duel.speed_multiplier(), 1.0), "a wrong answer does not increase attack speed")

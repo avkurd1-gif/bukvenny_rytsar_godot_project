@@ -51,6 +51,16 @@ func impact_fraction() -> float:
 	return _impact_at
 
 
+func defense_motion() -> Vector2:
+	if animation != "defense":
+		return Vector2.ZERO
+	var lead := _warning_deadline - defense_time
+	var charge := 1.0 - smoothstep(.0, .66, lead) if lead > 0.0 else 0.0
+	var age := defense_time - _release_time
+	var lunge := sin(clampf(age / RELEASE_POSE_SECONDS, 0.0, 1.0) * PI) if _release_time >= 0.0 else 0.0
+	return Vector2(charge * (1.0 - lunge), lunge)
+
+
 func enemy_pose() -> StringName:
 	match animation:
 		"notice":

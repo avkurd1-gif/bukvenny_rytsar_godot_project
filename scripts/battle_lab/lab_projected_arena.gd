@@ -4,6 +4,7 @@ const Background := preload("res://assets/battle_lab/backdrops/black-lake-topdow
 const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
 const KnightArt := preload("res://scripts/battle_lab/inkling_knight_art.gd")
 const FloodMap := preload("res://scripts/battle_lab/lab_flood_map.gd")
+const Lake := preload("res://scripts/battle_lab/lab_lake_attacks.gd")
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const FIELD_TOP := 170.0
 const FIELD_WIDTH := 844.0
@@ -74,14 +75,19 @@ func _draw() -> void:
 	var foot := BOSS_FEET
 	if projection.boss_art != null:
 		foot = projection.boss_art.draw_actor(self, BOSS_FEET, BOSS_HEIGHT, pose, projection.animation,
-			projection.progress, _clock, pose == &"swing")
+			projection.progress, _clock, projection.defense_motion())
 
 	draw_set_transform(_field_offset(), 0.0, Vector2.ONE * _field_scale())
 	_draw_bank_edges()
 	if active:
+		var inundated: Array[Rect2] = []
+		for area: Dictionary in hazards.areas:
+			if _joins_bank(area):
+				inundated.append_array(Hazards.rectangles(area, bounds, elapsed, false))
+		FloodMap.draw_banks(self, bounds, inundated, _clock)
 		_draw_attacks()
 	elif not flood_tiles.is_empty() or not reclaimed_tile.is_empty():
-		FloodMap.draw(self, bounds, flood_tiles, reclaimed_tile, cleanse_progress)
+		FloodMap.draw(self, bounds, flood_tiles, reclaimed_tile, cleanse_progress, _clock)
 	if hitboxes:
 		draw_arc(knight.position, knight.radius, 0.0, TAU, 25, Color.GREEN_YELLOW, 1.2)
 	draw_set_transform(Vector2.ZERO)
@@ -136,8 +142,25 @@ func _draw_bullet(bullet: Dictionary) -> void:
 func _draw_hazard(area: Dictionary) -> void:
 	if projection == null:
 		super._draw_hazard(area)
-	else:
-		Hazards.draw(self, area, bounds, elapsed, false, hitboxes, .9, true)
+		return
+	if not _joins_bank(area):
+		Lake.hazard(self, area, bounds, elapsed, _clock)
+	if hitboxes:
+		Hazards.draw_hitbox(self, area, bounds, elapsed, false)
+
+
+func _joins_bank(area: Dictionary) -> bool:
+	return area["kind"] == "flood" or area.get("grow_from", "") in ["left", "right"]
+
+
+func _draw_puddle(pool: Dictionary) -> void:
+	if projection == null:
+		super._draw_puddle(pool)
+		return
+	var radius := float(settings["puddle_radius"])
+	Lake.blot(self, pool["position"], radius, _clock, minf(1.0, float(pool["time"]) * 5.0))
+	if hitboxes:
+		draw_arc(pool["position"], radius, 0.0, TAU, 22, Color.RED, 1.0)
 
 
 func _draw_warning(cue: Dictionary) -> void:
@@ -147,7 +170,9 @@ func _draw_warning(cue: Dictionary) -> void:
 	var preview := has_preview(cue)
 	var seconds := _warning_time(cue)
 	if Hazards.accepts(cue["kind"]):
-		Hazards.draw_lake_warning(self, cue, bounds, elapsed, seconds, preview)
+		Lake.warning(self, cue, bounds, elapsed, seconds, preview)
+		if hitboxes:
+			Hazards.draw_hitbox(self, cue, bounds, elapsed, true)
 		return
 	var radius := _radius(cue)
 	var pulse := clampf(1.0 - (float(cue["at"]) - elapsed) / seconds, 0.0, 1.0)

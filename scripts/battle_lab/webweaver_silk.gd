@@ -61,62 +61,58 @@ static func net(canvas: CanvasItem, center: Vector2, axis: Vector2, radius: floa
 	canvas.draw_rect(Rect2(center.round() - Vector2.ONE * 1.5, Vector2.ONE * 3.0), Color(CORE, opacity))
 
 
-static func floor_web(canvas: CanvasItem, zone: Rect2, rise: float, clock: float, warning: bool) -> void:
+static func floor_web(canvas: CanvasItem, zone: Rect2, settle: float, clock: float, opacity: float) -> void:
 	var vertical := zone.size.y > zone.size.x
 	var axis := Vector2.DOWN if vertical else Vector2.RIGHT
 	var cross := Vector2.RIGHT if vertical else Vector2.DOWN
 	var length := zone.size.dot(axis)
 	var width := zone.size.dot(cross)
-	var count := clampi(ceili(length / (width * 1.20)), 1, 18)
+	var count := clampi(ceili(length / (width * 1.30)), 1, 17)
 	var span := length / count
 	var start := zone.get_center() - axis * length * .5
-	var edge := Color(EDGE, lerpf(.61, .92, rise)) if warning else Color(CORE, .94)
-	var fiber := Color(EDGE, lerpf(.32, .63, rise)) if warning else Color(EDGE, .88)
+	var previous := Vector2.ZERO
 	for index: int in range(count):
 		var center := start + axis * (index + .5) * span
+		var seed := index * 2.19 + zone.position.dot(Vector2(.031, .012))
+		var twitch := (1.0 - settle) * sin(settle * TAU + index * .34)
+		var hub := (center + cross * sin(seed) * width * .19 + axis * sin(seed * 1.57) * span * .11).round()
 		var anchors := PackedVector2Array()
-		for point: Vector2 in FLOOR_ANCHORS:
-			anchors.append(center + cross * point.x * width * .5 + axis * point.y * span * .5)
-		var offset := sin(index * 2.1 + zone.position.x * .031) * width * .13
-		var hub := (center + cross * offset + axis * sin(index * 1.8 + .7) * span * .11).round()
-		_floor_cell(canvas, anchors, hub, fiber, edge, rise, clock, index, warning)
-		# The edge silk uses the same rectangle as the collision check.
-		canvas.draw_polyline(PackedVector2Array([anchors[0], anchors[7], anchors[6]]), edge, 1.5)
-		canvas.draw_polyline(PackedVector2Array([anchors[2], anchors[3], anchors[4]]), edge, 1.5)
-		if index == 0:
-			canvas.draw_line(anchors[0], anchors[2], edge, 1.5)
-		if index == count - 1:
-			canvas.draw_line(anchors[6], anchors[4], edge, 1.5)
+		for spoke: int in range(FLOOR_ANCHORS.size()):
+			var pin: Vector2 = FLOOR_ANCHORS[spoke]
+			var margin := .89 + sin(seed * 1.8 + spoke * 2.73) * .10
+			var loose := sin(seed + spoke * 3.2) * span * .10
+			var position := center + cross * (pin.x * width * margin * .5 + twitch * 3.0) + axis * (pin.y * span * margin * .54 + loose)
+			anchors.append(position.clamp(zone.position, zone.end).round())
+		if index > 0:
+			var strand := _sag(previous, hub, cross * width * sin(seed) * .24)
+			AttackShadows.trail(canvas, strand, Vector2(1, 2), 1.9, opacity * .55)
+			canvas.draw_polyline(strand, Color(EDGE, opacity * .65), 1.35)
+		_floor_cell(canvas, anchors, hub, clock, seed, opacity)
+		previous = hub
 
 
 static func _floor_cell(canvas: CanvasItem, anchors: PackedVector2Array, hub: Vector2,
-		fiber: Color, edge: Color, rise: float, clock: float, index: int, warning: bool) -> void:
-	var rings := [.31, .59, .84]
-	var shadow_offset := Vector2(2.0, lerpf(2.0, 5.0, rise))
-	if warning:
-		rings = [.59, .84]
-	else:
-		var shade := PackedVector2Array()
-		for point: Vector2 in anchors:
-			shade.append(hub.lerp(point, .85))
-		canvas.draw_colored_polygon(shade, Color(SHADE, .20))
-	for point: Vector2 in anchors:
-		var tail := point.lerp(hub, lerpf(.70, 1.0, rise) if warning else 1.0)
-		if not warning:
-			canvas.draw_line(point + shadow_offset, tail + shadow_offset, Color(AttackShadows.INK, .65), 2.5)
-		canvas.draw_line(point, tail, fiber, 1.2)
-	var pulse := 1.0 - absf(fposmod(clock * 2.7 - index * .21, 2.0) - 1.0)
-	for radius: float in rings:
-		var chain := PackedVector2Array()
-		for spoke: int in range(anchors.size()):
+		clock: float, seed: float, opacity: float) -> void:
+	var pulse := .5 + .5 * sin(clock * 6.4 - seed)
+	var shadow_offset := Vector2(1.7, 2.0)
+	for spoke: int in range(anchors.size()):
+		var point := anchors[spoke]
+		var sag := hub.direction_to(point).orthogonal() * sin(seed + spoke * 2.19) * 2.5
+		var thread := _sag(hub, point, sag)
+		AttackShadows.trail(canvas, thread, shadow_offset, 2.0, opacity * .57)
+		canvas.draw_polyline(thread, Color(EDGE, opacity * (.56 + .18 * pulse)), 1.22)
+	for spoke: int in range(anchors.size()):
+		for ring: int in range(3):
+			if ring > 0 and posmod(spoke * 7 + ring + floori(seed * 3.0), 5) == 0:
+				continue
+			var radius := .30 + ring * .235 + .048 * sin(seed + spoke * 1.7 + ring)
 			var a := hub.lerp(anchors[spoke], radius)
 			var b := hub.lerp(anchors[(spoke + 1) % anchors.size()], radius)
-			chain.append(a.round())
-			chain.append(hub.lerp((a + b) * .5, .72 if warning else .83).round())
-		chain.append(chain[0])
-		var glint := Color(fiber, fiber.a * .77) if warning else Color(CORE, .54 + pulse * .35)
-		if not warning:
-			AttackShadows.trail(canvas, chain, shadow_offset, 2.0, .55)
-		canvas.draw_polyline(chain, glint, 1.15 if warning else 1.55)
-	var knot_size := 2.0 if warning else 3.0 + pulse * rise
-	canvas.draw_rect(Rect2(hub - Vector2.ONE * knot_size * .5, Vector2.ONE * knot_size), edge)
+			var inward := hub - (a + b) * .5
+			var thread := _sag(a, b, inward * .14)
+			canvas.draw_polyline(thread, Color(CORE, opacity * (.48 + .27 * pulse)), 1.35)
+	canvas.draw_rect(Rect2(hub - Vector2.ONE * 1.3, Vector2.ONE * (2.1 + pulse * 1.2)), Color(CORE, opacity * .88))
+
+
+static func _sag(start: Vector2, end: Vector2, bend: Vector2) -> PackedVector2Array:
+	return PackedVector2Array([start, start.lerp(end, .30) + bend * .76, start.lerp(end, .68) + bend, end])

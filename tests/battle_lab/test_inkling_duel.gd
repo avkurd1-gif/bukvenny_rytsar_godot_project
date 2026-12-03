@@ -64,9 +64,15 @@ func _run() -> void:
 			duel.answer(letter)
 			break
 	_check(duel.state == State.REVEAL and duel.words.reviews.has(missed), "wrong spelling is shown and queued")
+	_check(duel.hud._word_title.get_parsed_text() == missed
+		and duel.hud._caption.text.ends_with(duel.question["answers"][0]), "mistake reveals the full word and correct letter")
+	for frame: int in range(3):
+		await process_frame
+	_check(duel.hud._caption.get_global_rect().end.y <= Duel.VIEW_SIZE.y,
+		"correction fits inside the arena viewport after the answer buttons hide")
 	await _wait(State.DODGE)
 	_check(duel.health == 100 and duel.correct == 0 and duel.arena.cues[0]["speed"] == 1.0, "mistake preserves health and starting speed")
-	_check(duel.arena.show_tracks, "first word shows the trajectories even after a mistake")
+	_check(duel.arena.cues.filter(duel.arena.has_preview).size() == 1, "only the first shot is marked when opening with a mistake")
 	var origin := duel.arena.knight.position
 	_touch("right", true)
 	for frame: int in range(10):
@@ -81,12 +87,14 @@ func _run() -> void:
 	for count: int in range(1, 13):
 		duel.answer(duel.question["answers"][0])
 		_check(duel.state == State.SHOT and duel.correct == count, "correct letter starts ranged strike")
+		_check(duel.hud._word_title.text.contains("[color=#ffd487]"), "restored letter has a gold accent")
 		if count == 12:
 			await _wait(State.WON)
 			break
 		await _wait(State.DODGE)
 		_check(duel.phase_index == mini(2, floori((count - 1) / 4.0)), "the wave belongs to the answered word's phase")
-		_check(duel.arena.show_tracks == (count % 4 == 1), "only the first word of each phase shows trajectories")
+		var previews := duel.arena.cues.filter(duel.arena.has_preview)
+		_check(previews.size() == (1 if count > 1 and count % 4 == 1 else 0), "only the first shot of each phase is marked")
 		_check(is_equal_approx(duel.arena.cues[0]["speed"], 1.0 + .03 * count), "each correct answer adds exactly 3 percent")
 		await _wait(State.WORD)
 		_check(duel.phase_index == mini(2, floori(count / 4.0)), "next word opens the next phase after four correct answers")
@@ -98,7 +106,7 @@ func _run() -> void:
 					duel.answer(letter)
 					break
 			await _wait(State.DODGE)
-			_check(not duel.arena.show_tracks and is_equal_approx(duel.arena.cues[0]["speed"], 1.15),
+			_check(not duel.arena.cues.any(duel.arena.has_preview) and is_equal_approx(duel.arena.cues[0]["speed"], 1.15),
 				"a later mistake neither restores trajectories nor increases speed")
 			await _wait(State.WORD)
 	_check(duel.state == State.WON and duel.correct == 12 and not duel.arena.active, "twelfth answer wins without another wave")

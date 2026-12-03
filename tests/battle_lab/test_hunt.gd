@@ -34,7 +34,7 @@ func _run() -> void:
 	lab.view.arena.knight.position = _rune(wrong)
 	await _wait_for(Lab.Phase.REVEAL)
 	_check(lab.hero_hp == hp_before and lab.errors == 1, "wrong rune gives feedback without automatic damage")
-	_check(lab.view.prompt.text == mistaken_word and lab.words.reviews.has(mistaken_word), "the correct spelling is shown and queued")
+	_check(lab.view.prompt.get_parsed_text() == mistaken_word and lab.words.reviews.has(mistaken_word), "the correct spelling is shown and queued")
 
 	await _wait_for(Lab.Phase.HUNT)
 	var old_word: String = lab.question["fullWord"]

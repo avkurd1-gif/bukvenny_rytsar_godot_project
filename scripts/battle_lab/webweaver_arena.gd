@@ -73,7 +73,7 @@ func _draw_cast(mouth: Vector2, age: float) -> void:
 		var to := head + Vector2(0, lerpf(from.y - mouth.y, 3.0, step))
 		AttackShadows.trail(self, PackedVector2Array([from, to]), Vector2(3, 0), 5.0, fade * .53)
 	Silk.strand(self, mouth, head, age, fade, 1.5)
-	Silk.net(self, mouth, mouth.direction_to(_cast_target), 8.0 + 25.0 * step, _clock, fade)
+	Silk.net(self, head, mouth.direction_to(_cast_target), 8.0 + 16.0 * step, _clock, fade)
 
 
 func _draw_floor_hazards() -> void:
@@ -84,28 +84,32 @@ func _draw_floor_hazards() -> void:
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
+	var preview := has_preview(cue)
+	var rise := clampf(inverse_lerp(float(cue["at"]) - _warning_time(cue), float(cue["at"]), elapsed), 0.0, 1.0)
 	if cue["kind"] != "area":
-		_draw_aim_cue(cue)
+		if preview:
+			var origin := Patterns.sources(cue, bounds, _radius(cue))[0]
+			var target: Vector2 = cue["target"]
+			var axis := origin.direction_to(target)
+			if not axis.is_zero_approx():
+				_draw_thread_hint(origin, _ray_end(origin, axis), rise, 6)
 		return
-	var rise := inverse_lerp(float(cue["at"]) - _warning_time(cue), float(cue["at"]), elapsed)
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, true):
-		Silk.floor_web(self, rect, clampf(rise, 0.0, 1.0), _clock, true)
+		var vertical := rect.size.y > rect.size.x
+		var half := Vector2(0, rect.size.y * .45) if vertical else Vector2(rect.size.x * .45, 0)
+		_draw_thread_hint(rect.get_center() - half, rect.get_center() + half, rise, 7 if preview else 3)
 
 
-func _draw_aim_cue(cue: Dictionary) -> void:
-	var radius := _radius(cue)
-	var origin := Patterns.sources(cue, bounds, radius)[0]
-	var target: Vector2 = cue["target"]
-	var axis := origin.direction_to(target)
-	if not axis.is_zero_approx():
-		var end := _ray_end(origin, axis)
-		var side := axis.orthogonal() * radius
-		var tint := Color(CUE_COLOR, .18 + .09 * sin(_clock * 18))
-		draw_colored_polygon(PackedVector2Array([origin + side, end + side, end - side, origin - side]), tint)
-		draw_line(origin + side, end + side, Color(CUE_COLOR, .46), 1.2, true)
-		draw_line(origin - side, end - side, Color(CUE_COLOR, .46), 1.2, true)
-		draw_dashed_line(origin, end, Color(CUE_COLOR, .53), 1.1, 7.0)
-	draw_arc(target, radius + 9.0, 0.0, TAU, 22, CUE_COLOR, 2, true)
+func _draw_thread_hint(start: Vector2, end: Vector2, rise: float, knots: int) -> void:
+	var axis := start.direction_to(end)
+	var side := axis.orthogonal()
+	for index: int in range(knots):
+		var point := start.lerp(end, (index + .5) / knots)
+		var pull := .76 + .24 * sin(_clock * 9.0 + index * 1.6)
+		var length := (6.0 + rise * 7.0) * pull
+		var fiber := PackedVector2Array([point - axis * length - side * 4, point, point + axis * length + side * 4])
+		draw_polyline(fiber, Color(Silk.EDGE, .39 + rise * .28), 1.4)
+		draw_line(point - side * 5, point + side * 5, Color(Silk.CORE, .29 + rise * .30), 1.2)
 
 
 func _draw_ink(bullet: Dictionary) -> void:

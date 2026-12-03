@@ -22,11 +22,6 @@ static func trail(canvas: CanvasItem, shape: PackedVector2Array, offset: Vector2
 	canvas.draw_polyline(ground, Color(INK, opacity), width, true)
 
 
-static func silhouette(canvas: CanvasItem, shape: PackedVector2Array, offset: Vector2,
-		opacity: float) -> void:
-	canvas.draw_colored_polygon(_shift(shape, offset), Color(INK, opacity))
-
-
 static func _shift(shape: PackedVector2Array, offset: Vector2) -> PackedVector2Array:
 	var ground := PackedVector2Array()
 	for point: Vector2 in shape:

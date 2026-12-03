@@ -30,6 +30,15 @@ static func release(canvas: CanvasItem, point: Vector2, axis: Vector2, radius: f
 	_diamond(canvas, point, axis, radius * .55 * opacity, radius * 1.1, radius * .8, Color(BRIGHT, opacity))
 
 
+static func energy_hint(canvas: CanvasItem, point: Vector2, axis: Vector2, clock: float, strength: float) -> void:
+	var curl := axis.orthogonal() * sin(clock * 10.0) * 4.0
+	var sides := PackedVector2Array([point - axis * 8.0, point - axis * 4.0 + curl, point,
+		point + axis * 6.0 + curl * .62])
+	canvas.draw_polyline(sides, Color(VIOLET, strength * .60), 4.0, true)
+	canvas.draw_polyline(sides, Color(LILAC, strength * .77), 1.5, true)
+	_diamond(canvas, point + curl * .83, axis, 1.5, 2.4, 2.4, Color(BRIGHT, strength))
+
+
 static func bolt(canvas: CanvasItem, point: Vector2, axis: Vector2, radius: float,
 		clock: float, trail_length: float = 0.0) -> void:
 	var span := trail_length if trail_length > 0.0 else radius * 4.4

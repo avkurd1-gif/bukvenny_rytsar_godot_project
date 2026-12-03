@@ -36,9 +36,11 @@ var _hunt_difficulty: Dictionary = {}
 var _hunt_timing: Dictionary = {}
 var _wave_end := 0.0
 var _wave_hits := 0
+var _preview_at := -1.0
 
 
-func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, seconds: float, debug_hitboxes: bool, letters: Array = []) -> void:
+func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, seconds: float, debug_hitboxes: bool,
+		letters: Array = [], teach_first_attack := false) -> void:
 	settings = config["arena"]
 	bounds = Rect2(Vector2.ZERO, Vector2(float(settings["width"]), float(settings["height"])))
 	duration = seconds
@@ -62,6 +64,12 @@ func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, s
 		timing = _hunt_timing
 		_place_runes(letters)
 	cues = Patterns.schedule(definition, difficulty, timing, duration)
+	_preview_at = -1.0
+	if teach_first_attack:
+		for cue: Dictionary in cues:
+			var fire_at := float(cue["at"])
+			if fire_at > 0.0 and _warning_time(cue) > 0.0 and (_preview_at < 0.0 or fire_at < _preview_at):
+				_preview_at = fire_at
 	knight.setup(config["hero"], config["shield"], Patterns.point(settings["spawn"], bounds))
 	active = true
 	queue_redraw()
@@ -69,12 +77,17 @@ func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, s
 
 func stop() -> void:
 	active = false
+	_preview_at = -1.0
 	cues.clear()
 	bullets.clear()
 	puddles.clear()
 	hazards.areas.clear()
 	runes.clear()
 	queue_redraw()
+
+
+func has_preview(cue: Dictionary) -> bool:
+	return _preview_at >= 0.0 and is_equal_approx(float(cue["at"]), _preview_at)
 
 
 func advance(real_delta: float, axis: Vector2, shield_held: bool) -> void:
@@ -286,7 +299,7 @@ func _draw() -> void:
 
 func _draw_attacks() -> void:
 	for area: Dictionary in hazards.areas:
-		Hazards.draw(self, area, bounds, elapsed, false, hitboxes)
+		_draw_hazard(area)
 	for cue: Dictionary in cues:
 		if cue.get("announced", false):
 			_draw_warning(cue)
@@ -316,6 +329,10 @@ func _draw_projectile_shadows() -> void:
 			AttackShadows.shadow(self, point + Vector2(3, 12.0 + radius * .94), radius)
 
 
+func _draw_hazard(area: Dictionary) -> void:
+	Hazards.draw(self, area, bounds, elapsed, false, hitboxes)
+
+
 func _draw_bullet(bullet: Dictionary) -> void:
 	var at: Vector2 = bullet["position"]
 	var radius := float(bullet["radius"])
@@ -342,6 +359,8 @@ func _draw_rune(rune: Dictionary) -> void:
 
 
 func _draw_warning(cue: Dictionary) -> void:
+	if not has_preview(cue) and not hitboxes:
+		return
 	if Hazards.accepts(cue["kind"]):
 		Hazards.draw(self, cue, bounds, elapsed, true, hitboxes, _warning_time(cue))
 		return

@@ -21,7 +21,6 @@ var flare := 0.0
 var release := 0.0
 var hurt := 0.0
 var walk := Vector2.ZERO
-var show_tracks := true
 var _clock := 0.0
 var _move_speed := 0.0
 var _origin := ORIGIN
@@ -46,7 +45,6 @@ func reset_view(config: Dictionary) -> void:
 	flare = 0.0
 	hurt = 0.0
 	walk = Vector2.ZERO
-	show_tracks = true
 	_art.reset()
 
 
@@ -104,8 +102,7 @@ func _draw() -> void:
 	_draw_floor_hazards()
 	for cue: Dictionary in cues:
 		if cue.get("announced", false):
-			if _show_attack_cue(cue) or cue["kind"] == "v":
-				_draw_attack_cue(cue)
+			_draw_attack_cue(cue)
 	_draw_projectile_shadows()
 	_draw_enemy(_next_attack())
 	for bullet: Dictionary in bullets:
@@ -149,10 +146,6 @@ func _draw_floor_hazards() -> void:
 	pass
 
 
-func _show_attack_cue(_cue: Dictionary) -> bool:
-	return show_tracks
-
-
 func _draw_enemy(cue: Dictionary) -> void:
 	var foot := _enemy_feet()
 	var fraction := smoothstep(0.0, .85, spawn_progress)
@@ -160,8 +153,6 @@ func _draw_enemy(cue: Dictionary) -> void:
 	var windup := 0.0
 	if not cue.is_empty():
 		windup = smoothstep(0.0, 1.0, 1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue))
-		if not show_tracks and cue["kind"] != "v":
-			_draw_attack_cue(cue)
 	foot += Vector2(sin(_clock * 25.0) * flare * 5.0, 8 + (1.0 - fraction) * 11 - flare * 8)
 	_shadow(_enemy_feet() + Vector2(0, 9), Vector2(68 + sink * 18, 13), Color("#170f2bc4"))
 	var tip := InklingArt.draw(self, foot, _clock, windup, release, flare, fraction * (1.0 - sink), sink)
@@ -197,36 +188,37 @@ func _next_attack() -> Dictionary:
 
 func _draw_attack_cue(cue: Dictionary) -> void:
 	var strength := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
+	var preview := has_preview(cue)
 	var origins := Patterns.sources(cue, bounds, _radius(cue))
 	match String(cue["kind"]):
 		"aim":
 			var origin := origins[0]
 			var target: Vector2 = cue["target"]
-			_draw_ink_specks(origin, origin.direction_to(target), strength)
+			_draw_ink_specks(origin, origin.direction_to(target), strength, preview)
 		"v":
 			var axis := Vector2.UP if cue.get("reverse", false) else Vector2.DOWN
 			var edge := bounds.end.y - 1.0 if axis.y < 0.0 else bounds.position.y + 1.0
 			for origin: Vector2 in origins:
-				_draw_ink_specks(Vector2(origin.x, edge), axis, strength)
+				_draw_ink_specks(Vector2(origin.x, edge), axis, strength, preview)
 		"ring":
 			var rays := int(cue["rays"])
 			var skipped := _skipped_rays(cue)
 			for index: int in range(rays):
 				if not skipped.has(index):
 					var axis := Vector2.from_angle(TAU * index / rays + float(cue["angle"]))
-					_draw_ink_specks(origins[0], axis, strength)
+					_draw_ink_specks(origins[0], axis, strength, preview)
 
 
-func _draw_ink_specks(origin: Vector2, axis: Vector2, strength: float) -> void:
+func _draw_ink_specks(origin: Vector2, axis: Vector2, strength: float, preview: bool) -> void:
 	if axis.is_zero_approx():
 		return
 	var length := origin.distance_to(_ray_end(origin, axis))
-	var preview := minf(96.0, length) if not show_tracks else length
-	var spacing := 62.0 if show_tracks else 42.0
-	for index: int in range(ceili(preview / spacing)):
+	var reach := length if preview else minf(73.0, length)
+	var spacing := 62.0 if preview else 38.0
+	for index: int in range(ceili(reach / spacing)):
 		var phase := fposmod(_clock * 2.2 + index * .43, 1.0)
 		var distance := spacing * (index + .20 + phase * .42)
-		if distance >= preview:
+		if distance >= reach:
 			break
 		var center := (origin + axis * distance).round()
 		if not bounds.has_point(center):

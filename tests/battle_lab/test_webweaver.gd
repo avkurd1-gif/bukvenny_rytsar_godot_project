@@ -41,6 +41,7 @@ func _run() -> void:
 			break
 	_check(duel.state == Duel.State.REVEAL and duel.health == 100 and duel.correct == 0, "a wrong answer shows the spelling and costs no HP")
 	await _wait(Duel.State.DODGE)
+	_check(duel.arena.cues.filter(duel.arena.has_preview).size() == 1, "first net hints its path")
 	while duel.arena.elapsed < .66 and duel.state == Duel.State.DODGE:
 		await physics_frame
 	_check(duel.arena.cues[0]["announced"] and duel.arena.hazards.areas.is_empty() and duel.health == 100,
@@ -57,7 +58,8 @@ func _run() -> void:
 		duel.answer(duel.question["answers"][0])
 		await _wait(Duel.State.WON if answer == 11 else Duel.State.DODGE)
 		if answer < 11:
-			_check(duel.arena.show_tracks, "web warnings remain visible at every wave")
+			_check(duel.arena.cues.filter(duel.arena.has_preview).size() == (1 if answer in [4, 8] else 0),
+				"only the first net of a new phase hints its complete path")
 			await _wait(Duel.State.WORD)
 	_check(duel.correct == 12 and not duel.arena.active, "the last correct word wins and clears attacks")
 	_check_routes()

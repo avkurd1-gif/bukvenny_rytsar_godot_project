@@ -42,7 +42,6 @@ var phase_index := 0
 var intro := Intro.new()
 var _settings: Dictionary
 var _wave_index := 0
-var _first_word := true
 var _state_time := 0.0
 var _struck := false
 var _last_fire := -1.0
@@ -88,7 +87,6 @@ func restart() -> void:
 	hits = 0
 	phase_index = 0
 	_wave_index = 0
-	_first_word = true
 	arena.reset_view(_settings)
 	arena.hide()
 	hud.hide()
@@ -150,12 +148,12 @@ func answer(letter: String) -> void:
 		correct += 1
 		_struck = false
 		arena.prepare_spell()
-		hud.show_message(question["fullWord"], "", true)
+		hud.show_answer(question, true)
 		_enter(State.SHOT)
 	else:
 		mistakes += 1
 		words.remember(question)
-		hud.show_message(question["fullWord"], "Правильное написание", false)
+		hud.show_answer(question, false)
 		_enter(State.REVEAL)
 	_refresh()
 
@@ -168,11 +166,11 @@ func _begin_wave() -> void:
 	var phase_data: Dictionary = config["phases"][phase_index]
 	var patterns: Array = phase_data["patterns"]
 	var attack: Dictionary = patterns[_wave_index % patterns.size()]
+	var first_wave := _wave_index == 0
 	_wave_index += 1
 	var standing := arena.knight.position
-	arena.start(_settings, attack, {"speed": speed_multiplier()}, float(phase_data["duration"]), false)
+	arena.start(_settings, attack, {"speed": speed_multiplier()}, float(phase_data["duration"]), false, [], first_wave)
 	arena.knight.position = standing
-	arena.show_tracks = _first_word or location == Intro.Place.LIBRARY
 	_last_fire = -1.0
 	hud.show_defense()
 	_enter(State.DODGE)
@@ -214,7 +212,6 @@ func _ask() -> void:
 	if next_phase != phase_index:
 		phase_index = next_phase
 		_wave_index = 0
-	_first_word = correct % per_phase == 0
 	question = words.next()
 	hud.show_word(question)
 	_enter(State.WORD)

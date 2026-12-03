@@ -33,6 +33,7 @@ func _run() -> void:
 	duel.answer(wrong)
 	_check(duel.state == Duel.State.REVEAL and duel.health == 100 and duel.correct == 0, "misspelling permits defense")
 	await _wait(Duel.State.DODGE)
+	_check(duel.arena.cues.filter(duel.arena.has_preview).size() == 1, "the opening spell has the only full preview")
 	while duel.arena.elapsed < .7 and duel.state == Duel.State.DODGE:
 		await physics_frame
 	var cue: Dictionary = duel.arena.cues[0]
@@ -50,7 +51,8 @@ func _run() -> void:
 		duel.answer(duel.question["answers"][0])
 		await _wait(Duel.State.WON if answer == 11 else Duel.State.DODGE)
 		if answer < 11:
-			_check(duel.arena.show_tracks == (answer % 4 == 0), "projectile tracks appear on each phase opener")
+			_check(duel.arena.cues.filter(duel.arena.has_preview).size() == (1 if answer in [4, 8] else 0),
+				"only the opening spell of a new phase has a full preview")
 			await _wait(Duel.State.WORD)
 	_check(duel.correct == 12 and not duel.arena.active, "final golden strike wins")
 	duel.restart()

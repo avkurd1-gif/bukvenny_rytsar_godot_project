@@ -19,6 +19,7 @@ const Arena := preload("res://scripts/battle_lab/lab_projected_arena.gd")
 const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
 const BossPanel := preload("res://scripts/battle_lab/lab_boss_panel.gd")
 const BossStage := preload("res://scripts/battle_lab/lab_boss_stage.gd")
+const WordLine := preload("res://scripts/battle_lab/lab_word_line.gd")
 const GOLD := Color("#ffd487")
 const PALE := Color("#d1d9ed")
 const RED := Color("#f3a5b1")
@@ -47,7 +48,7 @@ var opponent: Label
 var hp: Label
 var light: Label
 var debug_text: Label
-var prompt: Label
+var prompt: WordLine
 var letters: HFlowContainer
 var feedback: Label
 var word_box: VBoxContainer
@@ -268,8 +269,9 @@ func _build_battle() -> void:
 	word_box.add_theme_constant_override("separation", 8)
 	_middle.add_child(word_box)
 	word_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	prompt = _label(word_box, "", 31)
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt = WordLine.new()
+	prompt.add_theme_font_size_override("normal_font_size", 31)
+	word_box.add_child(prompt)
 	letters = HFlowContainer.new()
 	letters.alignment = FlowContainer.ALIGNMENT_CENTER
 	word_box.add_child(letters)
@@ -422,8 +424,7 @@ func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
 	_veil.hide()
 	show_word_box()
 	status.text = "" if _projected else "Восстанови слово"
-	prompt.text = data["word"]
-	prompt.modulate = Color.WHITE
+	prompt.display(data["word"], PALE)
 	feedback.text = "Выбери пропущенную букву."
 	advance.hide()
 	power.show()
@@ -445,14 +446,13 @@ func transition(progress: float) -> void:
 	_veil.modulate.a = sin(clampf(progress, 0.0, 1.0) * PI) * .97
 
 
-func reveal(word: String, correct: bool, powered: bool) -> void:
+func reveal(task: Dictionary, correct: bool, powered: bool) -> void:
 	show_word_box()
 	advance.hide()
 	letters.hide()
 	power.hide()
-	prompt.text = word
-	prompt.modulate = GOLD if correct else RED
-	feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Правильное написание"
+	prompt.restore_word(task)
+	feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Верная буква — %s" % task["answers"][0]
 	status.text = "Удар рыцаря" if correct else "Готовься защищаться"
 
 
@@ -479,8 +479,7 @@ func hunt_question(data: Dictionary) -> void:
 func outcome(title: String, detail: String, can_advance: bool) -> void:
 	show_word_box()
 	status.text = ""
-	prompt.text = title
-	prompt.modulate = RED if title == "Поражение" else GOLD
+	prompt.display(title, RED if title == "Поражение" else GOLD)
 	letters.hide()
 	power.hide()
 	feedback.text = detail

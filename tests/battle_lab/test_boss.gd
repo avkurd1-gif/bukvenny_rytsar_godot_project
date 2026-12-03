@@ -34,8 +34,10 @@ func _run() -> void:
 	var wrong: String = lab.question["options"].filter(func(option: String) -> bool: return option != lab.question["answers"][0])[0]
 	lab.answer(wrong)
 	_check(lab.phase == Phase.REVEAL and not lab.view.arena.active and lab.hero_hp == 100, "wrong letter only reveals")
-	_check(lab.view.prompt.text == word and lab.words.reviews.has(word), "word spelling and delayed review")
+	_check(lab.view.prompt.get_parsed_text() == word and lab.words.reviews.has(word)
+		and lab.view.feedback.text.ends_with(lab.question["answers"][0]), "word spelling, correct letter and delayed review")
 	await _wait_for(Phase.DEFENSE)
+	_check(lab.view.arena.cues.filter(lab.view.arena.has_preview).size() == 1, "the first tentacle gives the full hint")
 	var spawn := lab.view.arena.knight.position
 	var guard: Button = lab.view._inputs["guard"]
 	_check(not guard.is_visible_in_tree() and lab.view._boss_stage.touch.get_child_count() == 4,
@@ -51,6 +53,8 @@ func _run() -> void:
 	await _wait_for(Phase.WORD)
 	for index: int in range(2):
 		lab.answer(lab.question["answers"][0])
+		await _wait_for(Phase.DEFENSE)
+		_check(not lab.view.arena.cues.any(lab.view.arena.has_preview), "later attacks give only local cues")
 		await _wait_for(Phase.WORD)
 	_check(lab.question["fullWord"] == word and lab.boss.tentacles == 2, "repeat after two words and one weakened arm")
 	lab.light = 3

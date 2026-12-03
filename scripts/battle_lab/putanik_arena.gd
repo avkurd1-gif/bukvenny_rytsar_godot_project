@@ -47,10 +47,6 @@ func _projectile_bounds(radius: float) -> Rect2:
 	return super._projectile_bounds(radius).expand(Vector2(bounds.position.x, _shot_origin().y - radius - 4.0))
 
 
-func _show_attack_cue(cue: Dictionary) -> bool:
-	return Hazards.accepts(cue["kind"]) or super._show_attack_cue(cue)
-
-
 func _draw_enemy(cue: Dictionary) -> void:
 	var feet := _enemy_feet()
 	var vanish := smoothstep(.1, .92, defeat_progress)
@@ -94,9 +90,10 @@ func _age(hazard: Dictionary) -> float:
 
 func _draw_attack_cue(cue: Dictionary) -> void:
 	var strength := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
+	var preview := has_preview(cue)
 	if Hazards.accepts(cue["kind"]):
-		_draw_magic_area(cue, strength, true)
-	else:
+		_draw_magic_area(cue, strength, true, preview)
+	elif preview:
 		_draw_projectile_traces(cue, strength)
 
 
@@ -120,17 +117,18 @@ func _draw_sparks_along_ray(origin: Vector2, axis: Vector2, strength: float) -> 
 	if not bounds.has_point(origin + axis):
 		return
 	var length := origin.distance_to(_ray_end(origin, axis))
-	for index: int in range(floori(length / 24.0)):
-		var distance := 24.0 * (index + fposmod(_clock * 3.1, 1.0))
+	for index: int in range(floori(length / 46.0)):
+		var distance := 46.0 * (index + fposmod(_clock * 2.1, 1.0))
 		var point := origin + axis * distance
 		var fade := 1.0 - .68 * (distance / length)
-		draw_line(point.round(), (point + axis * 5).round(), Color(Magic.BRIGHT, strength * fade * .79), 2)
+		Magic.energy_hint(self, point.round(), axis, _clock + index * .3, (.38 + strength * .62) * fade)
 
 
-func _draw_magic_area(cue: Dictionary, strength: float, warning: bool) -> void:
+func _draw_magic_area(cue: Dictionary, strength: float, warning: bool, preview := false) -> void:
 	if cue.has("area_radius"):
 		if warning:
-			Magic.seal_warning(self, cue["center"], float(cue["area_radius"]), _clock, strength)
+			var radius := float(cue["area_radius"]) * (1.0 if preview else .74)
+			Magic.seal_warning(self, cue["center"], radius, _clock, strength)
 		else:
 			Magic.seal_splatter(self, cue["center"], float(cue["area_radius"]), _clock)
 		return
@@ -138,23 +136,21 @@ func _draw_magic_area(cue: Dictionary, strength: float, warning: bool) -> void:
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, warning):
 		var forward := Vector2.UP if reverse else Vector2.DOWN
 		if warning:
-			_draw_wave_warning(rect, forward, strength)
+			_draw_wave_warning(rect, forward, strength, preview)
 		else:
 			_draw_ink_wave(rect, forward)
 
 
-func _draw_wave_warning(rect: Rect2, forward: Vector2, strength: float) -> void:
+func _draw_wave_warning(rect: Rect2, forward: Vector2, strength: float, preview: bool) -> void:
 	var front := rect.end.y if forward.y > 0.0 else rect.position.y
-	var slots := maxi(2, floori(rect.size.x / 27.0))
+	var slots := maxi(2, floori(rect.size.x / (40.0 if preview else 65.0)))
 	var spacing := rect.size.x / slots
 	for index: int in range(slots):
 		var phase := fposmod(_clock * 2.3 + index * .39, 1.0)
 		var tip := Vector2(rect.position.x + (index + .5) * spacing, front)
 		var point := tip - forward * lerpf(18.0, 3.0, phase)
 		var opacity := sin(phase * PI) * (.45 + strength * .55)
-		draw_line((point - forward * 6.0 - Vector2(4, 0)).round(), point.round(),
-			Color(Magic.LILAC, opacity), 2.2)
-		draw_rect(Rect2((point + Vector2(3, 0)).round(), Vector2(2, 2)), Color(Magic.BRIGHT, opacity))
+		Magic.energy_hint(self, point.round(), forward, _clock + index * .3, opacity)
 
 
 func _draw_ink_wave(rect: Rect2, forward: Vector2) -> void:

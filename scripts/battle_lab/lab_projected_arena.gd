@@ -4,6 +4,7 @@ const Background := preload("res://assets/battle_lab/backdrops/black-lake-topdow
 const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
 const KnightArt := preload("res://scripts/battle_lab/inkling_knight_art.gd")
 const FloodMap := preload("res://scripts/battle_lab/lab_flood_map.gd")
+const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const FIELD_TOP := 170.0
 const FIELD_WIDTH := 844.0
 const BOSS_FEET := Vector2(558, 210)
@@ -130,6 +131,30 @@ func _draw_bullet(bullet: Dictionary) -> void:
 		var radius := float(bullet["radius"])
 		draw_line(at - velocity.normalized() * (radius + 7.0), at, Color("#af68da5c"), radius * .91, true)
 	super._draw_bullet(bullet)
+
+
+func _draw_hazard(area: Dictionary) -> void:
+	if projection == null:
+		super._draw_hazard(area)
+	else:
+		Hazards.draw(self, area, bounds, elapsed, false, hitboxes, .9, true)
+
+
+func _draw_warning(cue: Dictionary) -> void:
+	if projection == null:
+		super._draw_warning(cue)
+		return
+	var preview := has_preview(cue)
+	var seconds := _warning_time(cue)
+	if Hazards.accepts(cue["kind"]):
+		Hazards.draw_lake_warning(self, cue, bounds, elapsed, seconds, preview)
+		return
+	var radius := _radius(cue)
+	var pulse := clampf(1.0 - (float(cue["at"]) - elapsed) / seconds, 0.0, 1.0)
+	for source: Vector2 in Patterns.sources(cue, bounds, radius):
+		var entry := source.clamp(bounds.position + Vector2.ONE * 3, bounds.end - Vector2.ONE * 3)
+		Water.bubbles(self, entry, radius * (2.1 if preview else 1.24), elapsed,
+			(.43 + pulse * .32) * (1.0 if preview else .68))
 
 
 func _draw_knight(feet: Vector2, swing: float, aim: float) -> void:

@@ -386,7 +386,7 @@ func answer(letter: String) -> void:
 		words.remember(question)
 		_powered_strike = false
 		_enter(Phase.REVEAL)
-	view.reveal(question["fullWord"], correct, _powered_strike)
+	view.reveal(question, correct, _powered_strike)
 	if boss != null:
 		boss.record_answer(question["fullWord"], correct, _powered_strike)
 	_refresh()
@@ -416,7 +416,8 @@ func _begin_arena(letters: Array = []) -> void:
 	else:
 		view.hunt_question(question)
 	view.arena.tempo = view.battle_tempo()
-	view.arena.start(arena_config, definition, _difficulty, duration, _hitboxes, letters)
+	var first_wave := boss.attack_index == 1 if boss != null else _pattern_index == 1
+	view.arena.start(arena_config, definition, _difficulty, duration, _hitboxes, letters, first_wave)
 	_cue("ink")
 	_refresh()
 

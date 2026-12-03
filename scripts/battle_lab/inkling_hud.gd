@@ -8,13 +8,14 @@ const EDGE := Color("#526071")
 const PALE := Color("#ece6d8")
 const MUTED := Color("#b7c3cc")
 const GOLD := Color("#f0c77e")
+const WordLine := preload("res://scripts/battle_lab/lab_word_line.gd")
 
 var _hp: Label
 var _phase: Label
 var _progress: Label
 var _meter: ProgressBar
 var _word_panel: PanelContainer
-var _word_title: Label
+var _word_title: WordLine
 var _caption: Label
 var _letters: HBoxContainer
 var _restart: Button
@@ -82,10 +83,10 @@ func _build_word_panel() -> void:
 	column.add_theme_constant_override("separation", 3)
 	column.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(column)
-	_word_title = _label("", 31, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_word_title = WordLine.new()
+	_word_title.add_theme_font_size_override("normal_font_size", 31)
 	column.add_child(_word_title)
 	_caption = _label("", 18, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_caption)
 	_letters = HBoxContainer.new()
 	_letters.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -140,8 +141,11 @@ func show_word(task: Dictionary) -> void:
 	_letters.show()
 
 
-func show_message(title: String, caption: String, success := true) -> void:
-	_show_panel(title, caption, GOLD if success else Color("#ffb3ad"))
+func show_answer(task: Dictionary, success: bool) -> void:
+	var caption := "" if success else "Верная буква — %s" % task["answers"][0]
+	_show_panel("", caption, PALE)
+	_word_title.restore_word(task)
+	_caption.add_theme_color_override("font_color", MUTED if success else Color("#ffb3ad"))
 
 
 func show_defense() -> void:
@@ -219,9 +223,9 @@ func _show_panel(title: String, detail: String, tint: Color) -> void:
 	show_settle()
 	_word_panel.size.y = 86
 	_word_panel.show()
-	_word_title.text = title
-	_word_title.add_theme_color_override("font_color", tint)
+	_word_title.display(title, tint)
 	_caption.text = detail
+	_caption.add_theme_color_override("font_color", MUTED)
 	_caption.visible = not detail.is_empty()
 	_letters.hide()
 	_restart.hide()

@@ -24,12 +24,14 @@ const PALE := Color("#d1d9ed")
 const RED := Color("#f3a5b1")
 const WEBWEAVER_INDEX := 2
 const PUTANIK_INDEX := 3
+const BATTLE_TEMPOS := [.65, .80, 1.0, 1.15, 1.30]
 
 var arena: Arena
 var banner: Banner
 var menu: VBoxContainer
 var battle: VBoxContainer
 var enemy_pick: OptionButton
+var tempo_pick: OptionButton
 var mode_pick: OptionButton
 var boss_form: BossPanel
 var boss_phase: Label
@@ -128,6 +130,11 @@ func _build_menu() -> void:
 	if _show_archive:
 		encounters = ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]]
 	enemy_pick = _picker(menu, "Противник", encounters)
+	var tempo_labels: Array[String] = []
+	for speed: float in BATTLE_TEMPOS:
+		tempo_labels.append("%d%%" % roundi(speed * 100.0))
+	tempo_pick = _picker(menu, "Скорость боя", tempo_labels)
+	tempo_pick.select(BATTLE_TEMPOS.find(1.0))
 	mode_pick = _picker(menu, "Режим", ["A · Классический бой", "B · Охота за буквами", "C · Тактическое слово (позже)"])
 	_mode_label = menu.get_child(mode_pick.get_index() - 1)
 	mode_pick.set_item_disabled(2, true)
@@ -155,6 +162,10 @@ func _build_menu() -> void:
 	_button(actions, "Закрыть лабораторию", quit_requested.emit)
 	enemy_pick.item_selected.connect(_patterns_for)
 	_patterns_for(0)
+
+
+func battle_tempo() -> float:
+	return BATTLE_TEMPOS[tempo_pick.selected]
 
 
 func _patterns_for(index: int) -> void:

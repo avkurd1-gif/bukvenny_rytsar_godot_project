@@ -4,7 +4,6 @@ const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
 const CELLAR := preload("res://assets/battle_lab/backdrops/putanik-cellar-topdown.webp")
 const PUTANIK := preload("res://assets/battle_lab/fighters/putanik/front.png")
 const STAFF_UV := Vector2(.15, .15)
-const BOWL_FLAME_UV := Vector2(.502, .535)
 const ROBE_ROWS := [0.0, .26, .58, .78, 1.0]
 const CAST_FLASH := .22
 
@@ -29,16 +28,6 @@ func _launch(cue: Dictionary) -> void:
 
 func _backdrop() -> Texture2D:
 	return CELLAR
-
-
-func _draw_air() -> void:
-	super._draw_air()
-	var bowl := (size * BOWL_FLAME_UV).round()
-	var shimmer := .83 + .17 * sin(_clock * 6.0)
-	for halo: int in range(3):
-		var width := 43.0 + halo * 9.0
-		_shadow(bowl + Vector2(0, 12), Vector2(width, width * .42), Color(Magic.LILAC, .023 * shimmer))
-	Magic.bowl_fire(self, bowl, _clock)
 
 
 func _enemy_feet() -> Vector2:
@@ -147,40 +136,58 @@ func _draw_magic_area(cue: Dictionary, strength: float, warning: bool) -> void:
 		return
 	var reverse: bool = cue.get("reverse", false)
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, warning):
-		_draw_script_line(rect, strength, warning, reverse)
+		var forward := Vector2.UP if reverse else Vector2.DOWN
+		if warning:
+			_draw_wave_warning(rect, forward, strength)
+		else:
+			_draw_ink_wave(rect, forward)
 
 
-func _draw_script_line(rect: Rect2, strength: float, warning: bool, reverse: bool) -> void:
-	var direction := -1.0 if reverse else 1.0
-	var front := rect.position.y if reverse else rect.end.y
-	var slots := maxi(2, floori(rect.size.x / 12.0))
+func _draw_wave_warning(rect: Rect2, forward: Vector2, strength: float) -> void:
+	var front := rect.end.y if forward.y > 0.0 else rect.position.y
+	var slots := maxi(2, floori(rect.size.x / 27.0))
+	var spacing := rect.size.x / slots
+	for index: int in range(slots):
+		var phase := fposmod(_clock * 2.3 + index * .39, 1.0)
+		var tip := Vector2(rect.position.x + (index + .5) * spacing, front)
+		var point := tip - forward * lerpf(18.0, 3.0, phase)
+		var opacity := sin(phase * PI) * (.45 + strength * .55)
+		draw_line((point - forward * 6.0 - Vector2(4, 0)).round(), point.round(),
+			Color(Magic.LILAC, opacity), 2.2)
+		draw_rect(Rect2((point + Vector2(3, 0)).round(), Vector2(2, 2)), Color(Magic.BRIGHT, opacity))
+
+
+func _draw_ink_wave(rect: Rect2, forward: Vector2) -> void:
+	var front := rect.end.y if forward.y > 0.0 else rect.position.y
+	var slots := maxi(3, ceili(rect.size.x / 9.0))
 	var spacing := rect.size.x / slots
 	var crest := PackedVector2Array()
 	var wake := PackedVector2Array()
+	var undercurl := PackedVector2Array()
 	for index: int in range(slots + 1):
 		var x := rect.position.x + index * spacing
-		var flicker := sin(_clock * 19.0 - index * 1.7)
-		crest.append(Vector2(x, front - direction * (1.8 + 1.6 * flicker)))
-		wake.append(Vector2(x, front - direction * rect.size.y * (.66 + .28 * flicker)))
-	if not warning:
-		wake.reverse()
-		var body := crest.duplicate()
-		body.append_array(wake)
-		draw_colored_polygon(body, Color(Magic.INK, .89))
-	for index: int in range(slots):
-		var x := rect.position.x + (index + .5) * spacing
-		var tip := Vector2(x, front - direction * (.7 + absf(sin(_clock * 16.0 + index * 1.8)) * 3.8))
-		if warning:
-			var pulse := fposmod(_clock * 2.9 + index * .48, 1.0)
-			var drop := tip - Vector2.DOWN * direction * lerpf(15.0, 2.0, pulse)
-			draw_line((drop + Vector2(-2, -direction * 7)).round(), drop.round(),
-				Color(Magic.LILAC, sin(pulse * PI) * (.63 + strength * .34)), 2.4)
-			continue
-		var foam := tip - Vector2.DOWN * direction * (5.0 + 3.0 * sin(_clock * 23.0 - index * 1.8))
-		var spray := PackedVector2Array([crest[index], tip, crest[index + 1], foam + Vector2(spacing * .4, -direction * 8.0),
-			foam - Vector2(spacing * .4, direction * 7.0)])
-		draw_colored_polygon(spray, Magic.VIOLET if index % 2 == 0 else Magic.LILAC)
-		draw_line(crest[index], tip, Color(Magic.BRIGHT, .85), 1.6)
+		var swell := .5 + .34 * sin(x * .086 - _clock * 11.0) + .16 * sin(x * .21 + _clock * 15.0)
+		var lip := Vector2(x, front) - forward * (1.0 + 5.0 * (1.0 - swell))
+		crest.append(lip)
+		undercurl.append(lip - forward * (6.0 + swell * 9.0))
+		wake.append(Vector2(x, front) - forward * rect.size.y * (.64 + swell * .33))
+	wake.reverse()
+	var body := crest.duplicate()
+	body.append_array(wake)
+	draw_colored_polygon(body, Color("#21112e"))
+	undercurl.reverse()
+	var rolling_edge := crest.duplicate()
+	rolling_edge.append_array(undercurl)
+	draw_colored_polygon(rolling_edge, Color("#7437a8"))
+	draw_polyline(crest, Color(Magic.LILAC, .83), 2.0)
+	for index: int in range(0, slots - 1, 2):
+		var pulse := sin(.76 * index - _clock * 13.0)
+		var tip := crest[index].lerp(crest[index + 1], .6)
+		var ripple := crest[index + 1] - forward * (9.5 + pulse * 3.5)
+		draw_line(crest[index], tip, Color(Magic.BRIGHT, .52 + .37 * pulse), 2.0)
+		draw_line(ripple - Vector2(6, 0), ripple + Vector2(2, -forward.y * 2), Color(Magic.LILAC, .38), 1.8)
+		var spray := (ripple - forward * (7.0 + pulse * 5.0)).round()
+		draw_rect(Rect2(spray, Vector2(2 + absf(pulse) * 1.6, 2)), Color(Magic.BRIGHT, .39 + pulse * .22))
 
 
 func _draw_ink(bullet: Dictionary) -> void:

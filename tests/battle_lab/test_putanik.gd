@@ -18,6 +18,7 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/experiments/BattleLab.tscn")
 	await scene_changed
 	var lab := current_scene as Lab
+	_check(is_equal_approx(lab.view.battle_tempo(), 1.0), "standard tempo is selected by default")
 	lab.view.enemy_pick.select(lab.view.PUTANIK_INDEX)
 	lab.view._start()
 	duel = lab.inkling
@@ -56,9 +57,29 @@ func _run() -> void:
 	_check(duel.health == 100 and duel.intro.place == Intro.Place.CELLAR and duel.state == Duel.State.INTRO,
 		"replay restores the introductory duel")
 	lab.open_menu()
+	_check_tempo(lab)
 	print("PASS: Putanik intro, three phases, twelve words, six dodge routes, victory and replay" if not failures
 		else "FAILURES %d" % failures)
 	quit(failures)
+
+
+func _check_tempo(lab: Lab) -> void:
+	for index: int in [0, lab.view.tempo_pick.item_count - 1]:
+		lab.view.tempo_pick.select(index)
+		lab.view._start()
+		var field := lab.inkling.arena
+		var rate := lab.view.battle_tempo()
+		_check(is_equal_approx(field.tempo, rate), "selected tempo reaches the arena")
+		lab.inkling.set_physics_process(false)
+		lab.inkling._begin_wave()
+		field.advance(.2, Vector2.RIGHT, false)
+		var expected_x := field.bounds.get_center().x + float(lab.inkling.config["hero"]["speed"]) * .2
+		_check(is_equal_approx(field.knight.position.x, expected_x), "tempo preserves movement")
+		_check(is_equal_approx(field.elapsed, .2 * rate), "counterattack advances at the selected tempo")
+		_check(is_equal_approx(field.time_left(), field.duration / rate - .2), "timer shows real seconds")
+		lab.inkling.restart()
+		_check(is_equal_approx(field.tempo, rate), "replay keeps the selected tempo")
+		lab.open_menu()
 
 
 func _check_routes() -> void:

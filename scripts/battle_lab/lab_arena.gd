@@ -10,6 +10,7 @@ signal rune_collected(letter: String)
 const Knight := preload("res://scripts/battle_lab/lab_knight.gd")
 const Patterns := preload("res://scripts/battle_lab/lab_patterns.gd")
 const Hazards := preload("res://scripts/battle_lab/lab_hazards.gd")
+const ProjectileArt := preload("res://scripts/battle_lab/lab_projectile_art.gd")
 const HERO := preload("res://assets/battle_lab/fighters/knight/idle.png")
 const GOLD := Color("#ffd98c")
 const PURPLE := Color("#b17cec")
@@ -24,6 +25,7 @@ var puddles: Array[Dictionary] = []
 var runes: Array[Dictionary] = []
 var elapsed := 0.0
 var duration := 0.0
+var tempo := 1.0
 var active := false
 var hitboxes := false
 var hit_count := 0
@@ -75,12 +77,13 @@ func stop() -> void:
 	queue_redraw()
 
 
-func advance(delta: float, axis: Vector2, shield_held: bool) -> void:
+func advance(real_delta: float, axis: Vector2, shield_held: bool) -> void:
 	if not active:
 		return
+	var delta := real_delta * tempo
 	elapsed += delta
-	_block_flash = maxf(0.0, _block_flash - delta)
-	knight.move(delta, axis, shield_held, bounds)
+	_block_flash = maxf(0.0, _block_flash - real_delta)
+	knight.move(real_delta, axis, shield_held, bounds)
 	for index: int in range(cues.size() - 1, -1, -1):
 		var cue := cues[index]
 		if elapsed < float(cue["at"]) - _warning_time(cue):
@@ -123,6 +126,10 @@ func advance(delta: float, axis: Vector2, shield_held: bool) -> void:
 			completed.emit(hit_count == 0)
 		else:
 			_repeat_wave()
+
+
+func time_left() -> float:
+	return maxf(0.0, _wave_end - elapsed) / tempo
 
 
 func _place_runes(letters: Array) -> void:
@@ -285,8 +292,24 @@ func _draw_attacks() -> void:
 		draw_arc(pool["position"], radius - 1.0, 0, TAU, 22, Color("#be63e7"), 2)
 		if hitboxes:
 			draw_arc(pool["position"], radius, 0, TAU, 22, Color.RED, 1)
+	_draw_projectile_shadows()
 	for bullet: Dictionary in bullets:
 		_draw_bullet(bullet)
+
+
+func _draw_projectile_shadows() -> void:
+	for bullet: Dictionary in bullets:
+		var point: Vector2 = bullet["position"]
+		var radius := float(bullet["radius"])
+		var landing := float(bullet["landing"])
+		if landing >= 0.0:
+			var velocity: Vector2 = bullet["velocity"]
+			var height := absf(velocity.y * landing)
+			var nearness := 1.0 - smoothstep(0.0, 88.0, height)
+			ProjectileArt.shadow(self, point + velocity * landing + Vector2(2, 2),
+				radius * lerpf(1.28, 1.0, nearness), lerpf(.36, .72, nearness))
+		else:
+			ProjectileArt.shadow(self, point + Vector2(2, 4.0 + radius * .73), radius)
 
 
 func _draw_bullet(bullet: Dictionary) -> void:

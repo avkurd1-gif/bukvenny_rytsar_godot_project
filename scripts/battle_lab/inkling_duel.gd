@@ -134,7 +134,7 @@ func _physics_process(delta: float) -> void:
 		State.DODGE:
 			arena.step_wave(delta, hud.direction())
 			if state == State.DODGE:
-				hud.set_wave_time(arena.duration - arena.elapsed)
+				hud.set_wave_time(arena.time_left())
 		State.SETTLE:
 			if _state_time >= 0.44:
 				_ask()

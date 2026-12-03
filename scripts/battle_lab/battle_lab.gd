@@ -158,6 +158,7 @@ func _open_duel(scene: PackedScene) -> void:
 	inkling = scene.instantiate()
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)
+	inkling.arena.tempo = view.battle_tempo()
 	_fit_window()
 
 
@@ -414,6 +415,7 @@ func _begin_arena(letters: Array = []) -> void:
 		view.defense(definition["name"])
 	else:
 		view.hunt_question(question)
+	view.arena.tempo = view.battle_tempo()
 	view.arena.start(arena_config, definition, _difficulty, duration, _hitboxes, letters)
 	_cue("ink")
 	_refresh()
@@ -576,7 +578,7 @@ func _physics_process(delta: float) -> void:
 			if phase in [Phase.DEFENSE, Phase.HUNT]:
 				view.banner.defense_time = view.arena.elapsed
 			if phase == Phase.DEFENSE:
-				var remaining := maxf(0.0, view.arena.duration - view.arena.elapsed)
+				var remaining := view.arena.time_left()
 				var feedback := (" · " + _round_miss) if not _round_miss.is_empty() and _elapsed < 2.0 else ""
 				var patterns: Dictionary = config["boss"]["patterns"] if boss != null else config["patterns"]
 				view.status.text = "%s · %.1f с%s" % [patterns[pattern]["name"], remaining, feedback]

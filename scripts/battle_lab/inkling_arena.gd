@@ -94,6 +94,7 @@ func _draw() -> void:
 				_draw_attack_cue(cue)
 			elif cue["kind"] == "v":
 				_draw_lane_splashes(cue)
+	_draw_projectile_shadows()
 	_draw_enemy(_next_attack())
 	for bullet: Dictionary in bullets:
 		_draw_ink(bullet)
@@ -239,7 +240,6 @@ func _draw_ink(bullet: Dictionary) -> void:
 	var axis := speed.normalized()
 	var radius := float(bullet["radius"])
 	var tail := point - axis * (radius * 1.4 + 8.0)
-	_shadow(point + Vector2(0, 7), Vector2(radius, radius * .55), Color("#0a0a15a6"))
 	draw_line(tail, point, Color("#74458e75"), radius * 1.2, true)
 	draw_circle(point, radius + 3.0, Color("#a165d34d"), true, -1.0, true)
 	draw_circle(point, radius, INK_CORE, true, -1.0, true)
@@ -255,7 +255,9 @@ func _draw_spell() -> void:
 		draw_circle(tip, 8.0 + charge * 10, Color(FLASH, charge * .20), true, -1.0, true)
 	elif spell_progress < SHOT_HIT:
 		var travel := inverse_lerp(KnightArt.RELEASE, SHOT_HIT, spell_progress)
-		var point := _spell_from.lerp(_spell_to, ease(travel, .75))
+		var progress := ease(travel, .75)
+		var point := _spell_from.lerp(_spell_to, progress)
+		ProjectileArt.shadow(self, knight.position.lerp(_enemy_feet(), progress) + Vector2(3, 3), 16.0)
 		var axis := _spell_from.direction_to(_spell_to)
 		var normal := axis.orthogonal()
 		var tail := point - axis * (38.0 + travel * 30)

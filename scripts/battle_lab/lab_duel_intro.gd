@@ -10,6 +10,7 @@ const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const SpiderMotion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
 const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
+const ProjectileArt := preload("res://scripts/battle_lab/lab_projectile_art.gd")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
 const KNIGHT_SHIELD := [
 	Vector2(104, 84), Vector2(134, 82), Vector2(153, 76), Vector2(103, 87),
@@ -192,6 +193,8 @@ func _draw_spider(feet: Vector2, shield: Vector2, age: float) -> void:
 	var t := smoothstep(-.12, 0.0, age)
 	var dissipate := 1.0 - smoothstep(.07, .29, age)
 	var point := mouth.lerp(shield, t)
+	if t > 0.0:
+		ProjectileArt.shadow(self, Vector2(point.x + 2, feet.y + 2), lerpf(5.0, 17.0, t), dissipate * .58)
 	Silk.strand(self, mouth, point, elapsed, dissipate)
 	Silk.net(self, point, mouth.direction_to(shield), lerpf(7.0, 24.0, t), elapsed, dissipate)
 
@@ -219,6 +222,7 @@ func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
 		var flight := inverse_lerp(-PUTANIK_FLIGHT, 0.0, age)
 		var axis := staff.direction_to(shield)
 		var point := staff.lerp(shield - axis * 9.0, flight)
+		ProjectileArt.shadow(self, Vector2(point.x + 2, feet.y + 2), 10.0)
 		if flight < .63:
 			Magic.release(self, staff, axis, 8.0, flight / .63)
 		Magic.bolt(self, point, axis, 9.0, elapsed, lerpf(17.0, 48.0, smoothstep(0.0, .48, flight)))

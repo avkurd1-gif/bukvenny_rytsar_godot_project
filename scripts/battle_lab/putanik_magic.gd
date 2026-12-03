@@ -6,34 +6,6 @@ const VIOLET := Color("#8539cd")
 const INK := Color("#301048")
 
 
-static func bowl_fire(canvas: CanvasItem, center: Vector2, clock: float) -> void:
-	var flame_time := floorf(clock * 20.0) / 20.0
-	_flame_tongue(canvas, center + Vector2(-12, 0), 13.0, 29.0, flame_time + .3, VIOLET)
-	_flame_tongue(canvas, center + Vector2(12, 1), 12.0, 34.0, flame_time + .9, Color("#a452e4"))
-	_flame_tongue(canvas, center, 17.0, 47.0, flame_time, Color("#a83bf0"))
-	_flame_tongue(canvas, center + Vector2(-1, 2), 11.0, 34.0, flame_time, Color("#d37bff"))
-	_flame_tongue(canvas, center + Vector2(2, 3), 6.0, 21.0, flame_time, Color("#f4d7ff"))
-	for ember: int in range(5):
-		var age := fposmod(clock * .79 + ember * .27, 1.0)
-		var drift := sin(ember * 2.4 + age * 6.3) * (8.0 + age * 12.0)
-		var point := (center + Vector2(drift, -19.0 - age * (34 + ember * 4))).round()
-		var width := 3.0 - floorf(age * 2.0)
-		canvas.draw_rect(Rect2(point, Vector2.ONE * width), Color(BRIGHT, sin(age * PI) * .74))
-
-
-static func _flame_tongue(canvas: CanvasItem, base: Vector2, width: float, height: float,
-		clock: float, tint: Color) -> void:
-	var lit_height := height * (.91 + .10 * sin(clock * 11.0) + .055 * sin(clock * 19.0))
-	var rows := ceili(lit_height / 3.0)
-	for row: int in range(rows):
-		var rise := float(row) / rows
-		var sway := sin(clock * 9.6 - rise * 4.8) * (2.0 + rise * 8.0) * rise
-		var pinch := 1.0 + .27 * sin(clock * 13.8 - rise * 10.0) * rise
-		var half_width := maxf(1.0, roundf(width * pow(1.0 - rise, .86) * pinch))
-		var point := (base + Vector2(sway - half_width, -row * 3)).round()
-		canvas.draw_rect(Rect2(point, Vector2(half_width * 2.0, 3.0)), tint)
-
-
 static func charge(canvas: CanvasItem, point: Vector2, clock: float, strength: float) -> void:
 	var reach := lerpf(23.0, 6.0, strength)
 	for index: int in range(3):

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const EDGE := Color("#b14bf1")
 const CORE := Color("#dc83ff")
 const SHADE := Color("#59299b")
@@ -91,6 +92,7 @@ static func floor_web(canvas: CanvasItem, zone: Rect2, rise: float, clock: float
 static func _floor_cell(canvas: CanvasItem, anchors: PackedVector2Array, hub: Vector2,
 		fiber: Color, edge: Color, rise: float, clock: float, index: int, warning: bool) -> void:
 	var rings := [.31, .59, .84]
+	var shadow_offset := Vector2(2.0, lerpf(2.0, 5.0, rise))
 	if warning:
 		rings = [.59, .84]
 	else:
@@ -100,6 +102,8 @@ static func _floor_cell(canvas: CanvasItem, anchors: PackedVector2Array, hub: Ve
 		canvas.draw_colored_polygon(shade, Color(SHADE, .20))
 	for point: Vector2 in anchors:
 		var tail := point.lerp(hub, lerpf(.70, 1.0, rise) if warning else 1.0)
+		if not warning:
+			canvas.draw_line(point + shadow_offset, tail + shadow_offset, Color(AttackShadows.INK, .65), 2.5)
 		canvas.draw_line(point, tail, fiber, 1.2)
 	var pulse := 1.0 - absf(fposmod(clock * 2.7 - index * .21, 2.0) - 1.0)
 	for radius: float in rings:
@@ -111,6 +115,8 @@ static func _floor_cell(canvas: CanvasItem, anchors: PackedVector2Array, hub: Ve
 			chain.append(hub.lerp((a + b) * .5, .72 if warning else .83).round())
 		chain.append(chain[0])
 		var glint := Color(fiber, fiber.a * .77) if warning else Color(CORE, .54 + pulse * .35)
+		if not warning:
+			AttackShadows.trail(canvas, chain, shadow_offset, 2.0, .55)
 		canvas.draw_polyline(chain, glint, 1.15 if warning else 1.55)
 	var knot_size := 2.0 if warning else 3.0 + pulse * rise
 	canvas.draw_rect(Rect2(hub - Vector2.ONE * knot_size * .5, Vector2.ONE * knot_size), edge)

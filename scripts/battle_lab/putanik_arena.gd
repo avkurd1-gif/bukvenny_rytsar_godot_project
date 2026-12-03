@@ -85,6 +85,8 @@ func _robe_point(uv: Vector2, feet: Vector2, extent: Vector2, casting: float) ->
 
 func _draw_floor_hazards() -> void:
 	for hazard: Dictionary in hazards.areas:
+		if hazard.has("area_radius"):
+			Magic.seal_shadow(self, hazard["center"], float(hazard["area_radius"]), _age(hazard))
 		_draw_magic_area(hazard, 1.0, false)
 
 
@@ -92,8 +94,11 @@ func _draw_knight() -> void:
 	super._draw_knight()
 	for hazard: Dictionary in hazards.areas:
 		if hazard.has("area_radius"):
-			var progress := clampf(inverse_lerp(float(hazard["start"]), float(hazard["end"]), elapsed), 0.0, 1.0)
-			Magic.seal_burst(self, hazard["center"], float(hazard["area_radius"]), progress)
+			Magic.seal_burst(self, hazard["center"], float(hazard["area_radius"]), _age(hazard))
+
+
+func _age(hazard: Dictionary) -> float:
+	return clampf(inverse_lerp(float(hazard["start"]), float(hazard["end"]), elapsed), 0.0, 1.0)
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
@@ -174,6 +179,7 @@ func _draw_ink_wave(rect: Rect2, forward: Vector2) -> void:
 	wake.reverse()
 	var body := crest.duplicate()
 	body.append_array(wake)
+	AttackShadows.trail(self, crest.slice(1, crest.size() - 1), Vector2(1, 4), 10.0, .62)
 	draw_colored_polygon(body, Color("#21112e"))
 	undercurl.reverse()
 	var rolling_edge := crest.duplicate()

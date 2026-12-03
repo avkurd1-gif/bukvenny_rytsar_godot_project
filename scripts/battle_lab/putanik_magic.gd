@@ -1,5 +1,6 @@
 extends RefCounted
 
+const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const BRIGHT := Color("#f0c1ff")
 const LILAC := Color("#c175fa")
 const VIOLET := Color("#8539cd")
@@ -93,8 +94,15 @@ static func seal_splatter(canvas: CanvasItem, center: Vector2, radius: float, cl
 			Color(LILAC, .72 * ripple))
 
 
+static func seal_shadow(canvas: CanvasItem, center: Vector2, radius: float, progress: float) -> void:
+	var rise := _seal_rise(progress)
+	var ground := center + Vector2(3.0 + rise * 10.0, radius * .18 + 5.0)
+	var width := radius * (.15 + rise * .28)
+	AttackShadows.shadow(canvas, ground, width, .71 * rise)
+
+
 static func seal_burst(canvas: CanvasItem, center: Vector2, radius: float, progress: float) -> void:
-	var rise := smoothstep(0.0, .14, progress) * (1.0 - smoothstep(.28, .91, progress))
+	var rise := _seal_rise(progress)
 	var core := center + Vector2(0, radius * .18)
 	for index: int in range(-3, 4):
 		var lean := index * .29
@@ -109,6 +117,10 @@ static func seal_burst(canvas: CanvasItem, center: Vector2, radius: float, progr
 		_diamond(canvas, droplet.round(), axis, radius * .045 * rise, 4 * rise, 5 * rise, Color(BRIGHT, rise))
 	_diamond(canvas, core, Vector2.UP, radius * .13 * rise, radius * .55 * rise,
 		radius * .14 * rise, Color(BRIGHT, rise))
+
+
+static func _seal_rise(progress: float) -> float:
+	return smoothstep(0.0, .14, progress) * (1.0 - smoothstep(.28, .91, progress))
 
 
 static func _diamond(canvas: CanvasItem, point: Vector2, axis: Vector2,

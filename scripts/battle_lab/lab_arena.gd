@@ -10,7 +10,7 @@ signal rune_collected(letter: String)
 const Knight := preload("res://scripts/battle_lab/lab_knight.gd")
 const Patterns := preload("res://scripts/battle_lab/lab_patterns.gd")
 const Hazards := preload("res://scripts/battle_lab/lab_hazards.gd")
-const ProjectileArt := preload("res://scripts/battle_lab/lab_projectile_art.gd")
+const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const HERO := preload("res://assets/battle_lab/fighters/knight/idle.png")
 const GOLD := Color("#ffd98c")
 const PURPLE := Color("#b17cec")
@@ -306,10 +306,10 @@ func _draw_projectile_shadows() -> void:
 			var velocity: Vector2 = bullet["velocity"]
 			var height := absf(velocity.y * landing)
 			var nearness := 1.0 - smoothstep(0.0, 88.0, height)
-			ProjectileArt.shadow(self, point + velocity * landing + Vector2(2, 2),
+			AttackShadows.shadow(self, point + velocity * landing + Vector2(2, 2),
 				radius * lerpf(1.28, 1.0, nearness), lerpf(.36, .72, nearness))
 		else:
-			ProjectileArt.shadow(self, point + Vector2(2, 4.0 + radius * .73), radius)
+			AttackShadows.shadow(self, point + Vector2(2, 4.0 + radius * .73), radius)
 
 
 func _draw_bullet(bullet: Dictionary) -> void:

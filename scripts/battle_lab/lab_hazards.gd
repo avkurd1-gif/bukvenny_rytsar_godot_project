@@ -2,6 +2,7 @@ extends RefCounted
 
 const Patterns := preload("res://scripts/battle_lab/lab_patterns.gd")
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
+const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const WARNING := Color("#e696e5")
 const INK := Color("#633379")
 
@@ -107,8 +108,10 @@ static func draw(canvas: CanvasItem, area: Dictionary, bounds: Rect2, at: float,
 			var padding := minf(4.0, rect.size.x * .25)
 			for y: int in range(8, int(rect.size.y), 13):
 				var ripple := 3.0 * sin(at * 9.0 + y * .2)
-				canvas.draw_line(rect.position + Vector2(padding, y), rect.position + Vector2(rect.size.x - padding, y + ripple),
-					Color("#a968bb", .42), 1)
+				var start := rect.position + Vector2(padding, y)
+				var end := rect.position + Vector2(rect.size.x - padding, y + ripple)
+				canvas.draw_line(start + Vector2(0, 3), end + Vector2(0, 3), Color(AttackShadows.INK, .42), 3)
+				canvas.draw_line(start, end, Color("#a968bb", .42), 1)
 	if warning and area["kind"] == "surge":
 		var gap: Array = area["gap"]
 		var safe := box([gap[0], 0, float(gap[1]) - float(gap[0]), 1], bounds)
@@ -149,5 +152,7 @@ static func _draw_arm(canvas: CanvasItem, root: Vector2, axis: Vector2, length: 
 	lower.reverse()
 	var silhouette := upper.duplicate()
 	silhouette.append_array(lower)
+	var lift := sin(smoothstep(0.0, .64, age) * PI)
+	AttackShadows.silhouette(canvas, silhouette, Vector2(5.0 + lift * 4.0, 4.0 + lift * 5.0), .66)
 	canvas.draw_colored_polygon(silhouette, Color("#25112f"))
 	canvas.draw_polyline(upper, Color("#dfa0ee"), 3)

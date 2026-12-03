@@ -10,7 +10,7 @@ const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const SpiderMotion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
 const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
-const ProjectileArt := preload("res://scripts/battle_lab/lab_projectile_art.gd")
+const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
 const KNIGHT_SHIELD := [
 	Vector2(104, 84), Vector2(134, 82), Vector2(153, 76), Vector2(103, 87),
@@ -137,7 +137,7 @@ func _draw() -> void:
 			var breath := sin(elapsed * 4.1)
 			var enemy_scale := Vector2(1.0 - breath * .012, 1.0 + breath * .014)
 			_draw_fighter(enemy, enemy_feet, enemy_scale, .64 if attacking and frame == 1 else .50, Color.WHITE)
-			_draw_lash(enemy_feet + Vector2(scene["strike_origin"]), shield, attack_age)
+			_draw_lash(enemy_feet + Vector2(scene["strike_origin"]), shield, floor_y, attack_age)
 	_draw_knight(hero_feet, hero_scale, hero_frame)
 	if place == Place.CELLAR:
 		if hit_age >= 0.0 and hit_age < .32:
@@ -194,7 +194,9 @@ func _draw_spider(feet: Vector2, shield: Vector2, age: float) -> void:
 	var dissipate := 1.0 - smoothstep(.07, .29, age)
 	var point := mouth.lerp(shield, t)
 	if t > 0.0:
-		ProjectileArt.shadow(self, Vector2(point.x + 2, feet.y + 2), lerpf(5.0, 17.0, t), dissipate * .58)
+		var ground := Vector2(point.x + 2, feet.y + 2)
+		AttackShadows.trail(self, PackedVector2Array([Vector2(mouth.x, feet.y + 2), ground]), Vector2.ZERO, 2.4, dissipate * .38)
+		AttackShadows.shadow(self, ground, lerpf(5.0, 17.0, t), dissipate * .58)
 	Silk.strand(self, mouth, point, elapsed, dissipate)
 	Silk.net(self, point, mouth.direction_to(shield), lerpf(7.0, 24.0, t), elapsed, dissipate)
 
@@ -222,7 +224,7 @@ func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
 		var flight := inverse_lerp(-PUTANIK_FLIGHT, 0.0, age)
 		var axis := staff.direction_to(shield)
 		var point := staff.lerp(shield - axis * 9.0, flight)
-		ProjectileArt.shadow(self, Vector2(point.x + 2, feet.y + 2), 10.0)
+		AttackShadows.shadow(self, Vector2(point.x + 2, feet.y + 2), 10.0)
 		if flight < .63:
 			Magic.release(self, staff, axis, 8.0, flight / .63)
 		Magic.bolt(self, point, axis, 9.0, elapsed, lerpf(17.0, 48.0, smoothstep(0.0, .48, flight)))
@@ -237,18 +239,22 @@ func _draw_fighter(texture: Texture2D, feet: Vector2, visual_scale: Vector2, anc
 	draw_texture_rect(texture, Rect2(top, extent), false, tint)
 
 
-func _draw_lash(claw: Vector2, shield: Vector2, attack_age: float) -> void:
+func _draw_lash(claw: Vector2, shield: Vector2, floor_y: float, attack_age: float) -> void:
 	if attack_age < .24 or attack_age >= .66:
 		return
 	var extent := smoothstep(.24, .43, attack_age) * (1.0 - smoothstep(.49, .66, attack_age))
 	var tip := claw.lerp(shield, extent)
 	var curve := PackedVector2Array()
 	var ridge := PackedVector2Array()
+	var ground := PackedVector2Array()
 	for index: int in range(13):
 		var fraction := index / 12.0
 		var point := (claw.lerp(tip, fraction) - Vector2(0, sin(fraction * PI) * 13.0)).round()
 		curve.append(point)
 		ridge.append(point - Vector2(0, 3))
+		ground.append(Vector2(point.x + 3, floor_y + 3 + (point.y - tip.y) * .16))
+	if extent > .03:
+		AttackShadows.trail(self, ground, Vector2.ZERO, 5.0, .54 * extent)
 	draw_polyline(curve, Color("#21122f"), 10)
 	draw_polyline(curve, Color("#532569"), 6)
 	draw_polyline(ridge, Color("#bc6fe6"), 2)

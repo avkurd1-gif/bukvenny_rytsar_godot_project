@@ -68,6 +68,10 @@ func _draw_cast(mouth: Vector2, age: float) -> void:
 	var fade := 1.0 - smoothstep(.08, .38, age)
 	var step := smoothstep(0.0, .22, age)
 	var head := mouth.lerp(_cast_target, step)
+	if step > .02:
+		var from := Vector2(mouth.x, _enemy_feet().y + 3.0)
+		var to := head + Vector2(0, lerpf(from.y - mouth.y, 3.0, step))
+		AttackShadows.trail(self, PackedVector2Array([from, to]), Vector2(3, 0), 5.0, fade * .53)
 	Silk.strand(self, mouth, head, age, fade, 1.5)
 	Silk.net(self, mouth, mouth.direction_to(_cast_target), 8.0 + 25.0 * step, _clock, fade)
 

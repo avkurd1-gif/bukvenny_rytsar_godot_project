@@ -257,7 +257,7 @@ func _draw_spell() -> void:
 		var travel := inverse_lerp(KnightArt.RELEASE, SHOT_HIT, spell_progress)
 		var progress := ease(travel, .75)
 		var point := _spell_from.lerp(_spell_to, progress)
-		ProjectileArt.shadow(self, knight.position.lerp(_enemy_feet(), progress) + Vector2(3, 3), 16.0)
+		AttackShadows.shadow(self, knight.position.lerp(_enemy_feet(), progress) + Vector2(3, 3), 16.0)
 		var axis := _spell_from.direction_to(_spell_to)
 		var normal := axis.orthogonal()
 		var tail := point - axis * (38.0 + travel * 30)

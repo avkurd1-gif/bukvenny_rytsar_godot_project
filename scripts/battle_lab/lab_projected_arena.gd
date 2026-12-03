@@ -164,7 +164,7 @@ func _draw_sword_wave(hero_feet: Vector2, target: Vector2, aim: float, launch: f
 		var direction := tip.direction_to(target)
 		var tail := point - direction * lerpf(23.0, 60.0, flow)
 		var weight := 9.0 if projection.powered else 6.0
-		ProjectileArt.shadow(self, hero_feet.lerp(target + Vector2(12, 72), progress) + Vector2(3, 3), weight * 2.3)
+		AttackShadows.shadow(self, hero_feet.lerp(target + Vector2(12, 72), progress) + Vector2(3, 3), weight * 2.3)
 		draw_line(tail, point, Color(GOLD, .38), weight * 1.7, true)
 		draw_line(tail.lerp(point, .32), point, FLASH, 2.2, true)
 		draw_arc(point, 19.0, direction.angle() - 1.28, direction.angle() + 1.28, 29, FLASH, weight * .52, true)

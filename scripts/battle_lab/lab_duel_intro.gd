@@ -15,6 +15,7 @@ const KNIGHT_SHIELD := [
 ]
 const BLOT := preload("res://assets/battle_lab/fighters/blot/frames.tres")
 const KLYAKSA := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
+const SPIDER := preload("res://assets/battle_lab/fighters/spider/profile.tres")
 const TAVERN := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const LAKE := preload("res://assets/battle_lab/backdrops/black-lake.webp")
 const LIBRARY := preload("res://assets/battle_lab/backdrops/library.webp")
@@ -23,8 +24,8 @@ const STAGES := [
 		"knight_scale": 1.0, "lunge": 49.0, "strike_origin": Vector2(-73, -45)},
 	{"backdrop": LAKE, "enemy": KLYAKSA, "floor": 225.0, "knight_x": 113.0, "enemy_x": 345.0,
 		"knight_scale": .83, "lunge": 24.0, "strike_origin": Vector2(-98, -56)},
-	{"backdrop": LIBRARY, "enemy": SpiderMotion.FRAMES, "floor": 226.0, "knight_x": 114.0, "enemy_x": 345.0,
-		"knight_scale": .83, "lunge": 7.0, "strike_origin": Vector2(-16, -57)},
+	{"backdrop": LIBRARY, "enemy": SPIDER, "floor": 226.0, "knight_x": 114.0, "enemy_x": 345.0,
+		"knight_scale": .83, "lunge": 7.0, "strike_origin": Vector2(-44, -58)},
 ]
 const CANVAS := Vector2(480, 270)
 const IDLE_TIME := 3.0
@@ -153,11 +154,11 @@ func _draw_knight(feet: Vector2, visual_scale: float, frame: int) -> void:
 
 func _draw_spider(feet: Vector2, mouth: Vector2, shield: Vector2, age: float) -> void:
 	var frame := SpiderMotion.attack_index(age)
-	var moving := age >= -SpiderMotion.WINDUP
-	var texture := SpiderMotion.FRAMES.get_frame_texture(&"attack", frame) if moving else SpiderMotion.idle(elapsed)
-	draw_texture_rect(texture, Rect2((feet - SpiderMotion.FEET).round(), texture.get_size()), false)
-	if moving:
-		mouth.y += float(SpiderMotion.CROUCH[frame]) * .64
+	var pose := SpiderMotion.pose(frame)
+	var animation := &"idle" if pose == Sprites.Pose.IDLE else &"attack"
+	var texture := SPIDER.get_frame_texture(animation, maxi(0, pose - 1))
+	SpiderMotion.draw_profile(self, texture, feet, frame, elapsed)
+	mouth.y += float(SpiderMotion.CROUCH[frame]) * .48
 	if age < -.14 or age > .29:
 		return
 	var t := smoothstep(-.12, 0.0, age)

@@ -46,7 +46,7 @@ func _draw_enemy(cue: Dictionary) -> void:
 	if age >= Motion.RECOVERY and not cue.is_empty():
 		age = elapsed - float(cue["at"])
 	var frame := Motion.attack_index(age) if age >= -Motion.WINDUP and age < Motion.RECOVERY else 0
-	var pose := _front_pose(frame, flare > .08 or vanish > 0.0)
+	var pose := Sprites.Pose.RECOVERY if flare > .08 or vanish > 0.0 else Motion.pose(frame)
 	var crouch: float = float(Motion.CROUCH[frame]) / 23.0
 	var sprite_size := Vector2(1.44 + breathe + crouch * .09 + vanish * .15,
 		1.33 - breathe - crouch * .18 - vanish * .72)
@@ -59,16 +59,6 @@ func _draw_enemy(cue: Dictionary) -> void:
 		_draw_cast(center + Vector2(0, -30.0 + crouch * 8.0), age)
 	if vanish > 0.0 and vanish < 1.0:
 		_draw_sparks(center - Vector2(0, 20), vanish, 24, THREAD, Color("#542374"))
-
-
-func _front_pose(frame: int, flinch: bool) -> int:
-	if flinch:
-		return Sprites.Pose.RECOVERY
-	if frame == 0 or frame >= 12:
-		return Sprites.Pose.IDLE
-	if frame < Motion.CAST_FRAME:
-		return Sprites.Pose.WINDUP
-	return Sprites.Pose.SWING if frame < 9 else Sprites.Pose.RECOVERY
 
 
 func _draw_cast(mouth: Vector2, age: float) -> void:

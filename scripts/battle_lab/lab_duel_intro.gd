@@ -4,11 +4,12 @@ signal shield_contact
 signal black_reached
 signal finished
 
-enum Place { TAVERN, LAKE, LIBRARY }
+enum Place { TAVERN, LAKE, LIBRARY, CELLAR }
 
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const SpiderMotion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
+const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
 const KNIGHT_SHIELD := [
 	Vector2(104, 84), Vector2(134, 82), Vector2(153, 76), Vector2(103, 87),
@@ -16,16 +17,27 @@ const KNIGHT_SHIELD := [
 const BLOT := preload("res://assets/battle_lab/fighters/blot/frames.tres")
 const KLYAKSA := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
 const SPIDER := preload("res://assets/battle_lab/fighters/spider/profile.tres")
+const PUTANIK := [
+	preload("res://assets/battle_lab/fighters/putanik/idle.png"),
+	preload("res://assets/battle_lab/fighters/putanik/windup.png"),
+	preload("res://assets/battle_lab/fighters/putanik/attack.png"),
+	preload("res://assets/battle_lab/fighters/putanik/recover.png"),
+]
+const PUTANIK_ANCHORS := [.46, .50, .64, .53]
+const PUTANIK_STAFF := [Vector2(16, 20), Vector2(72, 16), Vector2(22, 27), Vector2(13, 22)]
 const TAVERN := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const LAKE := preload("res://assets/battle_lab/backdrops/black-lake.webp")
 const LIBRARY := preload("res://assets/battle_lab/backdrops/library.webp")
+const CELLAR := preload("res://assets/battle_lab/backdrops/putanik-cellar.webp")
 const STAGES := [
 	{"backdrop": TAVERN, "enemy": BLOT, "floor": 222.0, "knight_x": 119.0, "enemy_x": 359.0,
 		"knight_scale": 1.0, "lunge": 49.0, "strike_origin": Vector2(-73, -45)},
 	{"backdrop": LAKE, "enemy": KLYAKSA, "floor": 225.0, "knight_x": 113.0, "enemy_x": 345.0,
 		"knight_scale": .83, "lunge": 24.0, "strike_origin": Vector2(-98, -56)},
 	{"backdrop": LIBRARY, "enemy": SPIDER, "floor": 226.0, "knight_x": 114.0, "enemy_x": 345.0,
-		"knight_scale": .83, "lunge": 7.0, "strike_origin": Vector2(-44, -58)},
+		"knight_scale": .83, "lunge": 7.0},
+	{"backdrop": CELLAR, "floor": 226.0, "knight_x": 114.0, "enemy_x": 351.0,
+		"knight_scale": .83, "lunge": 6.0},
 ]
 const CANVAS := Vector2(480, 270)
 const IDLE_TIME := 3.0
@@ -105,18 +117,20 @@ func _draw() -> void:
 	var hero_frame := _knight_frame()
 	var shield_tip: Vector2 = KNIGHT_SHIELD[hero_frame]
 	var shield := hero_feet + (shield_tip - Sprites.FEET) * hero_scale
-	var claw: Vector2 = enemy_feet + scene["strike_origin"]
-	var enemy_frames: SpriteFrames = scene["enemy"]
-	if place == Place.LIBRARY:
-		_draw_spider(enemy_feet, claw, shield, hit_age)
-	else:
-		var attacking := attack_age >= 0.0
-		var frame := _attack_frame(enemy_frames, attack_age) if attacking else 0
-		var enemy := enemy_frames.get_frame_texture(&"attack" if attacking else &"idle", frame)
-		var breath := sin(elapsed * 4.1)
-		var enemy_scale := Vector2(1.0 - breath * .012, 1.0 + breath * .014)
-		_draw_fighter(enemy, enemy_feet, enemy_scale, .64 if attacking and frame == 1 else .50, Color.WHITE)
-		_draw_lash(claw, shield, attack_age)
+	match place:
+		Place.LIBRARY:
+			_draw_spider(enemy_feet, shield, hit_age)
+		Place.CELLAR:
+			_draw_putanik(enemy_feet, shield, hit_age)
+		_:
+			var enemy_frames: SpriteFrames = scene["enemy"]
+			var attacking := attack_age >= 0.0
+			var frame := _attack_frame(enemy_frames, attack_age) if attacking else 0
+			var enemy := enemy_frames.get_frame_texture(&"attack" if attacking else &"idle", frame)
+			var breath := sin(elapsed * 4.1)
+			var enemy_scale := Vector2(1.0 - breath * .012, 1.0 + breath * .014)
+			_draw_fighter(enemy, enemy_feet, enemy_scale, .64 if attacking and frame == 1 else .50, Color.WHITE)
+			_draw_lash(enemy_feet + Vector2(scene["strike_origin"]), shield, attack_age)
 	_draw_knight(hero_feet, hero_scale, hero_frame)
 	_draw_sparks(shield, hit_age)
 	draw_set_transform(Vector2.ZERO)
@@ -152,13 +166,12 @@ func _draw_knight(feet: Vector2, visual_scale: float, frame: int) -> void:
 	draw_texture_rect_region(KNIGHT, destination, source)
 
 
-func _draw_spider(feet: Vector2, mouth: Vector2, shield: Vector2, age: float) -> void:
+func _draw_spider(feet: Vector2, shield: Vector2, age: float) -> void:
 	var frame := SpiderMotion.attack_index(age)
 	var pose := SpiderMotion.pose(frame)
 	var animation := &"idle" if pose == Sprites.Pose.IDLE else &"attack"
 	var texture := SPIDER.get_frame_texture(animation, maxi(0, pose - 1))
-	SpiderMotion.draw_profile(self, texture, feet, frame, elapsed)
-	mouth.y += float(SpiderMotion.CROUCH[frame]) * .48
+	var mouth := SpiderMotion.draw_profile(self, texture, feet, frame, elapsed)
 	if age < -.14 or age > .29:
 		return
 	var t := smoothstep(-.12, 0.0, age)
@@ -168,11 +181,38 @@ func _draw_spider(feet: Vector2, mouth: Vector2, shield: Vector2, age: float) ->
 	Silk.net(self, point, mouth.direction_to(shield), lerpf(7.0, 24.0, t), elapsed, dissipate)
 
 
+func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
+	var pose := Sprites.Pose.IDLE
+	if age >= -.43 and age < -.15:
+		pose = Sprites.Pose.WINDUP
+	elif age >= -.15 and age < .29:
+		pose = Sprites.Pose.SWING
+	elif age >= .29:
+		pose = Sprites.Pose.RECOVERY
+	var texture: Texture2D = PUTANIK[pose]
+	var breath := 1.0 + sin(elapsed * 4.1) * .016
+	var visual_scale := Vector2(.96, breath * .96)
+	var staff_tip: Vector2 = PUTANIK_STAFF[pose]
+	var sprite_size := (texture.get_size() * visual_scale).round()
+	var anchor: float = PUTANIK_ANCHORS[pose]
+	var top := (feet - Vector2(sprite_size.x * anchor, sprite_size.y)).round()
+	var staff := top + staff_tip * sprite_size / texture.get_size()
+	_draw_fighter(texture, feet, visual_scale, anchor, Color.WHITE)
+	if pose == Sprites.Pose.WINDUP:
+		Magic.seal(self, staff, 13, elapsed, smoothstep(-.43, -.15, age), false)
+	elif pose == Sprites.Pose.SWING:
+		var point := staff.lerp(shield, smoothstep(-.15, 0.0, age))
+		var opacity := 1.0 - smoothstep(.03, .29, age)
+		Magic.bolt(self, point, staff.direction_to(shield), 10, elapsed, opacity)
+		if age >= 0.0:
+			Magic.seal(self, shield, lerpf(12.0, 28.0, age / .29), elapsed, opacity, true)
+
+
 func _draw_fighter(texture: Texture2D, feet: Vector2, visual_scale: Vector2, anchor: float, tint: Color) -> void:
 	var extent := (texture.get_size() * visual_scale).round()
 	var top := (feet - Vector2(extent.x * anchor, extent.y)).round()
 	var reflection := Rect2(Vector2(top.x, feet.y + 1.0), Vector2(extent.x, -extent.y * .24))
-	if place != Place.LIBRARY:
+	if place != Place.LIBRARY and place != Place.CELLAR:
 		draw_texture_rect(texture, reflection, false, Color(0.56, 0.69, 0.92, .23 if place == Place.LAKE else .12))
 	draw_texture_rect(texture, Rect2(top, extent), false, tint)
 

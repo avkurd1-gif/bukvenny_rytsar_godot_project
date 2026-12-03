@@ -9,6 +9,8 @@ const WINDUP := .30
 const RECOVERY := .84
 const RELEASE_WEIGHT := 2.1
 const TOTAL_WEIGHT := 13.1
+# Texture-space anchors at the jaw beneath the glowing eye.
+const PROFILE_MOUTH := [Vector2(55, 85), Vector2(56, 89), Vector2(105, 88), Vector2(59, 79)]
 
 
 static func attack_index(age: float) -> int:
@@ -31,7 +33,7 @@ static func pose(frame: int) -> int:
 
 
 static func draw_profile(canvas: CanvasItem, texture: Texture2D, feet: Vector2,
-		frame: int, clock: float) -> void:
+		frame: int, clock: float) -> Vector2:
 	var extent := texture.get_size()
 	var stance := pose(frame)
 	var anchor := .64 if stance == Sprites.Pose.SWING else .50
@@ -49,9 +51,16 @@ static func draw_profile(canvas: CanvasItem, texture: Texture2D, feet: Vector2,
 				Vector2(right, bottom), Vector2(left, bottom)])
 			var points := PackedVector2Array()
 			for point: Vector2 in uv:
-				var body := 1.0 - smoothstep(.33, 1.0, point.y)
-				var foreleg := (1.0 - smoothstep(.07, .56, point.x)) * sin(point.y * PI)
-				var offset := Vector2(weight_shift * body - 6.0 * crouch * foreleg,
-					13.0 * crouch * body - weight_shift * foreleg)
-				points.append(feet + (point - Vector2(anchor, 1.0)) * extent + offset)
+				points.append(_profile_point(point, extent, feet, anchor, crouch, weight_shift))
 			canvas.draw_primitive(points, PackedColorArray([Color.WHITE]), uv, texture)
+	var mouth: Vector2 = PROFILE_MOUTH[stance] / extent
+	return _profile_point(mouth, extent, feet, anchor, crouch, weight_shift)
+
+
+static func _profile_point(uv: Vector2, extent: Vector2, feet: Vector2, anchor: float,
+		crouch: float, weight_shift: float) -> Vector2:
+	var body := 1.0 - smoothstep(.33, 1.0, uv.y)
+	var foreleg := (1.0 - smoothstep(.07, .56, uv.x)) * sin(uv.y * PI)
+	var offset := Vector2(weight_shift * body - 6.0 * crouch * foreleg,
+		13.0 * crouch * body - weight_shift * foreleg)
+	return feet + (uv - Vector2(anchor, 1.0)) * extent + offset

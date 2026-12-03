@@ -90,7 +90,7 @@ func _draw() -> void:
 	_draw_floor_hazards()
 	for cue: Dictionary in cues:
 		if cue.get("announced", false):
-			if show_tracks:
+			if _show_attack_cue(cue):
 				_draw_attack_cue(cue)
 			elif cue["kind"] == "v":
 				_draw_lane_splashes(cue)
@@ -134,6 +134,10 @@ func _enemy_spell_target() -> Vector2:
 
 func _draw_floor_hazards() -> void:
 	pass
+
+
+func _show_attack_cue(_cue: Dictionary) -> bool:
+	return show_tracks
 
 
 func _draw_enemy(cue: Dictionary) -> void:

@@ -3,6 +3,7 @@ extends Control
 signal start_requested(enemy: int, difficulty: int, pattern: String, sequence: bool, immortal: bool, hitboxes: bool, debug: bool, mode: int)
 signal inkling_requested
 signal webweaver_requested
+signal putanik_requested
 signal answered(letter: String)
 signal power_changed(enabled: bool)
 signal action_requested
@@ -22,6 +23,7 @@ const GOLD := Color("#ffd487")
 const PALE := Color("#d1d9ed")
 const RED := Color("#f3a5b1")
 const WEBWEAVER_INDEX := 2
+const PUTANIK_INDEX := 3
 
 var arena: Arena
 var banner: Banner
@@ -122,7 +124,7 @@ func _build_menu() -> void:
 	var title := _label(menu, "Battle Lab", 27)
 	title.add_theme_color_override("font_color", GOLD)
 	_label(menu, "Буквенный рыцарь · испытание боевой системы", 16)
-	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"], "Чернилоплёт — библиотека"]
+	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"], "Чернилоплёт — библиотека", "Путаник — подземная мастерская"]
 	if _show_archive:
 		encounters = ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]]
 	enemy_pick = _picker(menu, "Противник", encounters)
@@ -185,6 +187,8 @@ func _patterns_for(index: int) -> void:
 		_menu_guide.text = "От №1 к №3. Каждый противник использует свои атаки." if sequential else _config["enemies"][index]["role"]
 	elif index == WEBWEAVER_INDEX:
 		_menu_guide.text = "Уклоняйся от светящихся нитей и бей в глаз золотым клинком."
+	elif index == PUTANIK_INDEX:
+		_menu_guide.text = "Выходи из печатей и ищи проходы между чернильными строками."
 	else:
 		_menu_guide.text = "Один Кляксёныш. Три фазы по четыре словарных слова."
 
@@ -205,10 +209,13 @@ func select_boss() -> void:
 
 func _start() -> void:
 	if not _show_archive and enemy_pick.selected != _boss_index():
-		if enemy_pick.selected == WEBWEAVER_INDEX:
-			webweaver_requested.emit()
-		else:
-			inkling_requested.emit()
+		match enemy_pick.selected:
+			WEBWEAVER_INDEX:
+				webweaver_requested.emit()
+			PUTANIK_INDEX:
+				putanik_requested.emit()
+			_:
+				inkling_requested.emit()
 		return
 	var forced := String(pattern_pick.get_item_metadata(pattern_pick.selected))
 	if enemy_pick.selected == _boss_index():

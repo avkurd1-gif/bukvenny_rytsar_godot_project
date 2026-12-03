@@ -9,6 +9,7 @@ const Words := preload("res://scripts/battle_lab/lab_words.gd")
 const Source := preload("res://scripts/word_manager.gd")
 const DATA := "res://data/battle_lab/inkling_duel.json"
 const WEB_DATA := "res://data/battle_lab/webweaver_duel.json"
+const PUTANIK_DATA := "res://data/battle_lab/putanik_duel.json"
 const SHOT := preload("res://assets/battle_lab/sfx/gold.wav")
 const FIRE := preload("res://assets/battle_lab/sfx/ink.wav")
 const WEB := preload("res://assets/battle_lab/sfx/web.wav")
@@ -51,7 +52,7 @@ func _ready() -> void:
 	var window := get_window()
 	window.content_scale_size = VIEW_SIZE
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	var path := WEB_DATA if location == Intro.Place.LIBRARY else DATA
+	var path: String = {Intro.Place.LIBRARY: WEB_DATA, Intro.Place.CELLAR: PUTANIK_DATA}.get(location, DATA)
 	config = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var lab_config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/battle_lab/balance.json"))
 	_settings = {"arena": config["arena"], "hero": config["hero"], "shield": lab_config["shield"], "timing": lab_config["timing"]}

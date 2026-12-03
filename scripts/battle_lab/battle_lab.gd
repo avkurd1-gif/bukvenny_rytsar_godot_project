@@ -11,6 +11,7 @@ const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
 const Inkling := preload("res://scripts/battle_lab/inkling_duel.gd")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
+const PUTANIK_DUEL := preload("res://scenes/experiments/PutanikDuel.tscn")
 const DictionarySource := preload("res://scripts/word_manager.gd")
 const BALANCE := "res://data/battle_lab/balance.json"
 const SFX := {
@@ -83,9 +84,12 @@ func _ready() -> void:
 		start_inkling.call_deferred()
 	elif args.has("--battle-lab-webweaver"):
 		start_webweaver.call_deferred()
+	elif args.has("--battle-lab-putanik"):
+		start_putanik.call_deferred()
 	view.start_requested.connect(start_run)
 	view.inkling_requested.connect(start_inkling)
 	view.webweaver_requested.connect(start_webweaver)
+	view.putanik_requested.connect(start_putanik)
 	view.boss_requested.connect(start_boss)
 	view.boss_restart_phase_requested.connect(restart_boss_phase)
 	view.boss_next_phase_requested.connect(force_next_boss_phase)
@@ -142,6 +146,10 @@ func start_inkling() -> void:
 
 func start_webweaver() -> void:
 	_open_duel(WEBWEAVER_DUEL)
+
+
+func start_putanik() -> void:
+	_open_duel(PUTANIK_DUEL)
 
 
 func _open_duel(scene: PackedScene) -> void:

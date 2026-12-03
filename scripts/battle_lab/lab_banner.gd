@@ -101,7 +101,7 @@ func _draw_ink_spray(feet: Vector2) -> void:
 		var point := mouth + Vector2(fan * 78, 64.0) * phase + Vector2(index % 3 * 3, 0)
 		var pigment := Color("#c38bf1") if index % 2 == 0 else Color("#642b98")
 		pigment.a = 1.0 - phase
-		AttackShadows.shadow(self, Vector2(point.x + 2, feet.y), 3.0, pigment.a * .43)
+		AttackShadows.shadow(self, Vector2(point.x + 2, feet.y + 2), 3.0, pigment.a * .43)
 		draw_rect(Rect2(point.round(), Vector2.ONE * (4 if index % 3 else 6)), pigment)
 
 
@@ -120,7 +120,7 @@ func _draw_strike(enemy_at: Vector2) -> void:
 	if progress >= .34 and progress <= .79:
 		var pace := smoothstep(.34, .71, progress)
 		var arc := blade.lerp(enemy_at + Vector2(0, -size.y * .35), pace)
-		AttackShadows.shadow(self, Vector2(arc.x + 2, enemy_at.y), 9.0 if powered else 6.0)
+		AttackShadows.shadow(self, Vector2(arc.x + 2, enemy_at.y + 2), 9.0 if powered else 6.0)
 		draw_arc(arc, 13 if powered else 9, -1.32, 1.4, 17, GOLD, 5 if powered else 3)
 	if progress >= _impact_at:
 		_sparks(enemy_at + Vector2(0, -size.y * .38), (progress - _impact_at) / (1.0 - _impact_at), GOLD)

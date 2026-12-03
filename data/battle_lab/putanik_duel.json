@@ -16,12 +16,12 @@
       "patterns": [
         {"steps": [
           {"at": 1.13, "kind": "area", "target": true, "area_radius": 53, "duration": 0.56, "damage": 12},
-          {"at": 2.45, "kind": "aim", "origin": [0.40, 0.05]},
+          {"at": 2.45, "kind": "aim"},
           {"at": 3.43, "kind": "area", "target": true, "area_radius": 60, "duration": 0.56, "damage": 12}
         ]},
         {"steps": [
           {"at": 1.12, "kind": "area", "target": true, "area_radius": 57, "duration": 0.57, "damage": 12},
-          {"at": 2.48, "kind": "aim", "origin": [0.54, 0.05]},
+          {"at": 2.48, "kind": "aim"},
           {"at": 3.54, "kind": "area", "target": true, "area_radius": 54, "duration": 0.53, "damage": 12}
         ]}
       ]
@@ -48,13 +48,13 @@
       "patterns": [
         {"steps": [
           {"at": 1.10, "kind": "area", "target": true, "area_radius": 63, "duration": 0.58, "damage": 14},
-          {"at": 2.09, "kind": "ring", "origin": [0.40, 0.05], "rays": 8, "angle": 0.15, "skip": [1, 5, 6, 7]},
+          {"at": 2.09, "kind": "ring", "rays": 8, "angle": 0.34, "skip": [4, 5, 6, 7]},
           {"at": 3.30, "kind": "surge", "gap": [0.54, 0.81], "depth": 0.18, "duration": 1.05, "damage": 12},
           {"at": 4.52, "kind": "area", "target": true, "area_radius": 57, "duration": 0.55, "damage": 14}
         ]},
         {"steps": [
           {"at": 1.10, "kind": "area", "target": true, "area_radius": 63, "duration": 0.58, "damage": 14},
-          {"at": 2.09, "kind": "ring", "origin": [0.60, 0.05], "rays": 8, "angle": -0.15, "skip": [3, 5, 6, 7]},
+          {"at": 2.09, "kind": "ring", "rays": 8, "angle": 0.48, "skip": [4, 5, 6, 7]},
           {"at": 3.30, "kind": "surge", "reverse": true, "gap": [0.19, 0.47], "depth": 0.18, "duration": 1.05, "damage": 12},
           {"at": 4.52, "kind": "area", "target": true, "area_radius": 57, "duration": 0.55, "damage": 14}
         ]}

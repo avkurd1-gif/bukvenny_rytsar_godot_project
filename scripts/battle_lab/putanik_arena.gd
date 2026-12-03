@@ -1,14 +1,11 @@
 extends "res://scripts/battle_lab/inkling_arena.gd"
 
 const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
+const Fighter := preload("res://scripts/battle_lab/putanik_fighter_art.gd")
 const CELLAR := preload("res://assets/battle_lab/backdrops/putanik-cellar-topdown.webp")
-const PUTANIK := preload("res://assets/battle_lab/fighters/putanik/front.png")
-const STAFF_UV := Vector2(.15, .15)
-const ROBE_ROWS := [0.0, .26, .58, .78, 1.0]
 const CAST_FLASH := .22
 
 var _release_at := -INF
-var _release_origin := Vector2.ZERO
 var _release_axis := Vector2.DOWN
 
 
@@ -18,11 +15,17 @@ func stop() -> void:
 
 
 func _launch(cue: Dictionary) -> void:
+	_release_at = elapsed
 	var kind: String = cue["kind"]
+	_release_axis = Vector2.DOWN
 	if kind == "aim" or kind == "ring":
-		_release_at = elapsed
-		_release_origin = Patterns.sources(cue, bounds, _radius(cue))[0]
-		_release_axis = _release_origin.direction_to(cue["target"]) if kind == "aim" else Vector2.DOWN
+		var origin := _shot_origin()
+		if kind == "aim":
+			_release_axis = origin.direction_to(cue["target"])
+		else:
+			cue["skip"] = _skip_indices(cue)
+		var fraction := (origin - bounds.position) / bounds.size
+		cue["origin"] = [fraction.x, fraction.y]
 	super._launch(cue)
 
 
@@ -31,11 +34,19 @@ func _backdrop() -> Texture2D:
 
 
 func _enemy_feet() -> Vector2:
-	return Vector2(bounds.get_center().x + 43.0, -32.0)
+	return Vector2(bounds.get_center().x, bounds.position.y - 8.0)
 
 
 func _enemy_spell_target() -> Vector2:
 	return _enemy_feet() - Vector2(0, 83.0)
+
+
+func _shot_origin() -> Vector2:
+	return Fighter.muzzle(_enemy_feet(), Fighter.STRIKE)
+
+
+func _projectile_bounds(radius: float) -> Rect2:
+	return super._projectile_bounds(radius).expand(Vector2(bounds.position.x, _shot_origin().y - radius - 4.0))
 
 
 func _show_attack_cue(cue: Dictionary) -> bool:
@@ -45,42 +56,24 @@ func _show_attack_cue(cue: Dictionary) -> bool:
 func _draw_enemy(cue: Dictionary) -> void:
 	var feet := _enemy_feet()
 	var vanish := smoothstep(.1, .92, defeat_progress)
-	var charge := 0.0
-	if not cue.is_empty():
-		charge = smoothstep(float(cue["at"]) - .38, float(cue["at"]), elapsed)
-	var casting := maxf(charge, smoothstep(.16, .94, release))
-	var recoil := Vector2(sin(_clock * 37.0) * flare * 5.0, flare * 5.0 + vanish * 14.0)
-	var height := 174.0 * (1.0 + .054 * casting - .38 * vanish)
-	var extent := Vector2(height * PUTANIK.get_size().aspect(), height)
+	var cast_age := elapsed - _release_at
+	if cast_age >= Fighter.RECOVERY and not cue.is_empty():
+		cast_age = elapsed - float(cue["at"])
+	var motion := Fighter.pose(cast_age)
+	var stagger := flare * (1.0 - motion.y)
+	var recoil := Vector2(sin(_clock * 37.0) * stagger * 5.0, stagger * 5.0 + vanish * 14.0)
 	var tint := Color.WHITE.lerp(Color("#ffe4b6"), clampf(flare * .7, 0.0, 1.0))
 	tint.a = spawn_progress * (1.0 - vanish)
 	_shadow(feet + Vector2(2, 2), Vector2(57, 11), Color("#090919b0"))
-	for row: int in range(ROBE_ROWS.size() - 1):
-		var top: float = ROBE_ROWS[row]
-		var bottom: float = ROBE_ROWS[row + 1]
-		var uv := PackedVector2Array([Vector2(0, top), Vector2(1, top), Vector2(1, bottom), Vector2(0, bottom)])
-		var points := PackedVector2Array()
-		for point: Vector2 in uv:
-			points.append(_robe_point(point, feet + recoil, extent, casting))
-		draw_primitive(points, PackedColorArray([tint]), uv, PUTANIK)
-	var staff := _robe_point(STAFF_UV, feet + recoil, extent, casting)
+	var staff := Fighter.draw(self, feet + recoil, motion, _clock, tint, vanish)
 	if tint.a > 0.0:
-		draw_circle(staff, 15.0 + casting * 15.0, Color(Magic.LILAC, tint.a * (.07 + casting * .18)), true, -1.0, true)
-		if charge > .05:
-			Magic.charge(self, staff, _clock, tint.a * charge)
-		var cast_age := elapsed - _release_at
-		if cast_age < CAST_FLASH:
-			var progress := cast_age / CAST_FLASH
-			Magic.release(self, staff, Vector2.DOWN, 9.0, progress)
-			Magic.release(self, _release_origin, _release_axis, 13.0, progress)
+		draw_circle(staff, 13.0 + motion.x * 17.0, Color(Magic.LILAC, tint.a * (.06 + motion.x * .21)), true, -1.0, true)
+		if motion.x > .05:
+			Magic.charge(self, staff, _clock, tint.a * motion.x)
+		if cast_age >= 0.0 and cast_age < CAST_FLASH:
+			Magic.release(self, staff, _release_axis, 16.0, cast_age / CAST_FLASH)
 	if vanish > 0.0 and vanish < 1.0:
 		_draw_sparks(_enemy_spell_target(), vanish, 24, Magic.BRIGHT, Magic.LILAC)
-
-
-func _robe_point(uv: Vector2, feet: Vector2, extent: Vector2, casting: float) -> Vector2:
-	var lean := (1.0 - uv.y) * (-8.0 * casting + sin(_clock * 3.9) * 2.2)
-	var cloak := smoothstep(.40, 1.0, uv.y) * sin(_clock * 6.0 - uv.y * 4) * (2.0 + casting * 4.0)
-	return feet + (uv - Vector2(.51, 1.0)) * extent + Vector2(lean + cloak, 0)
 
 
 func _draw_floor_hazards() -> void:
@@ -110,19 +103,30 @@ func _draw_attack_cue(cue: Dictionary) -> void:
 
 
 func _draw_projectile_traces(cue: Dictionary, strength: float) -> void:
-	var origin: Vector2 = Patterns.sources(cue, bounds, _radius(cue))[0]
+	var origin := _shot_origin()
 	if cue["kind"] == "aim":
 		_draw_sparks_along_ray(origin, origin.direction_to(cue["target"]), strength)
 	elif cue["kind"] == "ring":
 		var rays := int(cue["rays"])
+		var skipped := _skip_indices(cue)
 		for ray: int in range(rays):
-			if not cue["skip"].has(ray):
+			if not skipped.has(ray):
 				var axis := Vector2.from_angle(TAU * ray / rays + float(cue["angle"]))
 				_draw_sparks_along_ray(origin, axis, strength)
 
 
+func _skip_indices(cue: Dictionary) -> Array[int]:
+	var result: Array[int] = []
+	for index: float in cue.get("skip", []):
+		result.append(int(index))
+	return result
+
+
 func _draw_sparks_along_ray(origin: Vector2, axis: Vector2, strength: float) -> void:
-	if axis.is_zero_approx():
+	if axis.y <= 0.0:
+		return
+	origin += axis * ((bounds.position.y - origin.y) / axis.y)
+	if not bounds.has_point(origin + axis):
 		return
 	var length := origin.distance_to(_ray_end(origin, axis))
 	for index: int in range(floori(length / 24.0)):

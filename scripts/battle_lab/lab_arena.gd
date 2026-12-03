@@ -215,8 +215,12 @@ func _tick_bullets(delta: float) -> void:
 			if bullet["landing"] <= 0.0001:
 				puddles.append({"position": position, "time": float(settings["puddle_duration"])})
 				bullets.remove_at(index)
-		elif not bounds.grow(float(bullet["radius"]) + 4.0).has_point(position):
+		elif not _projectile_bounds(float(bullet["radius"])).has_point(position):
 			bullets.remove_at(index)
+
+
+func _projectile_bounds(radius: float) -> Rect2:
+	return bounds.grow(radius + 4.0)
 
 
 func _tick_puddles(delta: float) -> void:
@@ -309,7 +313,7 @@ func _draw_projectile_shadows() -> void:
 			AttackShadows.shadow(self, point + velocity * landing + Vector2(2, 2),
 				radius * lerpf(1.28, 1.0, nearness), lerpf(.36, .72, nearness))
 		else:
-			AttackShadows.shadow(self, point + Vector2(2, 4.0 + radius * .73), radius)
+			AttackShadows.shadow(self, point + Vector2(3, 12.0 + radius * .94), radius)
 
 
 func _draw_bullet(bullet: Dictionary) -> void:

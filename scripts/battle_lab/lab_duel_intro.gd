@@ -194,8 +194,8 @@ func _draw_spider(feet: Vector2, shield: Vector2, age: float) -> void:
 	var dissipate := 1.0 - smoothstep(.07, .29, age)
 	var point := mouth.lerp(shield, t)
 	if t > 0.0:
-		var ground := Vector2(point.x + 2, feet.y + 2)
-		AttackShadows.trail(self, PackedVector2Array([Vector2(mouth.x, feet.y + 2), ground]), Vector2.ZERO, 2.4, dissipate * .38)
+		var ground := Vector2(point.x + 3, feet.y + 7)
+		AttackShadows.trail(self, PackedVector2Array([Vector2(mouth.x, feet.y + 7), ground]), Vector2.ZERO, 2.4, dissipate * .38)
 		AttackShadows.shadow(self, ground, lerpf(5.0, 17.0, t), dissipate * .58)
 	Silk.strand(self, mouth, point, elapsed, dissipate)
 	Silk.net(self, point, mouth.direction_to(shield), lerpf(7.0, 24.0, t), elapsed, dissipate)
@@ -224,7 +224,7 @@ func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
 		var flight := inverse_lerp(-PUTANIK_FLIGHT, 0.0, age)
 		var axis := staff.direction_to(shield)
 		var point := staff.lerp(shield - axis * 9.0, flight)
-		AttackShadows.shadow(self, Vector2(point.x + 2, feet.y + 2), 10.0)
+		AttackShadows.shadow(self, Vector2(point.x + 3, feet.y + 7), 10.0)
 		if flight < .63:
 			Magic.release(self, staff, axis, 8.0, flight / .63)
 		Magic.bolt(self, point, axis, 9.0, elapsed, lerpf(17.0, 48.0, smoothstep(0.0, .48, flight)))

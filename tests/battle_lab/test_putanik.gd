@@ -3,7 +3,7 @@ extends SceneTree
 const Lab := preload("res://scripts/battle_lab/battle_lab.gd")
 const Duel := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
-const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
+const Arena := preload("res://scripts/battle_lab/putanik_arena.gd")
 const STEP := 1.0 / 60.0
 
 var failures := 0
@@ -85,6 +85,7 @@ func _check_tempo(lab: Lab) -> void:
 func _check_routes() -> void:
 	var field := Arena.new()
 	root.add_child(field)
+	_check_staff(field)
 	for phase: Dictionary in duel.config["phases"]:
 		for pattern: Dictionary in phase["patterns"]:
 			var safe := false
@@ -103,6 +104,22 @@ func _check_routes() -> void:
 					break
 			_check(safe, "safe route for %s" % phase["name"])
 	field.queue_free()
+
+
+func _check_staff(field: Arena) -> void:
+	var phase: Dictionary = duel.config["phases"][2]
+	field.start(duel._settings, phase["patterns"][0], {"speed": 1.0}, float(phase["duration"]), false)
+	var ring := field.cues[1]
+	field.cues.clear()
+	field._launch(ring)
+	_check(is_equal_approx(field._enemy_feet().x, field.bounds.get_center().x), "Putanik is centered")
+	_check(field.bullets.size() == 4, "four shots leave the staff")
+	for bullet: Dictionary in field.bullets:
+		var point: Vector2 = bullet["position"]
+		var velocity: Vector2 = bullet["velocity"]
+		_check(point.is_equal_approx(field._shot_origin()) and velocity.y > 0.0, "shot starts at the tip and travels into the arena")
+	field.advance(STEP, Vector2.ZERO, false)
+	_check(field.bullets.size() == 4, "shots above the arena remain visible")
 
 
 func _wait(expected: int) -> void:

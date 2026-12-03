@@ -7,13 +7,14 @@ signal finished
 enum Place { TAVERN, LAKE, LIBRARY }
 
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
+const SpiderMotion := preload("res://scripts/battle_lab/webweaver_motion.gd")
+const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
 const KNIGHT_SHIELD := [
 	Vector2(104, 84), Vector2(134, 82), Vector2(153, 76), Vector2(103, 87),
 ]
 const BLOT := preload("res://assets/battle_lab/fighters/blot/frames.tres")
 const KLYAKSA := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
-const SPIDER := preload("res://assets/battle_lab/fighters/spider/profile.tres")
 const TAVERN := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const LAKE := preload("res://assets/battle_lab/backdrops/black-lake.webp")
 const LIBRARY := preload("res://assets/battle_lab/backdrops/library.webp")
@@ -22,8 +23,8 @@ const STAGES := [
 		"knight_scale": 1.0, "lunge": 49.0, "strike_origin": Vector2(-73, -45)},
 	{"backdrop": LAKE, "enemy": KLYAKSA, "floor": 225.0, "knight_x": 113.0, "enemy_x": 345.0,
 		"knight_scale": .83, "lunge": 24.0, "strike_origin": Vector2(-98, -56)},
-	{"backdrop": LIBRARY, "enemy": SPIDER, "floor": 226.0, "knight_x": 114.0, "enemy_x": 345.0,
-		"knight_scale": .83, "lunge": 32.0, "strike_origin": Vector2(-47, -54)},
+	{"backdrop": LIBRARY, "enemy": SpiderMotion.FRAMES, "floor": 226.0, "knight_x": 114.0, "enemy_x": 345.0,
+		"knight_scale": .83, "lunge": 7.0, "strike_origin": Vector2(-16, -57)},
 ]
 const CANVAS := Vector2(480, 270)
 const IDLE_TIME := 3.0
@@ -105,15 +106,15 @@ func _draw() -> void:
 	var shield := hero_feet + (shield_tip - Sprites.FEET) * hero_scale
 	var claw: Vector2 = enemy_feet + scene["strike_origin"]
 	var enemy_frames: SpriteFrames = scene["enemy"]
-	var attacking := attack_age >= 0.0
-	var frame := _attack_frame(enemy_frames, attack_age) if attacking else 0
-	var enemy := enemy_frames.get_frame_texture(&"attack" if attacking else &"idle", frame)
-	var breath := sin(elapsed * 4.1)
-	var enemy_scale := Vector2(1.0 - breath * .012, 1.0 + breath * .014)
-	_draw_fighter(enemy, enemy_feet, enemy_scale, .64 if attacking and frame == 1 else .50, Color.WHITE)
 	if place == Place.LIBRARY:
-		_draw_silk(claw, shield, attack_age)
+		_draw_spider(enemy_feet, claw, shield, hit_age)
 	else:
+		var attacking := attack_age >= 0.0
+		var frame := _attack_frame(enemy_frames, attack_age) if attacking else 0
+		var enemy := enemy_frames.get_frame_texture(&"attack" if attacking else &"idle", frame)
+		var breath := sin(elapsed * 4.1)
+		var enemy_scale := Vector2(1.0 - breath * .012, 1.0 + breath * .014)
+		_draw_fighter(enemy, enemy_feet, enemy_scale, .64 if attacking and frame == 1 else .50, Color.WHITE)
 		_draw_lash(claw, shield, attack_age)
 	_draw_knight(hero_feet, hero_scale, hero_frame)
 	_draw_sparks(shield, hit_age)
@@ -150,6 +151,22 @@ func _draw_knight(feet: Vector2, visual_scale: float, frame: int) -> void:
 	draw_texture_rect_region(KNIGHT, destination, source)
 
 
+func _draw_spider(feet: Vector2, mouth: Vector2, shield: Vector2, age: float) -> void:
+	var frame := SpiderMotion.attack_index(age)
+	var moving := age >= -SpiderMotion.WINDUP
+	var texture := SpiderMotion.FRAMES.get_frame_texture(&"attack", frame) if moving else SpiderMotion.idle(elapsed)
+	draw_texture_rect(texture, Rect2((feet - SpiderMotion.FEET).round(), texture.get_size()), false)
+	if moving:
+		mouth.y += float(SpiderMotion.CROUCH[frame]) * .64
+	if age < -.14 or age > .29:
+		return
+	var t := smoothstep(-.12, 0.0, age)
+	var dissipate := 1.0 - smoothstep(.07, .29, age)
+	var point := mouth.lerp(shield, t)
+	Silk.strand(self, mouth, point, elapsed, dissipate)
+	Silk.net(self, point, mouth.direction_to(shield), lerpf(7.0, 24.0, t), elapsed, dissipate)
+
+
 func _draw_fighter(texture: Texture2D, feet: Vector2, visual_scale: Vector2, anchor: float, tint: Color) -> void:
 	var extent := (texture.get_size() * visual_scale).round()
 	var top := (feet - Vector2(extent.x * anchor, extent.y)).round()
@@ -174,20 +191,6 @@ func _draw_lash(claw: Vector2, shield: Vector2, attack_age: float) -> void:
 	draw_polyline(curve, Color("#21122f"), 10)
 	draw_polyline(curve, Color("#532569"), 6)
 	draw_polyline(ridge, Color("#bc6fe6"), 2)
-
-
-func _draw_silk(claw: Vector2, shield: Vector2, attack_age: float) -> void:
-	if attack_age < .24 or attack_age >= .71:
-		return
-	var reach := smoothstep(.24, .43, attack_age) * (1.0 - smoothstep(.49, .71, attack_age))
-	var end := claw.lerp(shield, reach)
-	for layer: int in range(3):
-		var fibers := PackedVector2Array()
-		for index: int in range(10):
-			var along := index / 9.0
-			var bow := sin(along * PI) * (layer - 1) * 11.0
-			fibers.append((claw.lerp(end, along) + Vector2(0, bow)).round())
-		draw_polyline(fibers, Color("#eac2ff") if layer == 1 else Color("#8757c2"), 2 if layer == 1 else 1)
 
 
 func _draw_sparks(shield: Vector2, hit_age: float) -> void:

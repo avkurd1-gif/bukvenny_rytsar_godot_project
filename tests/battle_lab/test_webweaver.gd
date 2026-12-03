@@ -4,6 +4,7 @@ const Lab := preload("res://scripts/battle_lab/battle_lab.gd")
 const Duel := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
 const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
+const Motion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const STEP := 1.0 / 60.0
 
 var failures := 0
@@ -26,6 +27,10 @@ func _run() -> void:
 		quit(1)
 		return
 	_check(duel.intro.place == Intro.Place.LIBRARY and not duel.arena.visible, "Library intro precedes the arena")
+	_check(Motion.FRAMES.get_frame_count(&"idle") == 27 and Motion.FRAMES.get_frame_count(&"attack") == 15,
+		"the library uses the full original Godot clips")
+	_check(Motion.attack_index(-.01) < Motion.CAST_FRAME and Motion.attack_index(0.0) == Motion.CAST_FRAME,
+		"the original spread-net frame begins at the gameplay release")
 	await _wait(Duel.State.WORD)
 	_check(duel.question["word"] == "П_УТИНА" and duel.arena.visible, "the library opens with ПАУТИНА")
 	for option: String in duel.question["options"]:

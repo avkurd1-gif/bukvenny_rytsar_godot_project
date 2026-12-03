@@ -3,6 +3,10 @@ extends RefCounted
 const EDGE := Color("#b14bf1")
 const CORE := Color("#dc83ff")
 const SHADE := Color("#59299b")
+const FLOOR_ANCHORS := [
+	Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1), Vector2(1, 0),
+	Vector2(1, 1), Vector2(0, 1), Vector2(-1, 1), Vector2(-1, 0),
+]
 
 
 static func strand(canvas: CanvasItem, start: Vector2, end: Vector2, age: float,
@@ -54,3 +58,59 @@ static func net(canvas: CanvasItem, center: Vector2, axis: Vector2, radius: floa
 			var join := center.lerp((left + right) * .5, .86).round()
 			canvas.draw_polyline(PackedVector2Array([left, join, right]), Color(CORE, opacity), 1.2)
 	canvas.draw_rect(Rect2(center.round() - Vector2.ONE * 1.5, Vector2.ONE * 3.0), Color(CORE, opacity))
+
+
+static func floor_web(canvas: CanvasItem, zone: Rect2, rise: float, clock: float, warning: bool) -> void:
+	var vertical := zone.size.y > zone.size.x
+	var axis := Vector2.DOWN if vertical else Vector2.RIGHT
+	var cross := Vector2.RIGHT if vertical else Vector2.DOWN
+	var length := zone.size.dot(axis)
+	var width := zone.size.dot(cross)
+	var count := clampi(ceili(length / (width * 1.20)), 1, 18)
+	var span := length / count
+	var start := zone.get_center() - axis * length * .5
+	var edge := Color(EDGE, lerpf(.61, .92, rise)) if warning else Color(CORE, .94)
+	var fiber := Color(EDGE, lerpf(.32, .63, rise)) if warning else Color(EDGE, .88)
+	for index: int in range(count):
+		var center := start + axis * (index + .5) * span
+		var anchors := PackedVector2Array()
+		for point: Vector2 in FLOOR_ANCHORS:
+			anchors.append(center + cross * point.x * width * .5 + axis * point.y * span * .5)
+		var offset := sin(index * 2.1 + zone.position.x * .031) * width * .13
+		var hub := (center + cross * offset + axis * sin(index * 1.8 + .7) * span * .11).round()
+		_floor_cell(canvas, anchors, hub, fiber, edge, rise, clock, index, warning)
+		# The edge silk uses the same rectangle as the collision check.
+		canvas.draw_polyline(PackedVector2Array([anchors[0], anchors[7], anchors[6]]), edge, 1.5)
+		canvas.draw_polyline(PackedVector2Array([anchors[2], anchors[3], anchors[4]]), edge, 1.5)
+		if index == 0:
+			canvas.draw_line(anchors[0], anchors[2], edge, 1.5)
+		if index == count - 1:
+			canvas.draw_line(anchors[6], anchors[4], edge, 1.5)
+
+
+static func _floor_cell(canvas: CanvasItem, anchors: PackedVector2Array, hub: Vector2,
+		fiber: Color, edge: Color, rise: float, clock: float, index: int, warning: bool) -> void:
+	var rings := [.31, .59, .84]
+	if warning:
+		rings = [.59, .84]
+	else:
+		var shade := PackedVector2Array()
+		for point: Vector2 in anchors:
+			shade.append(hub.lerp(point, .85))
+		canvas.draw_colored_polygon(shade, Color(SHADE, .20))
+	for point: Vector2 in anchors:
+		var tail := point.lerp(hub, lerpf(.70, 1.0, rise) if warning else 1.0)
+		canvas.draw_line(point, tail, fiber, 1.2)
+	var pulse := 1.0 - absf(fposmod(clock * 2.7 - index * .21, 2.0) - 1.0)
+	for radius: float in rings:
+		var chain := PackedVector2Array()
+		for spoke: int in range(anchors.size()):
+			var a := hub.lerp(anchors[spoke], radius)
+			var b := hub.lerp(anchors[(spoke + 1) % anchors.size()], radius)
+			chain.append(a.round())
+			chain.append(hub.lerp((a + b) * .5, .72 if warning else .83).round())
+		chain.append(chain[0])
+		var glint := Color(fiber, fiber.a * .77) if warning else Color(CORE, .54 + pulse * .35)
+		canvas.draw_polyline(chain, glint, 1.15 if warning else 1.55)
+	var knot_size := 2.0 if warning else 3.0 + pulse * rise
+	canvas.draw_rect(Rect2(hub - Vector2.ONE * knot_size * .5, Vector2.ONE * knot_size), edge)

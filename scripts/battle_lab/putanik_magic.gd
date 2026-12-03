@@ -2,39 +2,104 @@ extends RefCounted
 
 const BRIGHT := Color("#f0c1ff")
 const LILAC := Color("#c175fa")
-const INK := Color("#2c1247")
+const VIOLET := Color("#8539cd")
+const INK := Color("#301048")
 
 
-static func seal(canvas: CanvasItem, center: Vector2, radius: float, clock: float,
-		strength: float, active: bool) -> void:
-	var tint := Color(LILAC, (.55 if active else .18) * strength)
-	var edge := Color(BRIGHT if active else LILAC, (.95 if active else .70) * strength)
-	canvas.draw_circle(center, radius, tint, true, -1.0, true)
-	canvas.draw_arc(center, radius, 0, TAU, 32, edge, 2.0, true)
-	var rotation := clock * (.77 if active else -.49)
-	for notch: int in range(6):
-		var angle := rotation + notch * TAU / 6
-		var direction := Vector2.from_angle(angle)
-		var mark := center + direction * radius * .71
-		var arm := direction.orthogonal() * radius * .11
-		canvas.draw_polyline(PackedVector2Array([mark + arm, mark - direction * radius * .18, mark - arm]), edge, 2)
-	canvas.draw_arc(center, radius * .48, rotation, rotation + TAU, 18, Color(edge, edge.a * .62), 1.2, true)
-	if active:
-		canvas.draw_circle(center, radius * .24, Color(BRIGHT, strength * .54))
+static func charge(canvas: CanvasItem, point: Vector2, clock: float, strength: float) -> void:
+	var reach := lerpf(23.0, 6.0, strength)
+	for index: int in range(3):
+		var angle := clock * 5.0 + index * TAU / 3
+		var head := Vector2.from_angle(angle) * reach
+		var elbow := Vector2.from_angle(angle - .44) * (reach + 4)
+		var trail := Vector2.from_angle(angle - .92) * (reach + 8)
+		canvas.draw_polyline(PackedVector2Array([(point + trail).round(), (point + elbow).round(),
+			(point + head).round()]), Color(VIOLET, strength * .95), 2)
+		_diamond(canvas, (point + head).round(), Vector2.from_angle(angle - .3), 1.6, 3.5, 2, LILAC)
+	_diamond(canvas, point, Vector2.UP, 2.0 + strength * 3, 3 + strength * 5, 3 + strength * 5, Color(BRIGHT, strength))
 
 
-static func bolt(canvas: CanvasItem, point: Vector2, direction: Vector2, radius: float,
-		clock: float, opacity: float = 1.0) -> void:
-	var normal := direction.orthogonal()
-	var tail := point - direction * radius * 3.5
-	canvas.draw_line(tail, point, Color(LILAC, .33 * opacity), radius * 1.3, true)
-	canvas.draw_line(tail.lerp(point, .38), point, Color(BRIGHT, .71 * opacity), 2, true)
-	var contour := PackedVector2Array([point + direction * radius, point + normal * radius,
-		point - direction * radius, point - normal * radius, point + direction * radius])
-	canvas.draw_colored_polygon(contour.slice(0, 4), Color(INK, opacity))
-	canvas.draw_polyline(contour, Color(LILAC, opacity), 2, true)
-	canvas.draw_circle(point, radius * .38, Color(BRIGHT, opacity))
-	for spark: int in range(3):
-		var drift := fposmod(clock * 13.0 + spark * .7, 2.0)
-		var at := point - direction * radius * (1.0 + drift) + normal * radius * sin(spark * 2.4 + clock * 8.0)
-		canvas.draw_rect(Rect2(at.round(), Vector2.ONE * (2.5 - drift * .5)), Color(BRIGHT, opacity * (1.0 - drift * .4)))
+static func release(canvas: CanvasItem, point: Vector2, axis: Vector2, radius: float, progress: float) -> void:
+	var opacity := 1.0 - progress
+	var reach := radius * (1.0 + progress * 1.8)
+	for ray: int in range(6):
+		var direction := axis.rotated(ray * TAU / 6)
+		var tip := (point + direction * reach * (1.5 if ray % 3 == 0 else .88)).round()
+		_diamond(canvas, point.lerp(tip, .42), direction, 2.4 * opacity, reach * .60, reach * .25, Color(LILAC, opacity))
+	_diamond(canvas, point, axis, radius * .55 * opacity, radius * 1.1, radius * .8, Color(BRIGHT, opacity))
+
+
+static func bolt(canvas: CanvasItem, point: Vector2, axis: Vector2, radius: float,
+		clock: float, trail_length: float = 0.0) -> void:
+	var span := trail_length if trail_length > 0.0 else radius * 4.4
+	var normal := axis.orthogonal()
+	canvas.draw_colored_polygon(PackedVector2Array([point + axis * radius * .6,
+		point - axis * span * .36 + normal * radius * .89, point - axis * span,
+		point - axis * span * .49 - normal * radius * 1.04]), Color("#150d24"))
+	for strand: int in range(-1, 2):
+		var side := normal * float(strand)
+		var sway := sin(clock * 21.0 + strand * 1.7) * radius * .29
+		var root := point - axis * radius * .5
+		var elbow := point - axis * span * .46 + side * (radius * .75 + sway)
+		var tip := point - axis * span * (1.0 - absf(strand) * .20) + side * radius * .64
+		canvas.draw_colored_polygon(PackedVector2Array([root, elbow + normal * radius * .33,
+			tip, elbow - normal * radius * .21]), VIOLET if strand == 0 else Color(LILAC, .72))
+		var particle := tip.lerp(elbow, fposmod(clock * 7.8 + strand * .64, 1.0)) + side * radius * .73
+		canvas.draw_rect(Rect2(particle.round(), Vector2.ONE * maxf(1, floorf(radius * .22))), Color(LILAC, .83))
+	_diamond(canvas, point, axis, radius, radius, radius * 1.77, INK)
+	_diamond(canvas, point, axis, radius * .66, radius * .91, radius * 1.19, LILAC)
+	_diamond(canvas, point + axis * radius * .13, axis, radius * .40, radius * .66, radius * .70, BRIGHT)
+
+
+static func shield_impact(canvas: CanvasItem, point: Vector2, age: float) -> void:
+	var progress := clampf(age / .32, 0, 1)
+	var opacity := 1.0 - progress
+	var travel := ease(progress, .48)
+	var ring := 5.0 + 22.0 * travel
+	for piece: int in range(3):
+		var angle := -.90 + piece * .86
+		canvas.draw_arc(point, ring, angle, angle + .44, 8, Color(LILAC, opacity), 1.8)
+	for spark: int in range(10):
+		var direction := Vector2.from_angle((spark - 4.5) * .29)
+		var reach := travel * (17 + (spark * 11) % 37)
+		var tip := (point + direction * reach + Vector2.DOWN * progress * progress * 11).round()
+		var tint := Color("#ffe5a1") if spark % 3 != 0 else LILAC
+		_diamond(canvas, tip, direction, maxf(1.0, 2.3 * opacity), 4.0 * opacity, 7.0 * opacity, Color(tint, opacity))
+	_diamond(canvas, point, Vector2.UP, 4.0 * opacity, 14.0 * opacity, 12.0 * opacity, Color("#fff3bd", opacity))
+
+
+static func seal_warning(canvas: CanvasItem, center: Vector2, radius: float, clock: float,
+		strength: float) -> void:
+	canvas.draw_arc(center, radius, 0, TAU, 36, Color(LILAC, .40 + strength * .46), 2.0)
+	for notch: int in range(4):
+		var angle := clock * -.67 + notch * TAU / 4
+		var inward := Vector2.from_angle(angle) * radius * lerpf(.78, .61, strength)
+		canvas.draw_arc(center, inward.length(), angle, angle + .42, 11, Color(LILAC, strength * .70), 2)
+		_diamond(canvas, (center + inward).round(), -inward.normalized(), 2, 5, 4, Color(BRIGHT, strength * .70))
+
+
+static func seal_burst(canvas: CanvasItem, center: Vector2, radius: float, progress: float) -> void:
+	var rise := smoothstep(0.0, .14, progress) * (1.0 - smoothstep(.28, .91, progress))
+	var core := center + Vector2(0, radius * .18)
+	for index: int in range(-3, 4):
+		var lean := index * .29
+		var axis := Vector2.UP.rotated(lean)
+		var height := radius * (.95 - absf(lean) * .20) * rise
+		var base := core + Vector2(index * radius * .085, 0)
+		var point := base + axis * height * .62
+		_diamond(canvas, point.round(), axis, radius * .19 * rise, height * .43, height * .66, INK)
+		_diamond(canvas, point.round(), axis, maxf(1.0, radius * .12 * rise),
+			height * .43, height * .62, VIOLET if index % 2 == 0 else LILAC)
+		var droplet := base + axis * (height * .61 + radius * progress * .20)
+		_diamond(canvas, droplet.round(), axis, radius * .045 * rise, 4 * rise, 5 * rise, Color(BRIGHT, rise))
+	_diamond(canvas, core, Vector2.UP, radius * .13 * rise, radius * .55 * rise,
+		radius * .14 * rise, Color(BRIGHT, rise))
+
+
+static func _diamond(canvas: CanvasItem, point: Vector2, axis: Vector2,
+		width: float, front: float, back: float, tint: Color) -> void:
+	if width < .1 or front + back < .1 or tint.a < .01:
+		return
+	var side := axis.orthogonal() * width
+	canvas.draw_colored_polygon(PackedVector2Array([point + axis * front, point + side,
+		point - axis * back, point - side]), tint)

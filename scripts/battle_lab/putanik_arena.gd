@@ -5,6 +5,25 @@ const CELLAR := preload("res://assets/battle_lab/backdrops/putanik-cellar-topdow
 const PUTANIK := preload("res://assets/battle_lab/fighters/putanik/front.png")
 const STAFF_UV := Vector2(.15, .15)
 const ROBE_ROWS := [0.0, .26, .58, .78, 1.0]
+const CAST_FLASH := .22
+
+var _release_at := -INF
+var _release_origin := Vector2.ZERO
+var _release_axis := Vector2.DOWN
+
+
+func stop() -> void:
+	_release_at = -INF
+	super.stop()
+
+
+func _launch(cue: Dictionary) -> void:
+	var kind: String = cue["kind"]
+	if kind == "aim" or kind == "ring":
+		_release_at = elapsed
+		_release_origin = Patterns.sources(cue, bounds, _radius(cue))[0]
+		_release_axis = _release_origin.direction_to(cue["target"]) if kind == "aim" else Vector2.DOWN
+	super._launch(cue)
 
 
 func _backdrop() -> Texture2D:
@@ -64,8 +83,13 @@ func _draw_enemy(cue: Dictionary) -> void:
 	var staff := _robe_point(STAFF_UV, feet + recoil, extent, casting)
 	if tint.a > 0.0:
 		draw_circle(staff, 15.0 + casting * 15.0, Color(Magic.LILAC, tint.a * (.07 + casting * .18)), true, -1.0, true)
-		if casting > .05:
-			Magic.seal(self, staff, 11.0 + casting * 9.0, _clock, tint.a * casting, release > .6)
+		if charge > .05:
+			Magic.charge(self, staff, _clock, tint.a * charge)
+		var cast_age := elapsed - _release_at
+		if cast_age < CAST_FLASH:
+			var progress := cast_age / CAST_FLASH
+			Magic.release(self, staff, Vector2.DOWN, 9.0, progress)
+			Magic.release(self, _release_origin, _release_axis, 13.0, progress)
 	if vanish > 0.0 and vanish < 1.0:
 		_draw_sparks(_enemy_spell_target(), vanish, 24, Magic.BRIGHT, Magic.LILAC)
 
@@ -78,8 +102,15 @@ func _robe_point(uv: Vector2, feet: Vector2, extent: Vector2, casting: float) ->
 
 func _draw_floor_hazards() -> void:
 	for hazard: Dictionary in hazards.areas:
-		var pulse := sin(clampf(inverse_lerp(float(hazard["start"]), float(hazard["end"]), elapsed), 0.0, 1.0) * PI)
-		_draw_magic_area(hazard, .7 + pulse * .3, false)
+		_draw_magic_area(hazard, 1.0, false)
+
+
+func _draw_knight() -> void:
+	super._draw_knight()
+	for hazard: Dictionary in hazards.areas:
+		if hazard.has("area_radius"):
+			var progress := clampf(inverse_lerp(float(hazard["start"]), float(hazard["end"]), elapsed), 0.0, 1.0)
+			Magic.seal_burst(self, hazard["center"], float(hazard["area_radius"]), progress)
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
@@ -87,34 +118,53 @@ func _draw_attack_cue(cue: Dictionary) -> void:
 		super._draw_attack_cue(cue)
 		return
 	var strength := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
-	_draw_magic_area(cue, .48 + .52 * strength, true)
+	_draw_magic_area(cue, strength, true)
 
 
 func _draw_magic_area(cue: Dictionary, strength: float, warning: bool) -> void:
 	if cue.has("area_radius"):
-		Magic.seal(self, cue["center"], float(cue["area_radius"]), _clock, strength, not warning)
+		if warning:
+			Magic.seal_warning(self, cue["center"], float(cue["area_radius"]), _clock, strength)
+		else:
+			draw_circle(cue["center"], float(cue["area_radius"]), Color(Magic.INK, .62))
+			draw_arc(cue["center"], float(cue["area_radius"]), 0, TAU, 36, Color(Magic.LILAC, .91), 2.2)
 		return
+	var reverse: bool = cue.get("reverse", false)
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, warning):
-		_draw_script_line(rect, strength, warning)
+		_draw_script_line(rect, strength, warning, reverse)
 	var gap: Array = cue["gap"]
 	for edge: float in gap:
 		var x := bounds.position.x + bounds.size.x * edge
 		draw_dashed_line(Vector2(x, bounds.position.y), Vector2(x, bounds.end.y),
-			Color("#e2c9ff84" if warning else "#e8ceffbf"), 1.5, 9)
+			Color("#e2c9ff8c" if warning else "#e8ceff70"), 1.5, 9)
 
 
-func _draw_script_line(rect: Rect2, strength: float, warning: bool) -> void:
-	var fill := Color(Magic.INK if warning else Magic.LILAC, strength * (.45 if warning else .52))
-	var edge := Color(Magic.LILAC if warning else Magic.BRIGHT, strength)
-	draw_rect(rect, fill)
-	draw_rect(rect, edge, false, 1.4 if warning else 2.3)
-	var slots := floori(rect.size.x / 24.0)
+func _draw_script_line(rect: Rect2, strength: float, warning: bool, reverse: bool) -> void:
+	var direction := -1.0 if reverse else 1.0
+	var front := rect.position.y if reverse else rect.end.y
+	var slots := maxi(1, floori(rect.size.x / 22.0))
+	if warning:
+		draw_rect(rect, Color(Magic.LILAC, .40 + strength * .41), false, 1.6)
+	else:
+		draw_rect(rect, Color(Magic.INK, .72))
+		draw_rect(rect, Color(Magic.LILAC, .72), false, 1.7)
+		draw_line(Vector2(rect.position.x, front), Vector2(rect.end.x, front), Magic.BRIGHT, 2.3)
+	var spacing := rect.size.x / slots
 	for index: int in slots:
-		var point := Vector2(rect.position.x + (index + .5) * rect.size.x / slots, rect.get_center().y)
-		var width := 4.0 + 2.0 * sin(_clock * 12.0 - index * .8)
-		var height := minf(8.0, rect.size.y * .32)
-		draw_polyline(PackedVector2Array([point + Vector2(-width, 0), point + Vector2(0, -height),
-			point + Vector2(width, 0), point + Vector2(0, height), point + Vector2(-width, 0)]), edge, 1.5)
+		var x := rect.position.x + (index + .5) * spacing
+		var tip := Vector2(x, front)
+		if warning:
+			var ruler := tip - Vector2.DOWN * direction * 8.0
+			draw_polyline(PackedVector2Array([ruler + Vector2(-4, -5 * direction), ruler,
+				ruler + Vector2(4, -5 * direction)]), Color(Magic.LILAC, .52 + strength * .41), 1.6)
+			continue
+		var depth := rect.size.y * (.44 + .27 * sin(_clock * 19.0 - index * 1.7))
+		var end := tip - Vector2.DOWN * direction * depth
+		var half_width := spacing * .38
+		var slope := Vector2(half_width * .43, -direction * depth * .58)
+		draw_colored_polygon(PackedVector2Array([tip - Vector2(half_width, direction * 3),
+			tip, tip + Vector2(half_width, -direction * 3), tip + slope, end]),
+			Magic.VIOLET if index % 2 == 0 else Color(Magic.LILAC, .86))
 
 
 func _draw_ink(bullet: Dictionary) -> void:

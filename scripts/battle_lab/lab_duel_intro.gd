@@ -24,7 +24,7 @@ const PUTANIK := [
 	preload("res://assets/battle_lab/fighters/putanik/recover.png"),
 ]
 const PUTANIK_ANCHORS := [.46, .50, .64, .53]
-const PUTANIK_STAFF := [Vector2(16, 20), Vector2(72, 16), Vector2(22, 27), Vector2(13, 22)]
+const PUTANIK_STAFF := [Vector2(16, 20), Vector2(52, 12), Vector2(23, 25), Vector2(13, 22)]
 const TAVERN := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const LAKE := preload("res://assets/battle_lab/backdrops/black-lake.webp")
 const LIBRARY := preload("res://assets/battle_lab/backdrops/library.webp")
@@ -41,8 +41,10 @@ const STAGES := [
 ]
 const CANVAS := Vector2(480, 270)
 const IDLE_TIME := 3.0
-const BRACE_TIME := IDLE_TIME + 0.32
+const BRACE_LEAD := .11
 const CONTACT_TIME := IDLE_TIME + 0.43
+const PUTANIK_FLIGHT := .24
+const PUTANIK_CONTACT := IDLE_TIME + .29 + PUTANIK_FLIGHT
 const FADE_START := IDLE_TIME + 1.08
 const BLACK_TIME := FADE_START + 1.15
 const REVEAL_START := BLACK_TIME + 0.12
@@ -74,7 +76,8 @@ func cancel() -> void:
 func _physics_process(delta: float) -> void:
 	var before := elapsed
 	elapsed += delta
-	if before < CONTACT_TIME and elapsed >= CONTACT_TIME:
+	var contact := _contact_time()
+	if before < contact and elapsed >= contact:
 		shield_contact.emit()
 	if before < BLACK_TIME and elapsed >= BLACK_TIME:
 		black_reached.emit()
@@ -98,7 +101,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, CANVAS), Color("#05091512"))
 
 	var attack_age := elapsed - IDLE_TIME
-	var hit_age := elapsed - CONTACT_TIME
+	var hit_age := elapsed - _contact_time()
 	var distance: float = scene["lunge"]
 	var lunge := distance * smoothstep(.225, .43, attack_age) * (1.0 - smoothstep(.57, 1.08, attack_age))
 	lunge -= 9.0 * sin(smoothstep(0.0, .225, attack_age) * PI)
@@ -117,11 +120,14 @@ func _draw() -> void:
 	var hero_frame := _knight_frame()
 	var shield_tip: Vector2 = KNIGHT_SHIELD[hero_frame]
 	var shield := hero_feet + (shield_tip - Sprites.FEET) * hero_scale
+	var impact := shield
 	match place:
 		Place.LIBRARY:
 			_draw_spider(enemy_feet, shield, hit_age)
 		Place.CELLAR:
-			_draw_putanik(enemy_feet, shield, hit_age)
+			var guard_tip: Vector2 = KNIGHT_SHIELD[Sprites.Pose.SWING]
+			impact = Vector2(float(scene["knight_x"]) - 4.0, floor_y) + (guard_tip - Sprites.FEET) * hero_scale
+			_draw_putanik(enemy_feet, impact, hit_age)
 		_:
 			var enemy_frames: SpriteFrames = scene["enemy"]
 			var attacking := attack_age >= 0.0
@@ -132,7 +138,11 @@ func _draw() -> void:
 			_draw_fighter(enemy, enemy_feet, enemy_scale, .64 if attacking and frame == 1 else .50, Color.WHITE)
 			_draw_lash(enemy_feet + Vector2(scene["strike_origin"]), shield, attack_age)
 	_draw_knight(hero_feet, hero_scale, hero_frame)
-	_draw_sparks(shield, hit_age)
+	if place == Place.CELLAR:
+		if hit_age >= 0.0 and hit_age < .32:
+			Magic.shield_impact(self, impact, hit_age)
+	else:
+		_draw_sparks(shield, hit_age)
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(bounds, Color(0, 0, 0, smoothstep(FADE_START, BLACK_TIME, elapsed)))
 
@@ -146,12 +156,17 @@ func _attack_frame(frames: SpriteFrames, age: float) -> int:
 	return last
 
 
+func _contact_time() -> float:
+	return PUTANIK_CONTACT if place == Place.CELLAR else CONTACT_TIME
+
+
 func _knight_frame() -> int:
-	if elapsed < BRACE_TIME:
+	var contact := _contact_time()
+	if elapsed < contact - BRACE_LEAD:
 		return Sprites.Pose.IDLE
-	if elapsed < CONTACT_TIME - .03:
+	if elapsed < contact - .03:
 		return Sprites.Pose.WINDUP
-	if elapsed < CONTACT_TIME + .24:
+	if elapsed < contact + .24:
 		return Sprites.Pose.SWING
 	return Sprites.Pose.RECOVERY
 
@@ -183,9 +198,9 @@ func _draw_spider(feet: Vector2, shield: Vector2, age: float) -> void:
 
 func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
 	var pose := Sprites.Pose.IDLE
-	if age >= -.43 and age < -.15:
+	if elapsed >= IDLE_TIME and age < -PUTANIK_FLIGHT:
 		pose = Sprites.Pose.WINDUP
-	elif age >= -.15 and age < .29:
+	elif age >= -PUTANIK_FLIGHT and age < .29:
 		pose = Sprites.Pose.SWING
 	elif age >= .29:
 		pose = Sprites.Pose.RECOVERY
@@ -199,13 +214,14 @@ func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
 	var staff := top + staff_tip * sprite_size / texture.get_size()
 	_draw_fighter(texture, feet, visual_scale, anchor, Color.WHITE)
 	if pose == Sprites.Pose.WINDUP:
-		Magic.seal(self, staff, 13, elapsed, smoothstep(-.43, -.15, age), false)
-	elif pose == Sprites.Pose.SWING:
-		var point := staff.lerp(shield, smoothstep(-.15, 0.0, age))
-		var opacity := 1.0 - smoothstep(.03, .29, age)
-		Magic.bolt(self, point, staff.direction_to(shield), 10, elapsed, opacity)
-		if age >= 0.0:
-			Magic.seal(self, shield, lerpf(12.0, 28.0, age / .29), elapsed, opacity, true)
+		Magic.charge(self, staff, elapsed, smoothstep(IDLE_TIME, PUTANIK_CONTACT - PUTANIK_FLIGHT, elapsed))
+	elif pose == Sprites.Pose.SWING and age < 0.0:
+		var flight := inverse_lerp(-PUTANIK_FLIGHT, 0.0, age)
+		var axis := staff.direction_to(shield)
+		var point := staff.lerp(shield - axis * 9.0, flight)
+		if flight < .63:
+			Magic.release(self, staff, axis, 8.0, flight / .63)
+		Magic.bolt(self, point, axis, 9.0, elapsed, lerpf(17.0, 48.0, smoothstep(0.0, .48, flight)))
 
 
 func _draw_fighter(texture: Texture2D, feet: Vector2, visual_scale: Vector2, anchor: float, tint: Color) -> void:

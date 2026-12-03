@@ -6,6 +6,7 @@ const KnightArt := preload("res://scripts/battle_lab/inkling_knight_art.gd")
 const FloodMap := preload("res://scripts/battle_lab/lab_flood_map.gd")
 const Lake := preload("res://scripts/battle_lab/lab_lake_attacks.gd")
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
+const InkDrop := preload("res://scripts/battle_lab/lab_ink_drop.gd")
 const FIELD_TOP := 170.0
 const FIELD_WIDTH := 844.0
 const BOSS_FEET := Vector2(558, 210)
@@ -72,9 +73,9 @@ func _draw() -> void:
 	var pose := projection.enemy_pose()
 	if projection.animation == "phase_in":
 		pose = &"recovery"
-	var foot := BOSS_FEET
+	var target := BOSS_FEET - Vector2(12, 72)
 	if projection.boss_art != null:
-		foot = projection.boss_art.draw_actor(self, BOSS_FEET, BOSS_HEIGHT, pose, projection.animation,
+		target = projection.boss_art.draw_actor(self, BOSS_FEET, BOSS_HEIGHT, pose, projection.animation,
 			projection.progress, _clock, projection.defense_motion())
 
 	draw_set_transform(_field_offset(), 0.0, Vector2.ONE * _field_scale())
@@ -93,7 +94,6 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 	var hero_feet := _screen_position(_visual_feet)
-	var target := foot - Vector2(12, 72)
 	var aim := clampf(Vector2.UP.angle_to(hero_feet.direction_to(target)) * .67, -.94, .94)
 	var firing := projection.animation == "strike"
 	var launch := projection.impact_fraction() * .54
@@ -131,12 +131,15 @@ func _draw_bank_edges() -> void:
 
 
 func _draw_bullet(bullet: Dictionary) -> void:
-	if projection != null:
-		var at: Vector2 = bullet["position"]
-		var velocity: Vector2 = bullet["velocity"]
-		var radius := float(bullet["radius"])
-		draw_line(at - velocity.normalized() * (radius + 7.0), at, Color("#af68da5c"), radius * .91, true)
-	super._draw_bullet(bullet)
+	if projection == null:
+		super._draw_bullet(bullet)
+		return
+	var at: Vector2 = bullet["position"]
+	var velocity: Vector2 = bullet["velocity"]
+	var radius := float(bullet["radius"])
+	InkDrop.draw(self, at, velocity, radius, .12 * sin(_clock * 13.0 + at.x * .13))
+	if hitboxes:
+		draw_arc(at, radius, 0.0, TAU, 18, Color.CORAL if bullet["blockable"] else Color.RED, 1.0)
 
 
 func _draw_hazard(area: Dictionary) -> void:
@@ -214,7 +217,7 @@ func _draw_sword_wave(hero_feet: Vector2, target: Vector2, aim: float, launch: f
 		var direction := tip.direction_to(target)
 		var tail := point - direction * lerpf(23.0, 60.0, flow)
 		var weight := 9.0 if projection.powered else 6.0
-		AttackShadows.shadow(self, hero_feet.lerp(target + Vector2(12, 72), progress) + Vector2(4, 9), weight * 2.3)
+		AttackShadows.shadow(self, hero_feet.lerp(BOSS_FEET, progress) + Vector2(4, 9), weight * 2.3)
 		draw_line(tail, point, Color(GOLD, .38), weight * 1.7, true)
 		draw_line(tail.lerp(point, .32), point, FLASH, 2.2, true)
 		draw_arc(point, 19.0, direction.angle() - 1.28, direction.angle() + 1.28, 29, FLASH, weight * .52, true)

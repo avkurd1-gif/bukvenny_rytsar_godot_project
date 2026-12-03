@@ -6,6 +6,9 @@ const IDLE_HEIGHT := 116.0
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const GOLD := Color("#ffd487")
 const VIOLET := Color("#db8dfe")
+const CORE_ANCHORS := [Vector2(95, 114), Vector2(96, 114), Vector2(96, 111), Vector2(95, 116)]
+const CORE_SHAPE := [Vector2(-7, 1), Vector2(-4, -2), Vector2(-1, -3), Vector2(2, -2),
+	Vector2(5, -2), Vector2(7, 1), Vector2(3, 3), Vector2(-3, 3)]
 
 var stage := 0
 var tentacles := 3
@@ -42,16 +45,27 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 		Water.bubbles(canvas, water, 52.0, clock, motion.x * .58 + motion.y * .92)
 	if pose == &"down":
 		scale.y *= lerpf(1.0, .26, smoothstep(.10, .65, progress))
-	_draw_body(canvas, _frame(pose), Sprites.destination(center, scale), tint)
+	var frame := _frame(pose)
+	var body := Sprites.destination(center, scale)
+	_draw_body(canvas, frame, body, tint)
 	if animation == "phase_in" and stage == 1:
 		var water := feet + Vector2(0, -height_scale * .10)
 		Water.bubbles(canvas, water - Vector2(32, 0), 33.0, clock, sin(progress * PI))
 		Water.bubbles(canvas, water + Vector2(29, 5), 41.0, clock + .22, sin(progress * PI))
 	if stage == 0:
 		_draw_arm_count(canvas, center, height_scale, tint)
-	elif stage == 2:
-		_core(canvas, center + Vector2(height_scale * .02, -height_scale * .54), animation, progress, clock, pose, motion.y, tint.a)
-	return center
+	if stage < 2:
+		return center - Vector2(height_scale * .071, height_scale * .426)
+	var texel := body.size / Sprites.TILE
+	var anchor: Vector2 = CORE_ANCHORS[frame]
+	var core := body.position + anchor * texel
+	if animation == "victory":
+		_dissolve_core(canvas, core, texel, progress, tint.a)
+	else:
+		var pulse := .86 + .13 * sin(clock * 8.0) + motion.dot(Vector2(.20, .24))
+		var reveal := smoothstep(.38, .95, progress) if animation == "phase_in" else 1.0
+		_draw_core(canvas, core, texel * pulse, GOLD if pose == &"hit" else VIOLET, reveal * tint.a)
+	return core
 
 
 func _frame(pose: StringName) -> int:
@@ -94,25 +108,33 @@ func _draw_arm_count(canvas: CanvasItem, center: Vector2, height: float, tint: C
 		canvas.draw_line(point - Vector2(3, 0), point + Vector2(3, 0), Color(VIOLET, tint.a), 3)
 
 
-func _core(canvas: CanvasItem, point: Vector2, animation: String, progress: float, clock: float,
-		pose: StringName, firing: float, opacity: float) -> void:
+func _draw_core(canvas: CanvasItem, point: Vector2, texel: Vector2, color: Color, opacity: float) -> void:
 	if opacity <= 0.0:
 		return
-	var radius := 7.0 + 1.5 * sin(clock * 8.0)
-	radius += firing * 4.0 + (2.0 if pose == &"windup" else 0.0)
-	var color := GOLD if animation == "victory" or pose == &"hit" else VIOLET
-	canvas.draw_circle(point, radius + 5.0, Color(color, opacity * .24))
-	canvas.draw_arc(point, radius + 2.0, 0.0, TAU, 12, Color(color, opacity), 2)
-	var diamond := PackedVector2Array([point + Vector2.UP * radius, point + Vector2.RIGHT * radius,
-		point + Vector2.DOWN * radius, point + Vector2.LEFT * radius])
-	canvas.draw_colored_polygon(diamond, Color(color, opacity))
-	canvas.draw_rect(Rect2(point.round() - Vector2.ONE * 2, Vector2.ONE * 4), Color("#f9e3ff", opacity))
-	if animation == "victory":
-		for index: int in range(7):
-			var ray := Vector2.from_angle(index * TAU / 7.0)
-			var bend := point + ray * 17.0 + ray.orthogonal() * (3 + index % 4)
-			var end := bend + ray * (12.0 + progress * 35.0)
-			canvas.draw_polyline(PackedVector2Array([point, bend, end]), Color(GOLD, opacity), 2)
+	var glow := PackedVector2Array()
+	var seam := PackedVector2Array()
+	for offset: Vector2 in CORE_SHAPE:
+		glow.append(point + offset * texel * 1.62)
+		seam.append(point + offset * texel)
+	canvas.draw_colored_polygon(glow, Color(color, opacity * .29))
+	canvas.draw_colored_polygon(seam, Color(color, opacity * .86))
+	canvas.draw_line(point + Vector2(-4, .4) * texel, point + Vector2(3, -.9) * texel,
+		Color("#fff0e7", opacity * .83), maxf(.6, texel.y * 1.2))
+
+
+func _dissolve_core(canvas: CanvasItem, core: Vector2, texel: Vector2, progress: float, opacity: float) -> void:
+	var flash := 1.0 - smoothstep(.06, .37, progress)
+	_draw_core(canvas, core, texel * lerpf(.48, 1.4, flash), GOLD, flash * opacity)
+	if progress >= .55:
+		return
+	for index: int in range(12):
+		var spark := clampf((progress - index * .005) / .48, 0.0, 1.0)
+		var spread := sin(index * 2.41) * lerpf(8.0, 32.0, spark)
+		var drift := Vector2(spread, sin(index * 1.9) * 7.0 + spark * 15.0) * texel
+		var point := (core + drift).round()
+		var size := Vector2(1 + index % 3, 1) * texel
+		var alpha := smoothstep(0.0, .13, spark) * (1.0 - spark) * opacity
+		canvas.draw_rect(Rect2(point, size), Color(GOLD, alpha))
 
 
 func _ripples(canvas: CanvasItem, point: Vector2, progress: float, color: Color) -> void:

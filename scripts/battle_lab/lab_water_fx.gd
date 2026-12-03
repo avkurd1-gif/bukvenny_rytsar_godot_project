@@ -1,5 +1,7 @@
 extends RefCounted
 
+const InkDrop := preload("res://scripts/battle_lab/lab_ink_drop.gd")
+const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const FOAM := Color("#d9a1f2")
 
 
@@ -26,10 +28,15 @@ static func splash(canvas: CanvasItem, origin: Vector2, axis: Vector2, width: fl
 	_ripple(canvas, origin, Vector2(radius, radius * .34), Color(FOAM, (1.0 - progress) * .74))
 	for index: int in range(9):
 		var ray := axis.rotated((index - 4.0) * .52)
-		var spread := 8.0 + (index * 11) % 19
-		var point := origin + ray * progress * spread - Vector2(0, sin(progress * PI) * (5 + index % 4 * 3))
-		var tint := FOAM if index % 3 == 0 else Color("#a45bbe")
-		canvas.draw_rect(Rect2(point.round(), Vector2(2 + index % 2, 2)), Color(tint, .93 * (1.0 - progress)))
+		var reach := 9.0 + (index * 11) % 21
+		var arc := 6.0 + index % 4 * 3.8
+		var ground := origin + ray * progress * reach
+		var point := ground + Vector2.UP * sin(progress * PI) * arc
+		var direction := ray * reach + Vector2.UP * cos(progress * PI) * PI * arc
+		var size := (1.55 + index % 3 * .55) * lerpf(1.0, .66, progress)
+		var opacity := 1.0 - smoothstep(.47, 1.0, progress)
+		AttackShadows.shadow(canvas, ground + Vector2(1.5, 1), size, opacity * .40)
+		InkDrop.draw(canvas, point, direction, size, .08, opacity)
 
 
 static func _ripple(canvas: CanvasItem, center: Vector2, radius: Vector2, tint: Color) -> void:

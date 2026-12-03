@@ -3,14 +3,9 @@ extends "res://scripts/battle_lab/lab_arena.gd"
 const COURTYARD := preload("res://assets/battle_lab/inkling_duel/courtyard.webp")
 const KnightArt := preload("res://scripts/battle_lab/inkling_knight_art.gd")
 const InklingArt := preload("res://scripts/battle_lab/inkling_creature_art.gd")
+const InkDrop := preload("res://scripts/battle_lab/lab_ink_drop.gd")
 const ORIGIN := Vector2(91, 147)
 const CUE_COLOR := Color("#d5a2f5")
-const INK_CORE := Color("#241833")
-const DROP_OUTLINE := [
-	Vector2(.98, 0), Vector2(.73, .47), Vector2(.32, .76), Vector2(-.16, .79),
-	Vector2(-.66, .53), Vector2(-1.65, .04), Vector2(-.74, -.51),
-	Vector2(-.25, -.78), Vector2(.28, -.75), Vector2(.74, -.43),
-]
 const FLASH := Color("#fff0b6")
 const SHOT_HIT := .73
 
@@ -243,22 +238,10 @@ func _draw_ink(bullet: Dictionary) -> void:
 	var point: Vector2 = bullet["position"]
 	var speed: Vector2 = bullet["velocity"]
 	var axis := speed.normalized() if not speed.is_zero_approx() else Vector2.DOWN
-	var side := axis.orthogonal()
 	var radius := float(bullet["radius"])
-	var vertices := PackedVector2Array()
-	var sheen := PackedVector2Array()
 	var flex := .12 * sin(_clock * 14.0 + point.x * .02)
-	for vertex: Vector2 in DROP_OUTLINE:
-		var slip := maxf(-vertex.x, 0.0) * flex
-		var pixel := (point + radius * (vertex.x * axis + (vertex.y + slip) * side)).round()
-		vertices.append(pixel)
-		sheen.append(point.lerp(pixel, .68).round() - side * radius * .10)
-	draw_colored_polygon(vertices, INK_CORE)
-	draw_colored_polygon(sheen, Color("#5d3178"))
-	draw_polyline(PackedVector2Array([vertices[6], vertices[7], vertices[8], vertices[9]]), Color("#b17ed3"), 1.8)
-	var gleam := (point + axis * radius * .31 - side * radius * .36).round()
-	draw_rect(Rect2(gleam, Vector2(3, 2)), Color("#e8c6f4"))
-	var wake := (point - axis * (radius * 2.02) + side * radius * flex * 1.5).round()
+	InkDrop.draw(self, point, axis, radius, flex)
+	var wake := (point - axis * (radius * 2.02) + axis.orthogonal() * radius * flex * 1.5).round()
 	draw_circle(wake, maxf(1.25, radius * .15), Color("#9145ae82"))
 
 

@@ -19,6 +19,7 @@ var walk := Vector2.ZERO
 var show_tracks := true
 var _clock := 0.0
 var _move_speed := 0.0
+var _origin := ORIGIN
 var _art := KnightArt.new()
 var _spell_from := Vector2.ZERO
 var _spell_to := Vector2.ZERO
@@ -28,6 +29,8 @@ var _spell_aim := 0.0
 func reset_view(config: Dictionary) -> void:
 	stop()
 	settings = config["arena"]
+	var location: Array = settings.get("view_origin", [ORIGIN.x, ORIGIN.y])
+	_origin = Vector2(float(location[0]), float(location[1]))
 	_move_speed = float(config["hero"]["speed"])
 	bounds = Rect2(0, 0, float(settings["width"]), float(settings["height"]))
 	knight.setup(config["hero"], config["shield"], Patterns.point(settings["spawn"], bounds))
@@ -43,10 +46,10 @@ func reset_view(config: Dictionary) -> void:
 
 
 func prepare_spell() -> void:
-	_spell_to = _enemy_feet() + Vector2(0, -39)
+	_spell_to = _enemy_spell_target()
 	var heading := knight.position.direction_to(_spell_to)
 	_spell_aim = clampf(Vector2.UP.angle_to(heading) * .67, -.94, .94)
-	_spell_from = _art.tip_at(ORIGIN + knight.position, KnightArt.RELEASE, _spell_aim) - ORIGIN
+	_spell_from = _art.tip_at(_origin + knight.position, KnightArt.RELEASE, _spell_aim) - _origin
 	spell_progress = 0.0
 	walk = Vector2.ZERO
 
@@ -71,19 +74,20 @@ func _process(delta: float) -> void:
 	var zoom := 0.0
 	if spell_progress >= 0.0:
 		zoom = sin(clampf(spell_progress, 0.0, 1.0) * PI) * .055
-	pivot_offset = ORIGIN + (knight.position + _enemy_feet()) * .5 - Vector2(0, 28)
+	pivot_offset = _origin + (knight.position + _enemy_feet()) * .5 - Vector2(0, 28)
 	scale = Vector2.ONE * (1.0 + zoom)
 	queue_redraw()
 
 
 func _draw() -> void:
-	draw_texture_rect(COURTYARD, Rect2(Vector2.ZERO, size), false)
+	draw_texture_rect(_backdrop(), Rect2(Vector2.ZERO, size), false)
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#050a1440"))
 	_draw_air()
 	if settings.is_empty():
 		return
-	draw_set_transform(ORIGIN)
+	draw_set_transform(_origin)
 	_draw_edges()
+	_draw_floor_hazards()
 	for cue: Dictionary in cues:
 		if cue.get("announced", false):
 			if show_tracks:
@@ -120,6 +124,18 @@ func _enemy_feet() -> Vector2:
 	return Vector2(bounds.get_center().x, 13.0)
 
 
+func _backdrop() -> Texture2D:
+	return COURTYARD
+
+
+func _enemy_spell_target() -> Vector2:
+	return _enemy_feet() + Vector2(0, -39)
+
+
+func _draw_floor_hazards() -> void:
+	pass
+
+
 func _draw_enemy(cue: Dictionary) -> void:
 	var foot := _enemy_feet()
 	var fraction := smoothstep(0.0, .85, spawn_progress)
@@ -142,8 +158,8 @@ func _draw_knight() -> void:
 	if knight.invulnerability > 0.0 and floori(knight.invulnerability * 16.0) % 2 == 0:
 		pigment.a = .5
 	_shadow(foot + Vector2(0, 2), Vector2(29, 9), Color("#070d19ce"))
-	_art.render(self, ORIGIN + foot, pigment, spell_progress, _spell_aim)
-	draw_set_transform(ORIGIN)
+	_art.render(self, _origin + foot, pigment, spell_progress, _spell_aim)
+	draw_set_transform(_origin)
 
 
 func _shadow(point: Vector2, radius: Vector2, tint: Color) -> void:
@@ -230,7 +246,7 @@ func _draw_ink(bullet: Dictionary) -> void:
 func _draw_spell() -> void:
 	if spell_progress < KnightArt.RELEASE:
 		var charge := spell_progress / KnightArt.RELEASE
-		var tip := _art.tip_at(ORIGIN + knight.position, spell_progress, _spell_aim) - ORIGIN
+		var tip := _art.tip_at(_origin + knight.position, spell_progress, _spell_aim) - _origin
 		_draw_sparks(tip, 1.0 - charge, 14, GOLD, FLASH)
 		draw_circle(tip, 8.0 + charge * 10, Color(FLASH, charge * .20), true, -1.0, true)
 	elif spell_progress < SHOT_HIT:

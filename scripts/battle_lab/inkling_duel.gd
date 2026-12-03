@@ -8,8 +8,10 @@ const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
 const Source := preload("res://scripts/word_manager.gd")
 const DATA := "res://data/battle_lab/inkling_duel.json"
+const WEB_DATA := "res://data/battle_lab/webweaver_duel.json"
 const SHOT := preload("res://assets/battle_lab/sfx/gold.wav")
 const FIRE := preload("res://assets/battle_lab/sfx/ink.wav")
+const WEB := preload("res://assets/battle_lab/sfx/web.wav")
 const SHIELD_CLANG := preload("res://assets/battle_lab/sfx/lake-impact.wav")
 const WIN := preload("res://assets/battle_lab/sfx/victory.wav")
 const SELECT := preload("res://assets/battle_lab/sfx/select.wav")
@@ -19,6 +21,8 @@ enum State { INTRO, WORD, SHOT, REVEAL, DODGE, SETTLE, WON, LOST }
 const VIEW_SIZE := Vector2i(1024, 576)
 const SHOT_TIME := 1.18
 const IMPACT_TIME := SHOT_TIME * Arena.SHOT_HIT
+
+@export var location: Intro.Place = Intro.Place.TAVERN
 
 @onready var arena: Arena = $Arena
 @onready var hud: HUD = $HUD
@@ -47,13 +51,17 @@ func _ready() -> void:
 	var window := get_window()
 	window.content_scale_size = VIEW_SIZE
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	config = JSON.parse_string(FileAccess.get_file_as_string(DATA))
+	var path := WEB_DATA if location == Intro.Place.LIBRARY else DATA
+	config = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var lab_config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/battle_lab/balance.json"))
 	_settings = {"arena": config["arena"], "hero": config["hero"], "shield": lab_config["shield"], "timing": lab_config["timing"]}
 	var source := Source.new()
 	source.load_database()
 	var available: Array[String] = []
-	words.setup(lab_config["words"], source.get_words_for_letters(available))
+	var word_settings: Dictionary = lab_config["words"]
+	if config.has("opening"):
+		word_settings["opening"] = config["opening"]
+	words.setup(word_settings, source.get_words_for_letters(available))
 	hud.build()
 	hud.answered.connect(answer)
 	hud.restarted.connect(restart)
@@ -86,7 +94,7 @@ func restart() -> void:
 	hud.show_for_intro()
 	_enter(State.INTRO)
 	_refresh()
-	intro.play()
+	intro.play(location)
 
 
 func _reveal_arena() -> void:
@@ -163,7 +171,7 @@ func _begin_wave() -> void:
 	var standing := arena.knight.position
 	arena.start(_settings, attack, {"speed": speed_multiplier()}, float(phase_data["duration"]), false)
 	arena.knight.position = standing
-	arena.show_tracks = _first_word
+	arena.show_tracks = _first_word or location == Intro.Place.LIBRARY
 	_last_fire = -1.0
 	hud.show_defense()
 	_enter(State.DODGE)
@@ -172,7 +180,7 @@ func _begin_wave() -> void:
 
 func _volley_fired(at: float) -> void:
 	if at - _last_fire > 0.25:
-		_play(audio, FIRE)
+		_play(audio, WEB if location == Intro.Place.LIBRARY else FIRE)
 		_last_fire = at
 
 
@@ -215,7 +223,7 @@ func _ask() -> void:
 func _won() -> void:
 	arena.stop()
 	_play(audio, WIN)
-	hud.show_result("Кляксёныш повержен", correct, _total_words(), mistakes, hits)
+	hud.show_result(config.get("victory", "Кляксёныш повержен"), correct, _total_words(), mistakes, hits)
 	_enter(State.WON)
 
 

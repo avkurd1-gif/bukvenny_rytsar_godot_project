@@ -10,6 +10,7 @@ const BossArt := preload("res://scripts/battle_lab/lab_boss_art.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
 const Inkling := preload("res://scripts/battle_lab/inkling_duel.gd")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
+const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
 const DictionarySource := preload("res://scripts/word_manager.gd")
 const BALANCE := "res://data/battle_lab/balance.json"
 const SFX := {
@@ -80,8 +81,11 @@ func _ready() -> void:
 		view.mode_pick.select(1)
 	elif args.has("--battle-lab-inkling"):
 		start_inkling.call_deferred()
+	elif args.has("--battle-lab-webweaver"):
+		start_webweaver.call_deferred()
 	view.start_requested.connect(start_run)
 	view.inkling_requested.connect(start_inkling)
+	view.webweaver_requested.connect(start_webweaver)
 	view.boss_requested.connect(start_boss)
 	view.boss_restart_phase_requested.connect(restart_boss_phase)
 	view.boss_next_phase_requested.connect(force_next_boss_phase)
@@ -133,9 +137,17 @@ func _fit_window() -> void:
 
 
 func start_inkling() -> void:
+	_open_duel(INKLING_DUEL)
+
+
+func start_webweaver() -> void:
+	_open_duel(WEBWEAVER_DUEL)
+
+
+func _open_duel(scene: PackedScene) -> void:
 	open_menu()
 	view.hide()
-	inkling = INKLING_DUEL.instantiate()
+	inkling = scene.instantiate()
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)
 	_fit_window()
@@ -227,7 +239,7 @@ func start_boss(settings: Dictionary) -> void:
 		_fit_window()
 		view.hide()
 		view.process_mode = Node.PROCESS_MODE_DISABLED
-		intro.play(true)
+		intro.play(Intro.Place.LAKE)
 
 
 func _reveal_boss() -> void:

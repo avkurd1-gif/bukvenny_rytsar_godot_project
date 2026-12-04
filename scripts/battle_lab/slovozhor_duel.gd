@@ -7,6 +7,7 @@ const Arena := preload("res://scripts/battle_lab/slovozhor_arena.gd")
 const HUD := preload("res://scripts/battle_lab/slovozhor_hud.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
 const Art := preload("res://scripts/battle_lab/slovozhor_art.gd")
+const Ruins := preload("res://scripts/battle_lab/slovozhor_ruins_attacks.gd")
 const Letters := preload("res://scripts/battle_lab/slovozhor_letters.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
 const Source := preload("res://scripts/word_manager.gd")
@@ -54,6 +55,7 @@ var _pickup_resume_at := 0.0
 var _strike_landed := false
 var _round_number := 0
 var _attack_count := 0
+var _attack_taught := false
 var _practice_credit := 0
 var _epilogue_index := 0
 
@@ -84,7 +86,8 @@ func _ready() -> void:
 	hud.epilogue_advanced.connect(_advance_epilogue)
 	arena.hit.connect(_hit)
 	arena.completed.connect(_wave_complete)
-	arena.volley_fired.connect(func(_at: float) -> void: _play(audio, BOLT))
+	arena.first_attack_announced.connect(_teach_attack)
+	arena.ruins_impact.connect(_ruins_impact)
 	add_child(intro)
 	intro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	intro.shield_contact.connect(_play.bind(impact, SHIELD))
@@ -106,6 +109,7 @@ func restart() -> void:
 	hits = 0
 	_round_number = 0
 	_attack_count = 0
+	_attack_taught = false
 	_epilogue_index = 0
 	_practice_credit = 0
 	for index: int in phase:
@@ -114,6 +118,7 @@ func restart() -> void:
 	boss_health = _hp_for_words()
 	letters.pickups.clear()
 	arena.reset_view(_settings)
+	arena.set_armor(_armor_loss(), false)
 	arena.clear_word_fx()
 	hud.hide_epilogue()
 	hud.hide_template()
@@ -285,15 +290,16 @@ func _strike() -> void:
 		_strike_landed = true
 		boss_health = _hp_for_words()
 		arena.flare = 1.0
+		arena.set_armor(_armor_loss(), true)
 		_play(impact, GOLD)
 		_refresh()
 	if _time < SHOT_TIME:
 		return
 	arena.spell_progress = -1.0
-	if phase_words == _goal():
-		_end_phase()
-	elif phase == 0:
+	if phase == 0:
 		_counterattack()
+	elif phase_words == _goal():
+		_end_phase()
 	else:
 		_ask()
 
@@ -312,6 +318,7 @@ func _end_phase() -> void:
 		phase_words = 0
 		_round_number = 0
 		_attack_count = 0
+		_attack_taught = false
 		arena.gesture = Art.Gesture.SHIFT
 		arena.gesture_progress = 0.0
 		var title := String(config["phases"][phase]["name"])
@@ -327,15 +334,31 @@ func _counterattack() -> void:
 
 
 func _start_attack() -> void:
-	arena.begin_pattern(_settings, config["phases"][phase], _attack_count == 0)
+	arena.begin_pattern(_settings, config["phases"][phase], not _attack_taught)
 	_attack_count += 1
 
 
 func _wave_complete(_clean: bool) -> void:
 	if state == State.DODGE:
-		_ask()
+		if phase_words == _goal():
+			_end_phase()
+		else:
+			_ask()
 	elif state == State.COLLECT:
 		_start_attack()
+
+
+func _teach_attack(kind: String) -> void:
+	_attack_taught = true
+	match kind:
+		Ruins.SLAB: hud.show_attack_hint("Когда тень замрёт, выйди из-под плиты")
+		Ruins.RIFT: hud.show_attack_hint("Ищи проход между волнами камней")
+		Ruins.INTERCEPT: hud.show_attack_hint("Обойди букву, к которой тянется нить")
+
+
+func _ruins_impact(kind: String) -> void:
+	hud.clear_attack_hint()
+	_play(audio, DECOY if kind == Ruins.INTERCEPT else SHIELD)
 
 
 func _hit(damage: int) -> void:
@@ -416,7 +439,11 @@ func _total_words() -> int:
 
 
 func _hp_for_words() -> int:
-	return roundi(float(config["boss_hp"]) * (1.0 - float(solved + _practice_credit) / _total_words()))
+	return roundi(float(config["boss_hp"]) * (1.0 - _armor_loss()))
+
+
+func _armor_loss() -> float:
+	return float(solved + _practice_credit) / _total_words()
 
 
 func _play(player: AudioStreamPlayer, stream: AudioStream) -> void:

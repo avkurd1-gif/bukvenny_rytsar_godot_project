@@ -11,11 +11,13 @@ const CRIMSON := Color("#f0a08d")
 var _enemy_hp: Label
 var _enemy_meter: ProgressBar
 var _hint: Label
+var _wave_caption: Label
 var _correction: Label
 var _template := false
 var _slots: Array[String] = []
 var _lit: Dictionary = {}
 var _normal_hint := ""
+var _attack_hint := ""
 var _comic: Control
 var _comic_title: Label
 var _comic_body: Label
@@ -51,6 +53,9 @@ func build() -> void:
 	_hint = _label("", 18, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	_place(_hint, Rect2(245, 532, 735, 34))
 	_hint.hide()
+	_wave_caption = _wave.get_child(1) as Label
+	_wave.position.x = 267
+	_wave.size.x = 490
 	_make_comic()
 
 
@@ -108,6 +113,7 @@ func allow_collection(hint: String) -> void:
 
 func show_settle() -> void:
 	super.show_settle()
+	_attack_hint = ""
 	_letters.hide()
 	if _hint != null:
 		_hint.hide()
@@ -118,6 +124,22 @@ func show_settle() -> void:
 func show_defense() -> void:
 	super.show_defense()
 	_correction.hide()
+	_wave_caption.text = "УКЛОНЯЙСЯ"
+
+
+func show_attack_hint(hint: String) -> void:
+	_attack_hint = hint
+	if _wave.visible:
+		_wave_caption.text = hint
+	elif _hint.text == _normal_hint:
+		_hint.text = hint
+
+
+func clear_attack_hint() -> void:
+	_wave_caption.text = "УКЛОНЯЙСЯ"
+	if _hint.visible and _hint.text == _attack_hint:
+		_set_hint(_normal_hint)
+	_attack_hint = ""
 
 
 func show_pickup_pause() -> void:
@@ -127,6 +149,8 @@ func show_pickup_pause() -> void:
 
 func restore_collection_hint() -> void:
 	_set_hint(_normal_hint)
+	if not _attack_hint.is_empty():
+		_hint.text = _attack_hint
 
 
 func hide_template() -> void:

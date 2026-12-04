@@ -103,10 +103,7 @@ func advance(real_delta: float, axis: Vector2, shield_held: bool) -> void:
 			continue
 		if not cue.get("announced", false):
 			cue["announced"] = true
-			if cue["kind"] == "aim":
-				cue["target"] = knight.position
-			elif Hazards.accepts(cue["kind"]):
-				Hazards.lock(cue, bounds, knight.position)
+			_lock_cue(cue)
 			if cue["kind"] != "flood":
 				volley_warned.emit(float(cue["at"]))
 		if elapsed >= float(cue["at"]):
@@ -116,7 +113,7 @@ func advance(real_delta: float, axis: Vector2, shield_held: bool) -> void:
 				volley_fired.emit(elapsed)
 	hazards.expired(elapsed)
 	for area: Dictionary in hazards.areas:
-		if Hazards.contains(area, bounds, elapsed, knight.position, knight.radius):
+		if _hazard_hits(area):
 			_contact(false, int(area["damage"]))
 			if not active:
 				return
@@ -164,6 +161,17 @@ func _repeat_wave() -> void:
 		cue["at"] += restart_at
 	_wave_end = restart_at + duration
 	completed.emit(perfect)
+
+
+func _lock_cue(cue: Dictionary) -> void:
+	if cue["kind"] == "aim":
+		cue["target"] = knight.position
+	elif Hazards.accepts(cue["kind"]):
+		Hazards.lock(cue, bounds, knight.position)
+
+
+func _hazard_hits(area: Dictionary) -> bool:
+	return Hazards.contains(area, bounds, elapsed, knight.position, knight.radius)
 
 
 func _launch(cue: Dictionary) -> void:

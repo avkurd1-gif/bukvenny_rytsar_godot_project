@@ -8,8 +8,14 @@ const PROFILE := [
 	preload("res://assets/battle_lab/fighters/slovozhor/profile-attack.png"),
 ]
 const FRONT := preload("res://assets/battle_lab/fighters/slovozhor/front.png")
+const RUINS := preload("res://assets/battle_lab/fighters/slovozhor/ruins-attacks.png")
 const FRONT_CHEST := [Vector2(96, 52), Vector2(96, 53), Vector2(96, 45), Vector2(96, 49)]
 const PROFILE_CHEST := [Vector2(87, 51), Vector2(88, 52), Vector2(87, 48)]
+const RUINS_CHEST := [Vector2(99, 48), Vector2(100, 45), Vector2(99, 75), Vector2(100, 62)]
+const RUINS_HAND := [Vector2(58, 34), Vector2(79, 13), Vector2(88, 130), Vector2(72, 84)]
+const ARMOR_CUTS := [Vector2(-17, -9), Vector2(17, -9), Vector2(-13, 9), Vector2(13, 9),
+	Vector2(-24, -4), Vector2(24, -4), Vector2(-9, -12), Vector2(10, -12),
+	Vector2(-8, 24), Vector2(10, 23), Vector2(-7, 0), Vector2(7, 1)]
 const FRONT_SCALE := Vector2(1.28, 1.12)
 const PROFILE_SCALE := Vector2(1.19, 1.19)
 const RELEASE_END := .49
@@ -19,30 +25,50 @@ const ENERGY := Color("#fb3652")
 const SHADE := Color("#83142f")
 
 enum Gesture { IDLE, EXTRACT_MISSING, EXTRACT_ALL, SCATTER, SHIFT, DOWN }
+enum RuinsPose { HAUL, RAISE_FIST, GROUND_POUND, PALM }
+
+var armor_lost := 0
+var _chip_age := 1.0
+
+
+func set_armor(loss: float, impact: bool) -> void:
+	armor_lost = clampi(roundi(loss * ARMOR_CUTS.size()), 0, ARMOR_CUTS.size())
+	_chip_age = 0.0 if impact else 1.0
+
+
+func advance(delta: float) -> void:
+	_chip_age = minf(1.0, _chip_age + delta / .48)
 
 func draw_actor(canvas: CanvasItem, feet: Vector2, clock: float, gesture: Gesture,
-		progress: float, charge: float, release: float, hurt: float) -> void:
+		progress: float, charge: float, release: float, hurt: float, ruins_pose := -1) -> void:
 	var frame := _pose(gesture, progress, charge, release, hurt)
+	if gesture != Gesture.IDLE or hurt > HURT_END:
+		ruins_pose = -1
 	var collapse := smoothstep(.08, .83, progress) if gesture == Gesture.DOWN else 0.0
 	var gathering := sin(clampf(progress, 0.0, 1.0) * PI) if gesture != Gesture.IDLE else 0.0
 	var breath := sin(clock * 4.1)
 	var recoil := Vector2(sin(hurt * PI * 2.0) * hurt * 6.0, hurt * 3.0)
 	var scale := FRONT_SCALE
-	if frame != Sprites.Pose.SWING:
+	if frame != Sprites.Pose.SWING and ruins_pose < 0:
 		scale *= Vector2(1.0 - breath * .012, (1.0 + breath * .014) * (1.0 - .64 * collapse))
 	var tint := Color.WHITE.lerp(Color("#ffb4c0"), hurt * .56)
 	tint = tint.lerp(Color("#6e5861"), collapse)
 	tint.a = 1.0 - collapse
 	Shadows.shadow(canvas, feet + Vector2(0, 1), 66, .88 * tint.a)
 	var energy := maxf(gathering * .77, maxf(charge, release * .8))
-	_aura(canvas, feet + recoil, scale, clock, energy, tint.a * (1.0 - hurt * .78))
+	var vigor := lerpf(1.0, .39, float(armor_lost) / ARMOR_CUTS.size())
+	_aura(canvas, feet + recoil, scale, clock, energy * vigor, tint.a * vigor * (1.0 - hurt * .78))
 	var destination := Sprites.destination(feet + recoil, scale)
 	if gesture == Gesture.DOWN:
 		_crumble(canvas, destination, Sprites.region(frame), tint, progress)
-	else:
-		canvas.draw_texture_rect_region(FRONT, destination, Sprites.region(frame), tint)
-	if frame == Sprites.Pose.WINDUP:
-		_charge_core(canvas, _anchor(destination, FRONT_CHEST[frame]), clock, energy)
+		return
+	var atlas := FRONT if ruins_pose < 0 else RUINS
+	var cell := frame if ruins_pose < 0 else ruins_pose
+	var chest := _anchor(destination, FRONT_CHEST[frame] if ruins_pose < 0 else RUINS_CHEST[ruins_pose])
+	canvas.draw_texture_rect_region(atlas, destination, Sprites.region(cell), tint)
+	_draw_armor(canvas, chest, scale)
+	if ruins_pose < 0 and frame == Sprites.Pose.WINDUP:
+		_charge_core(canvas, chest, clock, energy * vigor)
 
 
 func _pose(gesture: Gesture, progress: float, charge: float, release: float, hurt: float) -> int:
@@ -61,8 +87,33 @@ static func front_chest(feet: Vector2, frame: int) -> Vector2:
 	return _anchor(Sprites.destination(feet, FRONT_SCALE), FRONT_CHEST[frame])
 
 
+static func ruins_hand(feet: Vector2, pose: RuinsPose) -> Vector2:
+	return _anchor(Sprites.destination(feet, FRONT_SCALE), RUINS_HAND[pose])
+
+
 static func _anchor(destination: Rect2, point: Vector2) -> Vector2:
 	return (destination.position + point * destination.size / Sprites.TILE).round()
+
+
+func _draw_armor(canvas: CanvasItem, chest: Vector2, scale: Vector2) -> void:
+	for index: int in armor_lost:
+		var cut: Vector2 = ARMOR_CUTS[index]
+		var at := (chest + cut * scale).round()
+		var side := signf(cut.x)
+		var hole := PackedVector2Array([at + Vector2(-3, -3), at + Vector2(4, -2),
+			at + Vector2(3, 3), at + Vector2(-2, 5)])
+		canvas.draw_colored_polygon(hole, Color("#150c17"))
+		canvas.draw_line(hole[1], hole[2], Color("#6d3548"), 1.2)
+		canvas.draw_line(at + Vector2(side * 3, 0), at + Vector2(side * 8, 4), Color("#2b1425"), 1.5)
+		if index == armor_lost - 1 and _chip_age < 1.0:
+			for shard: int in range(6):
+				var ray := Vector2.from_angle(shard * TAU / 6.0 + index * .7)
+				var point := (at + ray * (4.0 + _chip_age * (28.0 + shard * 4.0))
+					+ Vector2(0, _chip_age * _chip_age * 47.0)).round()
+				var fade := 1.0 - _chip_age
+				canvas.draw_colored_polygon(PackedVector2Array([point - ray * 4.0, point + ray * 3.0,
+					point + ray.orthogonal() * 4.0]), Color("#493541", fade))
+				canvas.draw_line(point - ray * 4.0, point + ray.orthogonal() * 4.0, Color("#edc78d", fade), 1.5)
 
 
 func _crumble(canvas: CanvasItem, destination: Rect2, region: Rect2, tint: Color, progress: float) -> void:

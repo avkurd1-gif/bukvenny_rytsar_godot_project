@@ -1,6 +1,10 @@
 extends "res://scripts/battle_lab/inkling_arena.gd"
 
+signal first_attack_announced(kind: String)
+signal ruins_impact(kind: String)
+
 const Art := preload("res://scripts/battle_lab/slovozhor_art.gd")
+const Ruins := preload("res://scripts/battle_lab/slovozhor_ruins_attacks.gd")
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const LetterRound := preload("res://scripts/battle_lab/slovozhor_letters.gd")
 const BACKDROP := preload("res://assets/battle_lab/backdrops/ruins-topdown.webp")
@@ -18,12 +22,21 @@ var gesture_progress := 0.0
 var scatter_progress := -1.0
 var decoy_progress := 1.0
 var _actor := Art.new()
-var _cast_axis := Vector2.DOWN
+var _intercept_turn := 0
 var _extraction_sources := PackedVector2Array()
 var _visible_glyphs: Array[String] = []
 var _feedback: Array[Dictionary] = []
 var _decoy_origin := Vector2.ZERO
 var _decoy_letter := ""
+
+
+func reset_view(config: Dictionary) -> void:
+	super.reset_view(config)
+	_intercept_turn = 0
+
+
+func set_armor(loss: float, impact: bool) -> void:
+	_actor.set_armor(loss, impact)
 
 
 func clear_word_fx() -> void:
@@ -64,6 +77,7 @@ func break_decoy(item: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	_actor.advance(delta)
 	for index: int in range(_feedback.size() - 1, -1, -1):
 		var trail := _feedback[index]
 		trail["time"] += delta
@@ -83,43 +97,73 @@ func _enemy_spell_target() -> Vector2:
 	return Art.front_chest(_enemy_feet(), Sprites.Pose.IDLE)
 
 
-func _projectile_bounds(radius: float) -> Rect2:
-	return super._projectile_bounds(radius).grow_side(SIDE_TOP, 35.0)
+func step_wave(delta: float, movement: Vector2) -> void:
+	super.step_wave(delta, movement)
+	for cue: Dictionary in cues:
+		if cue["kind"] == Ruins.SLAB and cue.get("announced", false) and _slab_tracking(cue):
+			cue["center"] = knight.position
+
+
+func _slab_tracking(cue: Dictionary) -> bool:
+	return elapsed < float(cue["at"]) - float(cue["hold"])
+
+
+func _lock_cue(cue: Dictionary) -> void:
+	match String(cue["kind"]):
+		Ruins.SLAB:
+			cue["center"] = knight.position
+			cue["source"] = Ruins.rubble_origin(bounds)
+			cue["hand"] = Art.ruins_hand(_enemy_feet(), Art.RuinsPose.HAUL)
+		Ruins.RIFT:
+			var hand := Art.ruins_hand(_enemy_feet(), Art.RuinsPose.GROUND_POUND)
+			Ruins.prepare_rift(cue, bounds, Vector2(hand.x, bounds.position.y + 10))
+		Ruins.INTERCEPT:
+			_lock_interception(cue)
+	if has_preview(cue):
+		first_attack_announced.emit(cue["kind"])
+
+
+func _lock_interception(cue: Dictionary) -> void:
+	if letter_round == null or letter_round.pickups.is_empty():
+		return
+	var nearest := letter_round.pickups.duplicate()
+	nearest.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return knight.position.distance_squared_to(a["position"]) < knight.position.distance_squared_to(b["position"]))
+	var target: Dictionary = nearest[_intercept_turn % mini(nearest.size(), 3)]
+	_intercept_turn += 1
+	cue["center"] = target["position"]
+	cue["hand"] = Art.ruins_hand(_enemy_feet(), Art.RuinsPose.PALM)
 
 
 func _launch(cue: Dictionary) -> void:
-	var first := bullets.size()
-	super._launch(cue)
-	var direction := Vector2.ZERO
-	for index: int in range(first, bullets.size()):
-		var shot := bullets[index]
-		shot["launch"] = shot["position"]
-		var velocity: Vector2 = shot["velocity"]
-		direction += velocity.normalized()
-	_cast_axis = Vector2.DOWN if direction.is_zero_approx() else direction.normalized()
+	if cue["kind"] == Ruins.INTERCEPT and not cue.has("center"):
+		return
+	release = 1.0
+	hazards.add(cue, bounds, elapsed)
+	ruins_impact.emit(cue["kind"])
 
 
-func _cast_chest() -> Vector2:
-	return Art.front_chest(_enemy_feet(), Sprites.Pose.SWING)
-
-
-func _ink_position(bullet: Dictionary, point: Vector2) -> Vector2:
-	# Lower the airborne sprite onto its collision path before a hit is possible.
-	var start: Vector2 = bullet["launch"]
-	var contact_edge := bounds.position.y - float(bullet["radius"]) - 1.0
-	var height := 1.0 - smoothstep(start.y, maxf(start.y + 1.0, contact_edge), point.y)
-	return point + (_cast_chest() - start) * height
+func _hazard_hits(area: Dictionary) -> bool:
+	return Ruins.touches(area, elapsed, knight.position, knight.radius)
 
 
 func _draw_enemy(cue: Dictionary) -> void:
 	var windup := 0.0
+	var pose := -1
 	if not cue.is_empty():
 		windup = 1.0 - clampf((float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
+		if windup > .08:
+			match String(cue["kind"]):
+				Ruins.SLAB: pose = Art.RuinsPose.HAUL
+				Ruins.RIFT: pose = Art.RuinsPose.RAISE_FIST
+				Ruins.INTERCEPT: pose = Art.RuinsPose.PALM
+	elif release > Art.RELEASE_END and not hazards.areas.is_empty():
+		match String(hazards.areas.back()["kind"]):
+			Ruins.RIFT: pose = Art.RuinsPose.GROUND_POUND
+			Ruins.INTERCEPT: pose = Art.RuinsPose.PALM
 	if gesture in [Art.Gesture.EXTRACT_MISSING, Art.Gesture.EXTRACT_ALL]:
 		_draw_extraction()
-	_actor.draw_actor(self, _enemy_feet(), _clock, gesture, gesture_progress, windup, release, flare)
-	if release > Art.RELEASE_END and flare <= Art.HURT_END and gesture == Art.Gesture.IDLE:
-		Art.discharge(self, _cast_chest(), _cast_axis, inverse_lerp(1.0, Art.RELEASE_END, release))
+	_actor.draw_actor(self, _enemy_feet(), _clock, gesture, gesture_progress, windup, release, flare, pose)
 	_draw_pickup_feedback()
 
 
@@ -141,6 +185,9 @@ func _draw_extraction() -> void:
 
 
 func _draw_floor_hazards() -> void:
+	Ruins.draw_rubble(self, Ruins.rubble_origin(bounds))
+	for area: Dictionary in hazards.areas:
+		Ruins.draw_impact(self, area, elapsed, _clock)
 	if letter_round == null or scatter_progress < 0:
 		return
 	var origin := _enemy_feet() - Vector2(0, 53.0)
@@ -233,40 +280,5 @@ func _draw_knight() -> void:
 		maxf(curl * .75, uncoil * (1.0 - t)), 8.0 + uncoil * 9.0)
 
 
-func _draw_ink(bullet: Dictionary) -> void:
-	var point: Vector2 = bullet["position"]
-	var velocity: Vector2 = bullet["velocity"]
-	var sprite := _ink_position(bullet, point)
-	var heading := sprite.direction_to(_ink_position(bullet, point + velocity.normalized() * 2.0))
-	Art.bolt(self, sprite, heading, float(bullet["radius"]), _clock)
-
-
 func _draw_attack_cue(cue: Dictionary) -> void:
-	var origin := Patterns.sources(cue, bounds, _radius(cue))[0]
-	var pulse := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
-	var preview := has_preview(cue)
-	if cue["kind"] == "aim":
-		_draw_warning_sparks(origin, origin.direction_to(cue["target"]), pulse, preview)
-	else:
-		var rays := int(cue["rays"])
-		var skipped := _skipped_rays(cue)
-		for ray: int in rays:
-			if not skipped.has(ray):
-				var axis := Vector2.from_angle(TAU * ray / rays + float(cue["angle"]))
-				_draw_warning_sparks(origin, axis, pulse, preview)
-
-
-func _draw_warning_sparks(origin: Vector2, axis: Vector2, pulse: float, preview: bool) -> void:
-	if axis.is_zero_approx():
-		return
-	var length := origin.distance_to(_ray_end(origin, axis))
-	var reach := length if preview else minf(length, 62.0)
-	var interval := 47.0 if preview else 23.0
-	for index: int in range(ceili(reach / interval)):
-		var phase := fposmod(_clock * 2.2 + index * .31, 1.0)
-		var distance := interval * (index + .2 + phase * .47)
-		if distance < reach:
-			var point := origin + axis * distance
-			var tint := Color(Art.ENERGY, sin(phase * PI) * (.42 + pulse * .47))
-			draw_line(point - axis * (3.0 + phase * 7.0), point, tint, 1.6)
-			draw_rect(Rect2((point + axis.orthogonal() * 2.0).round(), Vector2(1.4, 1.4)), tint)
+	Ruins.draw_warning(self, cue, elapsed, _clock, has_preview(cue))

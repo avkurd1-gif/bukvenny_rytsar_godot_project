@@ -15,16 +15,20 @@ var letter_round: LetterRound
 var gesture := Art.Gesture.IDLE
 var gesture_progress := 0.0
 var scatter_progress := -1.0
+var decoy_progress := 1.0
 var _actor := Art.new()
 var _extraction_sources := PackedVector2Array()
 var _visible_glyphs: Array[String] = []
 var _feedback: Array[Dictionary] = []
+var _decoy_origin := Vector2.ZERO
+var _decoy_letter := ""
 
 
 func clear_word_fx() -> void:
 	gesture = Art.Gesture.IDLE
 	gesture_progress = 0.0
 	scatter_progress = -1.0
+	decoy_progress = 1.0
 	_extraction_sources.clear()
 	_visible_glyphs.clear()
 	_feedback.clear()
@@ -47,7 +51,13 @@ func begin_pattern(config: Dictionary, phase: Dictionary, first_attack: bool) ->
 
 func pickup_feedback(item: Dictionary, slot_point: Vector2) -> void:
 	_feedback.append({"from": item["position"], "to": slot_point - _origin,
-		"letter": item["letter"], "good": int(item["slot"]) >= 0, "time": 0.0})
+		"letter": item["letter"], "time": 0.0})
+
+
+func break_decoy(item: Dictionary) -> void:
+	_decoy_origin = item["position"]
+	_decoy_letter = item["letter"]
+	decoy_progress = 0.0
 
 
 func _process(delta: float) -> void:
@@ -117,6 +127,8 @@ func _draw_floor_hazards() -> void:
 		var point := origin.lerp(destination, fraction) - Vector2(0, lift)
 		AttackShadows.shadow(self, ground + Vector2(3, 5), 14.0, .70)
 		_draw_token(item["letter"], point, lerpf(.54, 1.0, fraction))
+	if decoy_progress < .62:
+		_draw_decoy_shards(decoy_progress / .62)
 
 
 func _draw_token(letter: String, point: Vector2, factor: float) -> void:
@@ -141,14 +153,58 @@ func _draw_pickup_feedback() -> void:
 	for effect: Dictionary in _feedback:
 		var t := clampf(float(effect["time"]) / .30, 0.0, 1.0)
 		var origin: Vector2 = effect["from"]
-		if effect["good"]:
-			var destination: Vector2 = effect["to"]
-			var flying := origin.lerp(destination, smoothstep(0.0, 1.0, t))
-			Art.embers(self, flying, Vector2.UP, _clock, (1.0 - t) * .68, 8.0)
-			_draw_glyph(effect["letter"], flying, Color(GOLD, 1.0 - t * .84), 22)
-		else:
-			Art.embers(self, origin, Vector2.UP, _clock, 1.0 - t, 11.0 + t * 9.0)
-			_draw_glyph(effect["letter"], origin + Vector2(0, -t * 18), Color(Art.EMBER, 1.0 - t), 22)
+		var destination: Vector2 = effect["to"]
+		var flying := origin.lerp(destination, smoothstep(0.0, 1.0, t))
+		Art.embers(self, flying, Vector2.UP, _clock, (1.0 - t) * .68, 8.0)
+		_draw_glyph(effect["letter"], flying, Color(GOLD, 1.0 - t * .84), 22)
+
+
+func _draw_decoy_shards(age: float) -> void:
+	var fade := 1.0 - smoothstep(.30, 1.0, age)
+	draw_circle(_decoy_origin, 13.0 + age * 11.0, Color(Art.SHADE, fade * .56))
+	for index: int in range(8):
+		var ray := Vector2.from_angle(index * TAU / 8.0 + .22 * sin(index * 3.3))
+		var reach := 9.0 + index % 4 * 5.0
+		var floor_point := _decoy_origin + ray * (7.0 + age * reach)
+		var lift := sin(age * PI) * (8.0 + index % 3 * 5.0)
+		var point := (floor_point - Vector2(0, lift)).round()
+		var side := ray.orthogonal()
+		var edge := point + ray * (4.0 - age * 2.0)
+		var chip := PackedVector2Array([edge, point + side * 2.7, point - ray * 4.0, point - side * 2.2])
+		AttackShadows.shadow(self, floor_point + Vector2(1, 2), 3.0, fade * .52)
+		draw_colored_polygon(chip, Color(Art.SHADE, fade))
+		draw_line(edge, point + side * 2.7, Color(Art.EMBER, fade), 1.5)
+	var burn := 1.0 - smoothstep(.02, .38, age)
+	if burn > 0.0:
+		var glyph := _decoy_origin - Vector2(0, age * 18.0)
+		_draw_glyph(_decoy_letter, glyph, Color(Art.EMBER, burn), 23)
+
+
+func _draw_knight() -> void:
+	super._draw_knight()
+	if decoy_progress >= 1.0:
+		return
+	var t := decoy_progress
+	var wrist := knight.position + Vector2(24, -45) + walk * Vector2(3, 1.5)
+	if t > .01 and t < .32:
+		var travel := smoothstep(0.0, .25, t)
+		var tail := _decoy_origin.lerp(wrist, travel * .71)
+		var head := _decoy_origin.lerp(wrist, travel)
+		Art.tether(self, tail, head, _clock, (1.0 - smoothstep(.19, .32, t)) * .88)
+	var curl := smoothstep(.08, .28, t) * (1.0 - smoothstep(.58, .92, t))
+	if curl > 0.01:
+		for strand: int in range(2):
+			var arc := PackedVector2Array()
+			for point: int in range(13):
+				var step := point / 12.0
+				var angle := step * TAU * .76 + t * TAU * 1.7 + strand * 1.85
+				var offset := Vector2(cos(angle) * 11.0, sin(angle) * 3.7)
+				arc.append((wrist + offset + Vector2(0, -3.0 + step * 6.0 + strand * 4.0)).round())
+			draw_polyline(arc, Color(Art.SHADE, curl * .91), 3.8)
+			draw_polyline(arc, Color(Art.EMBER, curl * .96), 1.6)
+	var uncoil := smoothstep(.46, .74, t)
+	Art.embers(self, wrist + Vector2(uncoil * 11, -uncoil * 6), Vector2.UP, _clock,
+		maxf(curl * .75, uncoil * (1.0 - t)), 8.0 + uncoil * 9.0)
 
 
 func _draw_ink(bullet: Dictionary) -> void:

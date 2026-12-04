@@ -15,6 +15,7 @@ const VIEW_SIZE := Vector2i(1024, 576)
 const SELECT := preload("res://assets/battle_lab/sfx/select.wav")
 const SHIELD := preload("res://assets/battle_lab/sfx/lake-impact.wav")
 const BOLT := preload("res://assets/battle_lab/sfx/ember.wav")
+const DECOY := preload("res://assets/battle_lab/sfx/ink.wav")
 const GOLD := preload("res://assets/battle_lab/sfx/gold.wav")
 const WIN := preload("res://assets/battle_lab/sfx/victory.wav")
 const SHOT_TIME := 1.07
@@ -49,6 +50,7 @@ var _settings: Dictionary
 var _timing: Dictionary
 var _random := RandomNumberGenerator.new()
 var _time := 0.0
+var _pickup_resume_at := 0.0
 var _strike_landed := false
 var _round_number := 0
 var _attack_count := 0
@@ -236,15 +238,27 @@ func _scatter() -> void:
 
 
 func _collect_at_knight() -> void:
+	if state != State.COLLECT:
+		return
+	if _pickup_resume_at > 0.0:
+		if _time < _pickup_resume_at:
+			arena.decoy_progress = 1.0 - (_pickup_resume_at - _time) / float(_timing["decoy_recovery"])
+			return
+		_pickup_resume_at = 0.0
+		arena.decoy_progress = 1.0
+		hud.restore_collection_hint()
 	var item := letters.collect(arena.knight.position, arena.knight.radius)
 	if item.is_empty():
 		return
 	var slot: int = item["slot"]
-	arena.pickup_feedback(item, hud.slot_point(slot) if slot >= 0 else Vector2.ZERO)
 	if slot < 0:
 		mistakes += 1
-		hud.flash_decoy()
+		_pickup_resume_at = _time + float(_timing["decoy_recovery"])
+		arena.break_decoy(item)
+		hud.show_pickup_pause()
+		_play(impact, DECOY)
 		return
+	arena.pickup_feedback(item, hud.slot_point(slot))
 	_play(audio, SELECT)
 	hud.sync_slots(letters.slots, slot)
 	if letters.is_complete():
@@ -382,6 +396,8 @@ func _refresh() -> void:
 func _enter(next: State) -> void:
 	state = next
 	_time = 0.0
+	_pickup_resume_at = 0.0
+	arena.decoy_progress = 1.0
 
 
 func _fraction(key: String) -> float:

@@ -85,10 +85,21 @@ func _run() -> void:
 	var health := duel.health
 	_touch_pickup(-1)
 	_check(duel.letters.slots == template and duel.health == health and duel.phase_words == 0
-		and duel.letters.pickups.size() == 2, "touching a decoy only removes it and shows feedback")
+		and duel.letters.pickups.size() == 2 and duel.arena.decoy_progress == 0.0
+		and duel.hud._hint.text.contains("приостановлен"), "a decoy breaks and pauses pickup without damage")
+	var pickup_deadline := duel._pickup_resume_at
+	_check(is_equal_approx(pickup_deadline - duel._time, .70), "the pickup pause lasts 0.7 seconds")
 	_touch_pickup(duel.letters.missing_index)
+	_check(duel.state == State.COLLECT and duel.letters.pickups.size() == 2 and duel.letters.slots == template,
+		"a correct letter stays on the floor during the penalty")
+	await _move_with_touch()
+	_check(duel._pickup_resume_at == pickup_deadline and duel.arena.decoy_progress > 0.0
+		and duel.arena.decoy_progress < 1.0, "the penalty animates while the player can move")
+	_touch_pickup(duel.letters.missing_index)
+	await _wait(State.STRIKE)
 	_check(duel.state == State.STRIKE and duel.phase_words == 1 and "".join(duel.letters.slots) == "БЕРЁЗА"
-		and duel.letters.pickups.is_empty(), "the correct letter returns to its slot and clears the remaining decoy")
+		and duel.letters.pickups.is_empty() and duel.arena.decoy_progress == 1.0,
+		"staying on a correct letter picks it up as soon as the penalty ends")
 	for word: int in range(1, duel._goal()):
 		await _wait(State.COLLECT)
 		_touch_pickup(duel.letters.missing_index)
@@ -105,13 +116,17 @@ func _run() -> void:
 	_check_tiles()
 	_touch_pickup(5)
 	var collected := duel.letters.slots.duplicate()
+	_touch_pickup(-1)
+	_check(duel._pickup_resume_at > duel._time and duel.letters.slots == collected,
+		"phase three pauses pickup while keeping already filled slots")
 	duel._hit(10)
 	_check(duel.letters.slots == collected and duel.letters.slots[5] == "А" and duel.phase_words == 0,
 		"partial progress survives a projectile hit")
 	var attack_cycle := duel._attack_count
 	for index: int in range(365):
 		await physics_frame
-	_check(duel._attack_count > attack_cycle and duel.letters.slots == collected and duel.letters.pickups.size() == 7,
+	_check(duel._attack_count > attack_cycle and duel.letters.slots == collected and duel.letters.pickups.size() == 6
+		and duel._pickup_resume_at == 0.0,
 		"the attack pattern repeats without moving or resetting pickups")
 	var milk: Dictionary = duel.config["extra_words"][1]
 	duel.words.deck.assign([milk])
@@ -149,9 +164,11 @@ func _run() -> void:
 	_check(duel.phase == 1 and not duel.intro.visible and duel.health == 100 and duel.boss_health == 120,
 		"the phase selector starts the selected test directly")
 	await _wait(State.COLLECT)
+	_touch_pickup(-1)
 	duel._hit(100)
-	_check(duel.state == State.LOST and duel.letters.pickups.is_empty() and not duel.arena.active,
-		"defeat clears remaining letters and attack state")
+	_check(duel.state == State.LOST and duel.letters.pickups.is_empty() and not duel.arena.active
+		and duel._pickup_resume_at == 0.0 and duel.arena.decoy_progress == 1.0,
+		"defeat clears the penalty, remaining letters and attack state")
 	duel.restart()
 	_check(duel.phase == 1 and duel.state == State.PREVIEW and duel.health == 100, "replay restarts the practice phase cleanly")
 	lab.open_menu()

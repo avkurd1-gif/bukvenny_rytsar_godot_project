@@ -15,7 +15,6 @@ var _correction: Label
 var _template := false
 var _slots: Array[String] = []
 var _lit: Dictionary = {}
-var _notice_time := 0.0
 var _normal_hint := ""
 var _comic: Control
 var _comic_title: Label
@@ -110,7 +109,6 @@ func allow_collection(hint: String) -> void:
 func show_settle() -> void:
 	super.show_settle()
 	_letters.hide()
-	_notice_time = 0.0
 	if _hint != null:
 		_hint.hide()
 	if _correction != null:
@@ -122,10 +120,13 @@ func show_defense() -> void:
 	_correction.hide()
 
 
-func flash_decoy() -> void:
-	_hint.text = "Эта буква не подходит"
+func show_pickup_pause() -> void:
+	_hint.text = "Ложная буква · подбор приостановлен"
 	_hint.add_theme_color_override("font_color", CRIMSON)
-	_notice_time = .73
+
+
+func restore_collection_hint() -> void:
+	_set_hint(_normal_hint)
 
 
 func hide_template() -> void:
@@ -156,15 +157,10 @@ func _set_hint(hint: String) -> void:
 	_normal_hint = hint
 	_hint.text = hint
 	_hint.add_theme_color_override("font_color", MUTED)
-	_notice_time = 0.0
 	_hint.visible = not hint.is_empty()
 
 
 func _process(delta: float) -> void:
-	if _notice_time > 0.0:
-		_notice_time -= delta
-		if _notice_time <= 0.0:
-			_set_hint(_normal_hint)
 	if _lit.is_empty():
 		return
 	for slot: int in _lit.keys():

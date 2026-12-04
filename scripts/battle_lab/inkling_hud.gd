@@ -206,6 +206,11 @@ func set_wave_time(seconds: float) -> void:
 	_time.text = "%.1f с" % maxf(seconds, 0.0)
 
 
+func set_wave_hint(text: String) -> void:
+	var hint := _wave.get_child(1) as Label
+	hint.text = text
+
+
 func direction() -> Vector2:
 	var right := _held("right") or Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D)
 	var left := _held("left") or Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A)

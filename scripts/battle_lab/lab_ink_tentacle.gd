@@ -10,7 +10,7 @@ static var _triangles := _strip_indices()
 
 
 static func draw(canvas: CanvasItem, root: Vector2, tip: Vector2, width: float,
-		curl: float, lift: float, opacity: float) -> void:
+		curl: float, lift: float, opacity: float, tip_lift := 0.0) -> void:
 	var reach := tip - root
 	if reach.length_squared() < 4.0 or width < .5 or opacity <= .01:
 		return
@@ -23,7 +23,7 @@ static func draw(canvas: CanvasItem, root: Vector2, tip: Vector2, width: float,
 	for joint: int in range(JOINTS + 1):
 		var t := float(joint) / JOINTS
 		var ground := root.bezier_interpolate(first, second, tip, t)
-		var height := lift * sin(t * PI * .86)
+		var height := lift * sin(t * PI) + tip_lift * t * t
 		shadow.append(ground + Vector2(1.4 + height * .32, 1.5 + height * .18))
 		centers.append(ground - Vector2(0, height))
 	_ribbon(canvas, shadow, width * .91, Vector2(-.52, .52) * tilt, Color(OUTLINE, opacity * .67))

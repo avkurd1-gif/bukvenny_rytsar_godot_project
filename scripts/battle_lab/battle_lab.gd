@@ -8,6 +8,8 @@ const Boss := preload("res://scripts/battle_lab/lab_boss.gd")
 const Inkling := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Slovozhor := preload("res://scripts/battle_lab/slovozhor_duel.gd")
 const Klyaksa := preload("res://scripts/battle_lab/klyaksa_duel.gd")
+const Forest := preload("res://scripts/experiments/forest/forest_trail.gd")
+const FOREST_TRAIL := preload("res://scenes/experiments/ForestTrail.tscn")
 const KLYAKSA_DUEL := preload("res://scenes/experiments/KlyaksaDuel.tscn")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
@@ -27,6 +29,7 @@ const SFX := {
 
 var config: Dictionary
 var words := Words.new()
+var forest: Forest
 var inkling: Inkling
 var slovozhor: Slovozhor
 var question: Dictionary = {}
@@ -86,6 +89,7 @@ func _ready() -> void:
 	view.putanik_requested.connect(start_putanik)
 	view.slovozhor_requested.connect(start_slovozhor)
 	view.boss_requested.connect(start_boss)
+	view.forest_requested.connect(start_forest)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
 	view.restart_requested.connect(restart_enemy)
@@ -101,13 +105,19 @@ func _ready() -> void:
 	view.arena.rune_collected.connect(answer)
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()
+	if args.has("--battle-lab-forest"):
+		view.select_boss()
+		start_forest()
 
 
 func _fit_window() -> void:
 	var window := get_window()
 	var logical := Vector2i(480, 720) if window.size.x < window.size.y else Vector2i(960, 650)
 	var aspect := Window.CONTENT_SCALE_ASPECT_EXPAND
-	if is_instance_valid(inkling):
+	if is_instance_valid(forest):
+		logical = Forest.VIEW_SIZE
+		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	elif is_instance_valid(inkling):
 		logical = Inkling.VIEW_SIZE
 		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	elif is_instance_valid(slovozhor):
@@ -149,6 +159,7 @@ func _open_duel(scene: PackedScene, stage := -1) -> void:
 	inkling = scene.instantiate()
 	if inkling is Klyaksa:
 		inkling.practice_phase = stage
+		inkling.battle_tempo = view.battle_tempo()
 	inkling.immortal = view.immortal_toggle.button_pressed
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)
@@ -208,6 +219,17 @@ func start_boss(stage := -1) -> void:
 	_open_duel(KLYAKSA_DUEL, stage)
 
 
+func start_forest() -> void:
+	open_menu()
+	view.hide()
+	forest = FOREST_TRAIL.instantiate()
+	forest.tempo = view.battle_tempo()
+	forest.immortal = view.immortal_toggle.button_pressed
+	forest.lab_requested.connect(open_menu)
+	add_child(forest)
+	_fit_window()
+
+
 func next_enemy() -> void:
 	if phase == Phase.MENU or not _has_next() or (_sequential and phase != Phase.VICTORY):
 		return
@@ -219,6 +241,10 @@ func next_enemy() -> void:
 
 
 func open_menu() -> void:
+	if is_instance_valid(forest):
+		remove_child(forest)
+		forest.queue_free()
+		forest = null
 	if is_instance_valid(inkling):
 		remove_child(inkling)
 		inkling.queue_free()

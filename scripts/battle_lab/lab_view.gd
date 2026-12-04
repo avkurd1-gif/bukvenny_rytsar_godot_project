@@ -11,6 +11,7 @@ signal action_requested
 signal restart_requested
 signal next_requested
 signal boss_requested(stage: int)
+signal forest_requested
 signal menu_requested
 signal quit_requested
 
@@ -57,6 +58,7 @@ var advance: Button
 var next: Button
 var _config: Dictionary
 var _menu_guide: Label
+var _forest_button: Button
 var _inputs: Dictionary = {}
 var _fingers: Dictionary = {}
 var _center: CenterContainer
@@ -153,6 +155,7 @@ func _build_menu() -> void:
 	var actions := HFlowContainer.new()
 	menu.add_child(actions)
 	_button(actions, "Начать бой", _start, true)
+	_forest_button = _button(actions, "Тёмный лес", forest_requested.emit)
 	if OS.has_feature("web"):
 		_button(actions, "Полный экран", _toggle_fullscreen)
 	_button(actions, "Закрыть лабораторию", quit_requested.emit)
@@ -176,6 +179,7 @@ func _patterns_for(index: int) -> void:
 	pattern_pick.add_item("По очереди")
 	pattern_pick.set_item_metadata(0, "")
 	var boss := index == _boss_index()
+	_forest_button.visible = boss
 	var slovozhor := not _show_archive and index == SLOVOZHOR_INDEX
 	var sequential: bool = _show_archive and index == _config["enemies"].size()
 	var options_visible := _show_archive and not boss
@@ -193,7 +197,7 @@ func _patterns_for(index: int) -> void:
 			_add_pattern(key, _config["patterns"][key]["name"])
 	pattern_pick.select(0)
 	if boss:
-		_menu_guide.text = "Восстанавливай слова и очищай арену золотыми ударами."
+		_menu_guide.text = "Следи за пузырьками и тенью щупальца."
 	elif _show_archive:
 		_menu_guide.text = "От №1 к №3. Каждый противник использует свои атаки." if sequential else _config["enemies"][index]["role"]
 	elif index == WEBWEAVER_INDEX:

@@ -81,7 +81,6 @@ func _run() -> void:
 	duel.set_physics_process(true)
 	await _wait(State.WORD)
 	_check(duel.arena.knight.position.is_equal_approx(standing), "the knight stays where the wave ended")
-	var saw_cleansing := false
 	for turn: int in range(12):
 		duel.answer(duel.question["answers"][0])
 		_check(duel.state == State.SHOT, "a correct word attacks")
@@ -93,14 +92,21 @@ func _run() -> void:
 			break
 		await _wait(State.DODGE)
 		_check(duel.arena.knight.position.is_equal_approx(standing), "waves and phase transitions keep knight position")
-		if duel.boss.last_clean >= 0:
-			saw_cleansing = true
-			_check(not duel.boss.flooded.has(duel.boss.last_clean), "a correct word reclaims a flooded strip")
-		_check(duel.arena.cues.any(duel.arena.has_preview) == (turn in [3, 7]),
+		_check(is_equal_approx(duel.arena.tempo, .8 * (1.0 + .025 * (turn % 4 + 1))),
+			"correct answers slightly accelerate the current phase")
+		_check(duel.arena.cues.any(duel.arena.has_preview) == (turn in [4, 8]),
 			"only the first wave of each phase shows the teaching cue")
 		await _wait(State.WORD)
-	_check(saw_cleansing and duel.boss.stage == 2 and duel.correct == 12 and duel.hud._restart.visible
-		and duel.arena.defeat_progress >= 1.0, "all three phases retain attacks, flood, sink animation and replay")
+		if turn == 0:
+			var tempo := duel.arena.tempo
+			var other: String = duel.question["options"].filter(func(option: String) -> bool:
+				return option != duel.question["answers"][0])[0]
+			duel.answer(other)
+			await _wait(State.DODGE)
+			_check(is_equal_approx(duel.arena.tempo, tempo), "a mistake keeps the tempo")
+			await _wait(State.WORD)
+	_check(duel.boss.stage == 2 and duel.correct == 12 and duel.hud._restart.visible
+		and duel.arena.defeat_progress >= 1.0, "all three phases retain attacks, sink animation and replay")
 	duel.restart()
 	_check(duel.intro.visible and duel.correct == 0 and duel.boss.stage == 0 and duel.health == 100,
 		"shared replay resets the full fight")
@@ -110,14 +116,16 @@ func _run() -> void:
 	lab.view.immortal_toggle.button_pressed = false
 	lab.view._start()
 	duel = lab.inkling as Klyaksa
-	await _wait(State.DODGE)
+	await _wait(State.WORD)
 	_check(duel.boss.stage == 1 and duel.enemy_hp == 120 and not duel.intro.visible,
 		"the phase picker starts a separate phase")
+	duel.answer(duel.question["answers"][0])
+	await _wait(State.DODGE)
 	duel._hit(100)
 	_check(duel.state == State.LOST and duel.hud._restart.visible and not duel.arena.active,
 		"the shared defeat panel shows replay")
 	lab.open_menu()
-	print("PASS: Klyaksa standard menu, viewport, touch, three phases, flood, victory, defeat and replay" if not failures else "FAILURES %d" % failures)
+	print("PASS: Klyaksa standard menu, viewport, touch, three phases, tempo, victory, defeat and replay" if not failures else "FAILURES %d" % failures)
 	quit(failures)
 
 

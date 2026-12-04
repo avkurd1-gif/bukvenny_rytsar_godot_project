@@ -1,93 +1,40 @@
 {
   "name": "Клякса — Чёрное озеро",
   "hp": 180,
-  "transition_time": 1.15,
-  "strike_time": 1.05,
+  "transition_time": 0.85,
   "victory_time": 2.8,
-  "warning": 1.05,
-  "flood_width": 0.105,
-  "flood_damage": 5,
-  "flood_warning": 1.30,
-  "flood_expansion": 0.46,
-  "flood_stagger": 0.58,
-  "flood_opening": 3,
-  "flood_goal": 4,
+  "speed_per_answer": 0.025,
+  "attack_arena": {"warning": 1.12, "projectile_damage": 5, "projectile_speed": 118, "projectile_radius": 16},
   "phases": [
-    {"name":"I · Щупальца", "floor": 0.66666667, "duration": 5.5, "patterns": ["vertical", "horizontal", "target", "double", "splash"]},
-    {"name":"II · Затопление", "floor": 0.33333333, "duration": 6.5, "patterns": ["rising", "surge", "islands", "rainfall", "squeeze"]},
-    {"name":"III · Чернильное ядро", "floor": 0, "duration": 7.5, "patterns": ["core_ring", "pulse", "spiral", "last_arms", "last_surge"]}
+    {"name": "I · Точечные удары", "floor": 0.66666667, "duration": 4.35,
+      "hint": "Уйди от пузырьков", "patterns": ["rise", "overhead"]},
+    {"name": "II · Удар с брызгами", "floor": 0.33333333, "duration": 4.05,
+      "hint": "Тень, затем брызги", "patterns": ["splash_left", "splash_right"]},
+    {"name": "III · Вдоль и поперёк", "floor": 0, "duration": 4.85,
+      "hint": "Шаг поперёк пузырьков", "patterns": ["vertical_first", "horizontal_first"]}
   ],
   "patterns": {
-    "vertical": {"name":"Вертикальный удар", "steps":[
-      {"at":1.20,"kind":"slam","box":[0.44,0,0.12,1],"axis":"v","damage":10},
-      {"at":2.80,"kind":"slam","box":[0.19,0,0.12,1],"axis":"v","damage":10,"arms":2},
-      {"at":4.37,"kind":"slam","box":[0.72,0,0.11,1],"axis":"v","reverse":true,"damage":10,"arms":3}
+    "rise": {"name": "Щупальце из-под воды", "steps": [
+      {"at": 1.36, "kind": "slam", "swing": "rise", "target": true, "area_radius": 40, "duration": 0.51, "damage": 10},
+      {"at": 3.24, "kind": "slam", "swing": "rise", "target": true, "area_radius": 40, "duration": 0.51, "damage": 10, "side": 1}
     ]},
-    "horizontal": {"name":"Горизонтальный удар", "steps":[
-      {"at":1.20,"kind":"slam","box":[0,0.68,1,0.22],"axis":"h","reverse":true,"damage":10},
-      {"at":2.90,"kind":"slam","box":[0,0.20,1,0.24],"axis":"h","damage":10,"arms":2},
-      {"at":4.52,"kind":"slam","box":[0,0.04,1,0.20],"axis":"h","reverse":true,"damage":10,"arms":3}
+    "overhead": {"name": "Удар от дальнего берега", "steps": [
+      {"at": 1.40, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10},
+      {"at": 3.26, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "side": 1}
     ]},
-    "target": {"name":"Прицельный удар", "steps":[
-      {"at":1.20,"kind":"slam","target":true,"area_radius":28,"damage":10},
-      {"at":3.55,"kind":"slam","target":true,"area_radius":30,"damage":10,"arms":2}
+    "splash_left": {"name": "Удар с веером брызг", "steps": [
+      {"at": 1.45, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "splash": 4}
     ]},
-    "double": {"name":"Двойной удар", "steps":[
-      {"at":1.20,"kind":"slam","box":[0.075,0,0.21,1],"axis":"v","damage":10},
-      {"at":2.50,"kind":"slam","box":[0.43,0,0.16,1],"axis":"v","damage":10},
-      {"at":4.05,"kind":"slam","box":[0,0.62,1,0.21],"axis":"h","damage":10,"arms":3}
+    "splash_right": {"name": "Удар с веером брызг", "steps": [
+      {"at": 1.45, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "splash": 5, "side": 1}
     ]},
-    "splash": {"name":"Чернильные брызги", "steps":[
-      {"at":1.20,"kind":"slam","box":[0.29,0,0.12,1],"axis":"v","damage":10,"splash":5,"speed":0.88},
-      {"at":3.55,"kind":"slam","box":[0.66,0,0.12,1],"axis":"v","damage":10,"splash":5,"speed":0.88,"arms":2}
+    "vertical_first": {"name": "Вертикальный, затем горизонтальный хлёст", "steps": [
+      {"at": 1.40, "kind": "slam", "swing": "lane", "axis": "v", "width": 82, "duration": 0.58, "damage": 10},
+      {"at": 3.57, "kind": "slam", "swing": "lane", "axis": "h", "width": 66, "duration": 0.58, "damage": 10}
     ]},
-    "rising": {"name":"Поднимающиеся чернила", "steps":[
-      {"at":2.0,"kind":"area","box":[0,0.76,1,0.24],"duration":2.35,"damage":5,"grow_from":"bottom","expansion":0.65},
-      {"at":4.55,"kind":"area","box":[0,0,1,0.23],"duration":1.55,"damage":5,"grow_from":"top","expansion":0.65}
-    ]},
-    "surge": {"name":"Чернильная волна", "steps":[
-      {"at":1.55,"kind":"surge","depth":0.14,"gap":[0.30,0.68],"duration":1.80,"damage":8},
-      {"at":4.20,"kind":"surge","depth":0.14,"gap":[0.34,0.72],"reverse":true,"duration":1.70,"damage":8}
-    ]},
-    "islands": {"name":"Чернильные островки", "steps":[
-      {"at":1.9,"kind":"area","origin":[0.41,0.70],"area_radius":22,"duration":2.30,"damage":5},
-      {"at":2.35,"kind":"area","origin":[0.59,0.30],"area_radius":23,"duration":2.45,"damage":5},
-      {"at":3.50,"kind":"area","origin":[0.66,0.79],"area_radius":18,"duration":2.20,"damage":5}
-    ]},
-    "rainfall": {"name":"Болотный дождь", "steps":[
-      {"at":1.35,"kind":"pool","origin":[0.40,0.67],"radius":11,"damage":8},
-      {"at":2.10,"kind":"pool","origin":[0.63,0.78],"radius":12,"damage":8},
-      {"at":3.10,"kind":"pool","origin":[0.57,0.30],"radius":12,"damage":8},
-      {"at":4.15,"kind":"pool","origin":[0.34,0.41],"radius":11,"damage":8}
-    ]},
-    "squeeze": {"name":"Сжатие пространства", "steps":[
-      {"at":1.75,"kind":"area","box":[0,0,0.22,1],"duration":3.10,"damage":5,"grow_from":"left","expansion":0.75},
-      {"at":1.75,"kind":"area","box":[0.78,0,0.22,1],"duration":3.10,"damage":5,"grow_from":"right","expansion":0.75},
-      {"at":2.75,"kind":"v","lanes":[0.46],"radius":5,"speed":0.86},
-      {"at":3.95,"kind":"v","lanes":[0.57],"radius":5,"speed":0.86}
-    ]},
-    "core_ring": {"name":"Круговая волна", "steps":[
-      {"at":1.35,"kind":"ring","origin":[0.50,0.39],"rays":10,"skip":[2,3],"angle":0,"speed":0.93},
-      {"at":4.10,"kind":"ring","origin":[0.50,0.43],"rays":10,"skip":[2,3],"angle":0.20,"speed":0.96}
-    ]},
-    "pulse": {"name":"Пульсирующее ядро", "steps":[
-      {"at":1.20,"kind":"ring","origin":[0.50,0.28],"rays":6,"angle":0.1},
-      {"at":2.75,"kind":"ring","origin":[0.50,0.28],"rays":8,"angle":0.35},
-      {"at":4.30,"kind":"ring","origin":[0.50,0.28],"rays":10,"skip":[2],"angle":0.20}
-    ]},
-    "spiral": {"name":"Спираль чернил", "steps":[
-      {"at":1.30,"kind":"spiral","origin":[0.50,0.43],"rays":12,"angle":0.22,"turn":0.38,"spacing":0.20,"speed":0.93},
-      {"at":4.70,"kind":"spiral","origin":[0.56,0.40],"rays":7,"angle":1.55,"turn":-0.42,"spacing":0.22,"speed":0.90}
-    ]},
-    "last_arms": {"name":"Последние щупальца", "steps":[
-      {"at":1.30,"kind":"slam","box":[0.42,0,0.16,1],"axis":"v","damage":10},
-      {"at":2.70,"kind":"h","lanes":[0.42,0.76],"speed":0.94,"reverse":true},
-      {"at":4.65,"kind":"slam","target":true,"area_radius":32,"damage":10}
-    ]},
-    "last_surge": {"name":"Последний всплеск", "steps":[
-      {"at":1.30,"kind":"slam","target":true,"area_radius":27,"splash":5,"damage":10,"speed":0.88},
-      {"at":3.15,"kind":"slam","box":[0,0.52,1,0.22],"axis":"h","reverse":true,"splash":4,"damage":10,"speed":0.88},
-      {"at":5.10,"kind":"ring","origin":[0.50,0.39],"rays":12,"skip":[2,3,4],"angle":0.25}
+    "horizontal_first": {"name": "Горизонтальный, затем вертикальный хлёст", "steps": [
+      {"at": 1.40, "kind": "slam", "swing": "lane", "axis": "h", "width": 66, "duration": 0.58, "damage": 10, "side": 1},
+      {"at": 3.57, "kind": "slam", "swing": "lane", "axis": "v", "width": 82, "duration": 0.58, "damage": 10, "side": 1}
     ]}
   }
 }

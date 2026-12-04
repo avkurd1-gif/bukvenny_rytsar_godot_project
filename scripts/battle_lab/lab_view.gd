@@ -4,6 +4,7 @@ signal start_requested(enemy: int, difficulty: int, pattern: String, sequence: b
 signal inkling_requested
 signal webweaver_requested
 signal putanik_requested
+signal slovozhor_requested(stage: int)
 signal answered(letter: String)
 signal power_changed(enabled: bool)
 signal action_requested
@@ -25,6 +26,7 @@ const PALE := Color("#d1d9ed")
 const RED := Color("#f3a5b1")
 const WEBWEAVER_INDEX := 2
 const PUTANIK_INDEX := 3
+const SLOVOZHOR_INDEX := 4
 const BATTLE_TEMPOS := [.65, .80, 1.0, 1.15, 1.30]
 
 var arena: Arena
@@ -35,6 +37,7 @@ var enemy_pick: OptionButton
 var tempo_pick: OptionButton
 var mode_pick: OptionButton
 var boss_form: BossPanel
+var slovozhor_phase_pick: OptionButton
 var boss_phase: Label
 var boss_restart_phase: Button
 var boss_next_phase: Button
@@ -66,6 +69,7 @@ var _veil: ColorRect
 var _mode_label: Label
 var _pattern_label: Label
 var _difficulty_label: Label
+var _slovozhor_phase_label: Label
 var _cheats: HFlowContainer
 var _show_archive := false
 var _middle: Control
@@ -127,7 +131,8 @@ func _build_menu() -> void:
 	var title := _label(menu, "Battle Lab", 27)
 	title.add_theme_color_override("font_color", GOLD)
 	_label(menu, "Буквенный рыцарь · испытание боевой системы", 16)
-	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"], "Чернилоплёт — библиотека", "Путаник — подземная мастерская"]
+	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"], "Чернилоплёт — библиотека",
+		"Путаник — подземная мастерская", _config["slovozhor"]["name"]]
 	if _show_archive:
 		encounters = ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]]
 	enemy_pick = _picker(menu, "Противник", encounters)
@@ -143,6 +148,11 @@ func _build_menu() -> void:
 	menu.add_child(boss_form)
 	boss_form.build(_config["boss"])
 	boss_form.phase_changed.connect(func() -> void: _patterns_for(enemy_pick.selected))
+	var slovozhor_phases: Array[String] = ["Полный бой"]
+	for phase: Dictionary in _config["slovozhor"]["phases"]:
+		slovozhor_phases.append(phase["name"])
+	slovozhor_phase_pick = _picker(menu, "Этап сражения", slovozhor_phases)
+	_slovozhor_phase_label = menu.get_child(slovozhor_phase_pick.get_index() - 1)
 	pattern_pick = _picker(menu, "Паттерн", [])
 	_pattern_label = menu.get_child(pattern_pick.get_index() - 1)
 	var difficulty_names: Array[String] = []
@@ -174,9 +184,12 @@ func _patterns_for(index: int) -> void:
 	pattern_pick.add_item("По очереди")
 	pattern_pick.set_item_metadata(0, "")
 	var boss := index == _boss_index()
+	var slovozhor := not _show_archive and index == SLOVOZHOR_INDEX
 	var sequential: bool = _show_archive and index == _config["enemies"].size()
 	var options_visible := boss or _show_archive
 	boss_form.visible = boss
+	slovozhor_phase_pick.visible = slovozhor
+	_slovozhor_phase_label.visible = slovozhor
 	mode_pick.visible = _show_archive and not boss
 	_mode_label.visible = mode_pick.visible
 	for control: Control in [pattern_pick, _pattern_label, difficulty_pick, _difficulty_label, _cheats]:
@@ -201,6 +214,8 @@ func _patterns_for(index: int) -> void:
 		_menu_guide.text = "Уклоняйся от светящихся нитей и бей в глаз золотым клинком."
 	elif index == PUTANIK_INDEX:
 		_menu_guide.text = "Выходи из печатей и ищи проходы между чернильными строками."
+	elif slovozhor:
+		_menu_guide.text = "Верни буквы, похищенные Словожором."
 	else:
 		_menu_guide.text = "Один Кляксёныш. Три фазы по четыре словарных слова."
 
@@ -219,6 +234,11 @@ func select_boss() -> void:
 	_patterns_for(enemy_pick.selected)
 
 
+func select_slovozhor() -> void:
+	enemy_pick.select(SLOVOZHOR_INDEX)
+	_patterns_for(enemy_pick.selected)
+
+
 func _start() -> void:
 	if not _show_archive and enemy_pick.selected != _boss_index():
 		match enemy_pick.selected:
@@ -226,6 +246,8 @@ func _start() -> void:
 				webweaver_requested.emit()
 			PUTANIK_INDEX:
 				putanik_requested.emit()
+			SLOVOZHOR_INDEX:
+				slovozhor_requested.emit(slovozhor_phase_pick.selected - 1)
 			_:
 				inkling_requested.emit()
 		return

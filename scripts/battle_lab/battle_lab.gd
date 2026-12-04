@@ -9,9 +9,11 @@ const BossStage := preload("res://scripts/battle_lab/lab_boss_stage.gd")
 const BossArt := preload("res://scripts/battle_lab/lab_boss_art.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
 const Inkling := preload("res://scripts/battle_lab/inkling_duel.gd")
+const Slovozhor := preload("res://scripts/battle_lab/slovozhor_duel.gd")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
 const PUTANIK_DUEL := preload("res://scenes/experiments/PutanikDuel.tscn")
+const SLOVOZHOR_DUEL := preload("res://scenes/experiments/SlovozhorDuel.tscn")
 const DictionarySource := preload("res://scripts/word_manager.gd")
 const BALANCE := "res://data/battle_lab/balance.json"
 const SFX := {
@@ -32,6 +34,7 @@ var config: Dictionary
 var words := Words.new()
 var boss: Boss
 var inkling: Inkling
+var slovozhor: Slovozhor
 var intro := Intro.new()
 var _boss_music: AudioStreamPlayer
 var question: Dictionary = {}
@@ -69,6 +72,7 @@ var _last_boss_impact := -1.0
 func _ready() -> void:
 	config = JSON.parse_string(FileAccess.get_file_as_string(BALANCE)) as Dictionary
 	config["boss"] = JSON.parse_string(FileAccess.get_file_as_string(Boss.DATA)) as Dictionary
+	config["slovozhor"] = JSON.parse_string(FileAccess.get_file_as_string(Slovozhor.DATA)) as Dictionary
 	var source := DictionarySource.new()
 	if not source.load_database():
 		push_error("Battle Lab: не удалось загрузить базу слов.")
@@ -78,6 +82,8 @@ func _ready() -> void:
 	view.build(config, args.has("--battle-lab-legacy") or args.has("--battle-lab-mode=b"))
 	if args.has("--battle-lab-boss=klyaksa"):
 		view.select_boss()
+	elif args.has("--battle-lab-boss=slovozhor"):
+		view.select_slovozhor()
 	elif args.has("--battle-lab-mode=b"):
 		view.mode_pick.select(1)
 	elif args.has("--battle-lab-inkling"):
@@ -90,6 +96,7 @@ func _ready() -> void:
 	view.inkling_requested.connect(start_inkling)
 	view.webweaver_requested.connect(start_webweaver)
 	view.putanik_requested.connect(start_putanik)
+	view.slovozhor_requested.connect(start_slovozhor)
 	view.boss_requested.connect(start_boss)
 	view.boss_restart_phase_requested.connect(restart_boss_phase)
 	view.boss_next_phase_requested.connect(force_next_boss_phase)
@@ -134,6 +141,9 @@ func _fit_window() -> void:
 	elif is_instance_valid(inkling):
 		logical = Inkling.VIEW_SIZE
 		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	elif is_instance_valid(slovozhor):
+		logical = Slovozhor.VIEW_SIZE
+		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	if window.content_scale_aspect != aspect:
 		window.content_scale_aspect = aspect
 	if window.content_scale_size != logical:
@@ -150,6 +160,17 @@ func start_webweaver() -> void:
 
 func start_putanik() -> void:
 	_open_duel(PUTANIK_DUEL)
+
+
+func start_slovozhor(stage := -1) -> void:
+	open_menu()
+	view.hide()
+	slovozhor = SLOVOZHOR_DUEL.instantiate()
+	slovozhor.practice_phase = stage
+	slovozhor.lab_requested.connect(open_menu)
+	add_child(slovozhor)
+	slovozhor.arena.tempo = view.battle_tempo()
+	_fit_window()
 
 
 func _open_duel(scene: PackedScene) -> void:
@@ -336,6 +357,10 @@ func open_menu() -> void:
 		remove_child(inkling)
 		inkling.queue_free()
 		inkling = null
+	if is_instance_valid(slovozhor):
+		remove_child(slovozhor)
+		slovozhor.queue_free()
+		slovozhor = null
 	view.arena.stop()
 	audio.stop()
 	_boss_music.stop()

@@ -4,12 +4,13 @@ signal shield_contact
 signal black_reached
 signal finished
 
-enum Place { TAVERN, LAKE, LIBRARY, CELLAR }
+enum Place { TAVERN, LAKE, LIBRARY, CELLAR, RUINS }
 
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const SpiderMotion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
 const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
+const Slovozhor := preload("res://scripts/battle_lab/slovozhor_art.gd")
 const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
 const KNIGHT_SHIELD := [
@@ -30,6 +31,7 @@ const TAVERN := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const LAKE := preload("res://assets/battle_lab/backdrops/black-lake.webp")
 const LIBRARY := preload("res://assets/battle_lab/backdrops/library.webp")
 const CELLAR := preload("res://assets/battle_lab/backdrops/putanik-cellar.webp")
+const RUINS := preload("res://assets/battle_lab/backdrops/ruins-profile.webp")
 const STAGES := [
 	{"backdrop": TAVERN, "enemy": BLOT, "floor": 222.0, "knight_x": 119.0, "enemy_x": 359.0,
 		"knight_scale": 1.0, "lunge": 49.0, "strike_origin": Vector2(-73, -45)},
@@ -39,6 +41,8 @@ const STAGES := [
 		"knight_scale": .83, "lunge": 7.0},
 	{"backdrop": CELLAR, "floor": 226.0, "knight_x": 114.0, "enemy_x": 351.0,
 		"knight_scale": .83, "lunge": 6.0},
+	{"backdrop": RUINS, "floor": 230.0, "knight_x": 126.0, "enemy_x": 343.0,
+		"knight_scale": .85, "lunge": 5.0},
 ]
 const CANVAS := Vector2(480, 270)
 const IDLE_TIME := 3.0
@@ -46,6 +50,8 @@ const BRACE_LEAD := .11
 const CONTACT_TIME := IDLE_TIME + 0.43
 const PUTANIK_FLIGHT := .24
 const PUTANIK_CONTACT := IDLE_TIME + .29 + PUTANIK_FLIGHT
+const SLOVOZHOR_FLIGHT := .26
+const SLOVOZHOR_CONTACT := IDLE_TIME + .27 + SLOVOZHOR_FLIGHT
 const FADE_START := IDLE_TIME + 1.08
 const BLACK_TIME := FADE_START + 1.15
 const REVEAL_START := BLACK_TIME + 0.12
@@ -129,6 +135,10 @@ func _draw() -> void:
 			var guard_tip: Vector2 = KNIGHT_SHIELD[Sprites.Pose.SWING]
 			impact = Vector2(float(scene["knight_x"]) - 4.0, floor_y) + (guard_tip - Sprites.FEET) * hero_scale
 			_draw_putanik(enemy_feet, impact, hit_age)
+		Place.RUINS:
+			var guard_tip: Vector2 = KNIGHT_SHIELD[Sprites.Pose.SWING]
+			impact = Vector2(float(scene["knight_x"]) - 4.0, floor_y) + (guard_tip - Sprites.FEET) * hero_scale
+			_draw_slovozhor(enemy_feet, impact, hit_age)
 		_:
 			var enemy_frames: SpriteFrames = scene["enemy"]
 			var attacking := attack_age >= 0.0
@@ -143,7 +153,7 @@ func _draw() -> void:
 		if hit_age >= 0.0 and hit_age < .32:
 			Magic.shield_impact(self, impact, hit_age)
 	else:
-		_draw_sparks(shield, hit_age)
+		_draw_sparks(shield, hit_age, Slovozhor.EMBER if place == Place.RUINS else Color("#bc6fe6"))
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(bounds, Color(0, 0, 0, smoothstep(FADE_START, BLACK_TIME, elapsed)))
 
@@ -158,7 +168,12 @@ func _attack_frame(frames: SpriteFrames, age: float) -> int:
 
 
 func _contact_time() -> float:
-	return PUTANIK_CONTACT if place == Place.CELLAR else CONTACT_TIME
+	match place:
+		Place.CELLAR:
+			return PUTANIK_CONTACT
+		Place.RUINS:
+			return SLOVOZHOR_CONTACT
+	return CONTACT_TIME
 
 
 func _knight_frame() -> int:
@@ -230,6 +245,25 @@ func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
 		Magic.bolt(self, point, axis, 9.0, elapsed, lerpf(17.0, 48.0, smoothstep(0.0, .48, flight)))
 
 
+func _draw_slovozhor(feet: Vector2, shield: Vector2, age: float) -> void:
+	var pose := Sprites.Pose.IDLE
+	if elapsed >= IDLE_TIME and age < -SLOVOZHOR_FLIGHT:
+		pose = Sprites.Pose.WINDUP
+	elif age >= -SLOVOZHOR_FLIGHT and age < .24:
+		pose = Sprites.Pose.SWING
+	elif age >= .24 and age < .68:
+		pose = Sprites.Pose.RECOVERY
+	var hand := Slovozhor.profile(self, feet, pose, elapsed)
+	var axis := hand.direction_to(shield)
+	if pose == Sprites.Pose.WINDUP:
+		Slovozhor.embers(self, hand, axis, elapsed, smoothstep(IDLE_TIME, SLOVOZHOR_CONTACT - SLOVOZHOR_FLIGHT, elapsed), 15.0)
+	elif pose == Sprites.Pose.SWING and age < 0.0:
+		var flight := inverse_lerp(-SLOVOZHOR_FLIGHT, 0.0, age)
+		var projectile := hand.lerp(shield - axis * 7.0, flight)
+		AttackShadows.shadow(self, Vector2(projectile.x + 4.0, feet.y + 9.0), 11.0)
+		Slovozhor.bolt(self, projectile, axis, 11.0, elapsed)
+
+
 func _draw_fighter(texture: Texture2D, feet: Vector2, visual_scale: Vector2, anchor: float, tint: Color) -> void:
 	var extent := (texture.get_size() * visual_scale).round()
 	var top := (feet - Vector2(extent.x * anchor, extent.y)).round()
@@ -260,13 +294,13 @@ func _draw_lash(claw: Vector2, shield: Vector2, floor_y: float, attack_age: floa
 	draw_polyline(ridge, Color("#bc6fe6"), 2)
 
 
-func _draw_sparks(shield: Vector2, hit_age: float) -> void:
+func _draw_sparks(shield: Vector2, hit_age: float, accent: Color) -> void:
 	if hit_age < 0.0 or hit_age >= .32:
 		return
 	var progress := hit_age / .32
 	for index: int in range(12):
 		var direction := Vector2.from_angle(index * 2.4)
 		var tip := (shield + direction * progress * (17.0 + index * 2.0) + Vector2(0, 12.0 * progress * progress)).round()
-		var spark := Color("#ffe4a8") if index % 3 != 0 else Color("#bc6fe6")
+		var spark := Color("#ffe4a8") if index % 3 != 0 else accent
 		spark.a = 1.0 - progress
 		draw_line(tip - direction * (5.0 - progress * 3.0), tip, spark, 2.0)

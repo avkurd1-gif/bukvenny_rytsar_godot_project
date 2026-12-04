@@ -23,8 +23,8 @@ func _run() -> void:
 	await scene_changed
 	var lab := current_scene as Lab
 	await process_frame
-	_check(lab.view.enemy_pick.item_count == 4 and lab.view.enemy_pick.get_item_text(0) == "Кляксёныш — у таверны",
-		"the lab offers one Inkling and three separate bosses")
+	_check(lab.view.enemy_pick.item_count == 5 and lab.view.enemy_pick.get_item_text(0) == "Кляксёныш — у таверны",
+		"the lab offers one Inkling and four separate bosses")
 	for node: Node in lab.view.menu.find_children("*", "Button", true, false):
 		var button := node as Button
 		if button.text == "Начать бой":
@@ -120,7 +120,7 @@ func _run() -> void:
 	_check(duel.hits == 1 and not duel.arena.active, "real collision causes defeat")
 	_check_routes()
 	duel.lab_requested.emit()
-	_check(lab.inkling == null and lab.view.menu.is_visible_in_tree() and lab.view.enemy_pick.item_count == 4,
+	_check(lab.inkling == null and lab.view.menu.is_visible_in_tree() and lab.view.enemy_pick.item_count == 5,
 		"return restores the single-Inkling menu")
 	lab.start_inkling()
 	lab.open_menu()

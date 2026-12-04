@@ -4,6 +4,7 @@ signal first_attack_announced(kind: String)
 signal ruins_impact(kind: String)
 
 const Art := preload("res://scripts/battle_lab/slovozhor_art.gd")
+const VFX := preload("res://scripts/battle_lab/slovozhor_energy.gd")
 const Ruins := preload("res://scripts/battle_lab/slovozhor_ruins_attacks.gd")
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const LetterRound := preload("res://scripts/battle_lab/slovozhor_letters.gd")
@@ -176,9 +177,9 @@ func _draw_enemy(cue: Dictionary) -> void:
 		match String(previous["kind"]):
 			Ruins.RIFT: pose = Art.RuinsPose.GROUND_POUND
 			Ruins.PALM: pose = Art.RuinsPose.PALM
+	_actor.draw_actor(self, _enemy_feet(), _clock, gesture, gesture_progress, windup, release, flare, pose, mirrored)
 	if gesture in [Art.Gesture.EXTRACT_MISSING, Art.Gesture.EXTRACT_ALL]:
 		_draw_extraction()
-	_actor.draw_actor(self, _enemy_feet(), _clock, gesture, gesture_progress, windup, release, flare, pose, mirrored)
 	if not cue.is_empty() and cue["kind"] == Ruins.PALM:
 		Ruins.draw_palm_cast(self, cue, elapsed, _clock)
 	_draw_pickup_feedback()
@@ -192,7 +193,7 @@ func _draw_extraction() -> void:
 		var life := smoothstep(.08 + index * .014, .77, time)
 		var opacity := smoothstep(0.0, .30, time) * (1.0 - smoothstep(.82, 1.0, time))
 		var hand := palm + Vector2(39.0 if index % 2 == 0 else -39.0, index % 3 * 3)
-		Art.tether(self, source, hand, _clock + index * .31, opacity * .85, 4.7)
+		VFX.letter_thread(self, source, hand, _clock + index * .31, opacity * .86)
 		var end := source.lerp(hand, life) + Vector2(sin(life * PI) * (index % 2 * 2 - 1) * 8.0, 0)
 		var symbol := _visible_glyphs[index]
 		if symbol.is_empty():
@@ -206,7 +207,7 @@ func _draw_floor_hazards() -> void:
 	for index: int in Ruins.RUBBLE_OFFSETS.size():
 		Ruins.draw_rubble(self, Ruins.rubble_origin(feet, index), index, not _rubble_taken.has(index))
 	for area: Dictionary in hazards.areas:
-		Ruins.draw_impact(self, area, elapsed, _clock)
+		Ruins.draw_impact(self, area, elapsed)
 	if letter_round == null or scatter_progress < 0:
 		return
 	var origin := _enemy_feet() - Vector2(0, 53.0)

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Art := preload("res://scripts/battle_lab/slovozhor_art.gd")
+const VFX := preload("res://scripts/battle_lab/slovozhor_energy.gd")
 const Shadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const SLAB := "slab"
 const RIFT := "rift"
@@ -17,11 +18,6 @@ const STONE_LIFE := .36
 const CRACK := Color("#ba2248")
 const STONE := Color("#625665")
 const STONE_FACE := Color("#302936")
-const PALM_SHAPE := [Vector2(-.52, -.65), Vector2(.44, -.62), Vector2(.49, -.09),
-	Vector2(.66, .32), Vector2(.50, .41), Vector2(.31, .06), Vector2(.31, .66),
-	Vector2(.14, .72), Vector2(.04, .20), Vector2(-.02, .83), Vector2(-.23, .79),
-	Vector2(-.26, .21), Vector2(-.37, .68), Vector2(-.53, .58), Vector2(-.44, .03),
-	Vector2(-.74, .22), Vector2(-.88, .07), Vector2(-.61, -.24)]
 
 
 static func rubble_origin(feet: Vector2, index: int) -> Vector2:
@@ -127,7 +123,6 @@ static func draw_warning(canvas: CanvasItem, cue: Dictionary, elapsed: float, cl
 			var strength := smoothstep(.1, .81, progress)
 			var radius := float(cue["impact_radius"])
 			Shadows.shadow(canvas, target, radius * lerpf(.8, 1.0, strength), strength * (.69 if preview else .53))
-			Art.glow(canvas, target, Vector2(2.6, 1.2) * radius, Art.ENERGY, strength * (.27 if preview else .16))
 			Art.sparks(canvas, target, Vector2.UP, clock, strength * (.80 if preview else .54), radius * .74)
 			var remaining := float(cue["at"]) - elapsed
 			var flight_time := float(cue["flight"])
@@ -138,7 +133,7 @@ static func draw_warning(canvas: CanvasItem, cue: Dictionary, elapsed: float, cl
 				Shadows.shadow(canvas, ground, radius * lerpf(.41, .98, fraction), .50)
 
 
-static func draw_impact(canvas: CanvasItem, area: Dictionary, elapsed: float, clock: float) -> void:
+static func draw_impact(canvas: CanvasItem, area: Dictionary, elapsed: float) -> void:
 	var age := elapsed - float(area["start"])
 	var progress := clampf(age / float(area["duration"]), 0.0, 1.0)
 	match String(area["kind"]):
@@ -155,8 +150,8 @@ static func draw_impact(canvas: CanvasItem, area: Dictionary, elapsed: float, cl
 		PALM:
 			var center: Vector2 = area["center"]
 			var radius := float(area["impact_radius"])
-			_draw_palm_impact(canvas, center, radius, age, float(area["angle"]))
-			Art.sparks(canvas, center, Vector2.UP, clock, (1.0 - progress) * .83, radius * 1.2)
+			Shadows.shadow(canvas, center, radius, (1.0 - progress) * .77)
+			VFX.palm_impact(canvas, center, radius, age, float(area["angle"]))
 			_dust(canvas, center, progress, radius * 1.44, 9)
 
 
@@ -168,29 +163,12 @@ static func draw_palm_cast(canvas: CanvasItem, cue: Dictionary, elapsed: float, 
 	var launch := fire_at - float(cue["flight"])
 	if elapsed < launch:
 		var charge := smoothstep(fire_at - float(cue["warning"]) + .07, launch, elapsed)
-		Art.glow(canvas, hand, Vector2(70, 61) * lerpf(.6, 1.0, charge), Art.ENERGY, charge * .90)
-		for index: int in range(7):
-			var t := fposmod(clock * 2.45 + index / 7.0, 1.0)
-			var ray := Vector2.from_angle(index * TAU / 7.0 - clock * 1.8)
-			var point := (hand + ray * lerpf(28.0, 4.0, t)).round()
-			canvas.draw_line(point, point + ray * 4.0, Color(Art.CORE, charge * sin(t * PI)), 1.7)
-		canvas.draw_circle(hand, 2.0 + 4.2 * charge, Color(Art.CORE, charge * .95))
+		VFX.charge(canvas, hand, charge, clock)
 		return
 	var flight := clampf(inverse_lerp(launch, fire_at, elapsed), 0.0, 1.0)
-	var radius := float(cue["impact_radius"])
 	var center := _palm_position(hand, target, flight)
-	var trail := _palm_position(hand, target, maxf(0.0, flight - .18))
-	var direction := trail.direction_to(center)
-	var fade := smoothstep(.0, .13, flight)
-	Art.glow(canvas, hand, Vector2(55, 55), Art.CORE, .49 * (1.0 - fade))
-	if fade > .01 and not direction.is_zero_approx():
-		var side := direction.orthogonal()
-		var wake := PackedVector2Array([trail, center + side * (radius * .38), center - side * (radius * .38)])
-		canvas.draw_colored_polygon(wake, Color(Art.SHADE, fade * .73))
-		Art.glow(canvas, trail, Vector2(86, 73), Art.ENERGY, fade * .45)
-		Art.sparks(canvas, trail, -direction, clock, fade * .81, 31.0)
-	Art.glow(canvas, center, Vector2(128, 114), Art.ENERGY, .62 + fade * .16)
-	_draw_palm(canvas, center, radius * lerpf(.42, 1.0, smoothstep(0.0, .88, flight)), .91, angle)
+	var wake := _palm_position(hand, target, maxf(0.0, flight - .18))
+	VFX.palm_flight(canvas, hand, center, wake, float(cue["impact_radius"]), angle, flight, clock)
 
 
 static func _palm_position(hand: Vector2, target: Vector2, progress: float) -> Vector2:
@@ -316,46 +294,3 @@ static func _dust(canvas: CanvasItem, center: Vector2, progress: float, reach: f
 			Shadows.shadow(canvas, ground, 4.0, opacity * .49)
 			canvas.draw_colored_polygon(PackedVector2Array([chip, chip + Vector2(6, -2), chip + Vector2(2, 4)]),
 				Color(STONE, opacity))
-
-
-static func _draw_palm_impact(canvas: CanvasItem, center: Vector2, radius: float, age: float, angle: float) -> void:
-	var spread := clampf(age / .35, 0.0, 1.0)
-	var opacity := 1.0 - smoothstep(.11, 1.0, spread)
-	if opacity <= .01:
-		return
-	Shadows.shadow(canvas, center, radius, opacity * .77)
-	Art.glow(canvas, center, Vector2(3.9, 2.7) * radius, Art.ENERGY, opacity * .93)
-	Art.glow(canvas, center, Vector2(2.2, 1.31) * radius, Art.CORE, opacity * opacity * .67)
-	_draw_palm(canvas, center, radius * (1.0 + .24 * spread), opacity * (1.0 - spread), angle)
-	for index: int in range(3):
-		var start := angle + index * TAU / 3.0 - .20 * spread
-		var crest := PackedVector2Array()
-		for vertex: int in range(9):
-			var ray := Vector2.from_angle(start + .18 * vertex)
-			var reach := radius * (.61 + spread * 1.03 + sin(vertex * .80) * .07)
-			crest.append((center + ray * Vector2(1.0, .61) * reach).round())
-		canvas.draw_polyline(crest, Color(Art.SHADE, opacity * .76), 8.0 - 4.0 * spread)
-		canvas.draw_polyline(crest, Color(Art.ENERGY, opacity * .89), 3.8 - 1.9 * spread)
-		canvas.draw_polyline(crest.slice(2, 7), Color(Art.CORE, opacity * .77), 1.8)
-	for shard: int in range(13):
-		var ray := Vector2.from_angle(shard * 2.4 + angle)
-		var reach := radius * (.35 + spread * (1.21 + shard % 4 * .19))
-		var point := center + ray * Vector2(1.0, .63) * reach - Vector2(0, sin(spread * PI) * 18.0)
-		var tail := point - ray * (5.0 + shard % 3 * 3.1) * (1.0 - spread)
-		canvas.draw_line(tail.round(), point.round(), Color(Art.CORE if shard % 3 == 0 else Art.ENERGY, opacity), 2.3)
-
-
-static func _draw_palm(canvas: CanvasItem, center: Vector2, radius: float, opacity: float, angle: float) -> void:
-	var hand := PackedVector2Array()
-	var colors := PackedColorArray()
-	for point: Vector2 in PALM_SHAPE:
-		hand.append((center + point.rotated(angle) * radius).round())
-		var heat := smoothstep(-.69, .74, point.y)
-		var tint := Color("#801635").lerp(Color("#ff5148"), heat)
-		colors.append(Color(tint, opacity))
-	canvas.draw_polygon(hand, colors)
-	canvas.draw_polyline(hand.slice(2, 16), Color(Art.ENERGY, opacity * .85), 2.6)
-	var lifeline := PackedVector2Array()
-	for point: Vector2 in [Vector2(-.37, -.47), Vector2(-.20, -.23), Vector2(-.06, -.19), Vector2(.15, .12)]:
-		lifeline.append(center + point.rotated(angle) * radius)
-	canvas.draw_polyline(lifeline, Color(Art.CORE, opacity * .81), 2.5)

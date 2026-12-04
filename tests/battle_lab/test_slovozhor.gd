@@ -40,16 +40,16 @@ func _run() -> void:
 	_check(duel.question["word"] == "Б_РЁЗА" and duel.question["options"].has("Е")
 		and duel.letters.pickups.is_empty() and not duel.arena.active, "the first phase uses only answer buttons")
 	var slot_origin := duel.hud.slot_point(duel.letters.missing_index)
-	_check(duel.hud._template and not duel.hud._word_panel.visible and duel.hud._slots == duel.letters.template
+	_check(duel.hud._word_tiles.visible and not duel.hud._word_panel.visible and duel.hud._word_tiles.glyphs == duel.letters.template
 		and slot_origin.y < duel.arena._origin.y, "the choice phase displays the same upper slots as collection")
 	await _choose_on_canvas("И")
 	_check(duel.state == State.REVEAL and duel.solved == 0 and duel.health == 100
-		and "".join(duel.hud._slots) == "БЕРЁЗА" and duel.hud._lit.has(duel.letters.missing_index)
+		and "".join(duel.hud._word_tiles.glyphs) == "БЕРЁЗА" and duel.hud._word_tiles.highlights.has(duel.letters.missing_index)
 		and duel.hud._correction.visible and duel.hud._correction.text.ends_with("Е")
 		and duel.hud.slot_point(duel.letters.missing_index) == slot_origin,
 		"an error restores the highlighted letter in the same slot")
 	await _wait(State.DODGE)
-	_check(duel.hud._template and not duel.hud._letters.visible and not duel.hud._correction.visible,
+	_check(duel.hud._word_tiles.visible and not duel.hud._letters.visible and not duel.hud._correction.visible,
 		"the solved word stays above the arena during defense")
 	_check(duel.arena.cues.size() == 1 and duel.arena.cues[0]["kind"] == Ruins.SLAB
 		and duel.arena.has_preview(duel.arena.cues[0]), "the first answer teaches the moving shadow of the slab")
@@ -61,7 +61,7 @@ func _run() -> void:
 		duel.answer(duel.question["answers"][0])
 		_check(duel.state == State.STRIKE and duel.solved == word + 1 and not duel.arena.active,
 			"correct choice gives exactly one gold strike without active hazards")
-		_check(duel.hud._slots == duel.letters.slots and duel.hud._lit.has(duel.letters.missing_index),
+		_check(duel.hud._word_tiles.glyphs == duel.letters.slots and duel.hud._word_tiles.highlights.has(duel.letters.missing_index),
 			"correct choice is highlighted directly in the template")
 		await _wait(State.DODGE)
 		_check(not duel.arena.cues.any(duel.arena.has_preview), "later slabs have only the natural warning")
@@ -345,7 +345,7 @@ func _choose_on_canvas(letter: String) -> void:
 		if choice.text != letter:
 			continue
 		var rect := choice.get_global_rect()
-		_check(rect.position.x > duel.hud.slot_point(duel.hud._slots.size() - 1).x + 25.0
+		_check(rect.position.x > duel.hud.slot_point(duel.hud._word_tiles.glyphs.size() - 1).x + 25.0
 			and rect.end.x <= Duel.VIEW_SIZE.x and rect.end.y < duel.arena._origin.y,
 			"the letter button fits beside the template above the arena")
 		for pressed: bool in [true, false]:

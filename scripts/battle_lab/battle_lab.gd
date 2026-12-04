@@ -87,11 +87,11 @@ func _ready() -> void:
 	elif args.has("--battle-lab-mode=b"):
 		view.mode_pick.select(1)
 	elif args.has("--battle-lab-inkling"):
-		start_inkling.call_deferred()
+		view.select_encounter(View.INKLING_INDEX)
 	elif args.has("--battle-lab-webweaver"):
-		start_webweaver.call_deferred()
+		view.select_encounter(View.WEBWEAVER_INDEX)
 	elif args.has("--battle-lab-putanik"):
-		start_putanik.call_deferred()
+		view.select_encounter(View.PUTANIK_INDEX)
 	view.start_requested.connect(start_run)
 	view.inkling_requested.connect(start_inkling)
 	view.webweaver_requested.connect(start_webweaver)
@@ -137,7 +137,8 @@ func _fit_window() -> void:
 	var aspect := Window.CONTENT_SCALE_ASPECT_EXPAND
 	if boss != null:
 		logical = BossStage.VIEW
-		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		if window.size.x >= window.size.y:
+			aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	elif is_instance_valid(inkling):
 		logical = Inkling.VIEW_SIZE
 		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
@@ -167,6 +168,7 @@ func start_slovozhor(stage := -1) -> void:
 	view.hide()
 	slovozhor = SLOVOZHOR_DUEL.instantiate()
 	slovozhor.practice_phase = stage
+	slovozhor.immortal = view.immortal_toggle.button_pressed
 	slovozhor.lab_requested.connect(open_menu)
 	add_child(slovozhor)
 	slovozhor.arena.tempo = view.battle_tempo()
@@ -177,6 +179,7 @@ func _open_duel(scene: PackedScene) -> void:
 	open_menu()
 	view.hide()
 	inkling = scene.instantiate()
+	inkling.immortal = view.immortal_toggle.button_pressed
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)
 	inkling.arena.tempo = view.battle_tempo()
@@ -312,16 +315,19 @@ func _next_boss_phase() -> void:
 		return
 	boss.enter_stage(boss.stage + 1)
 	_save_boss_checkpoint()
-	_present_boss_phase()
+	_present_boss_phase(true)
 
 
-func _present_boss_phase() -> void:
+func _present_boss_phase(keep_position := false) -> void:
+	var standing := view.arena.knight.position
 	view.arena.stop()
 	_fit_window()
 	enemy_hp = boss.phase_hp(boss.stage)
 	pattern = ""
 	_round_miss = ""
 	view.show_battle(_debug, true)
+	if keep_position:
+		view.arena.knight.position = standing
 	view.boss_next_phase.disabled = boss.stage == 2
 	view.banner.boss_art.stage = boss.stage
 	view.banner.boss_art.tentacles = boss.tentacles
@@ -440,9 +446,12 @@ func _begin_arena(letters: Array = []) -> void:
 		view.defense(definition["name"])
 	else:
 		view.hunt_question(question)
-	view.arena.tempo = view.battle_tempo()
+	view.arena.tempo = float(boss.options.get("tempo", view.battle_tempo())) if boss != null else view.battle_tempo()
+	var standing := view.arena.knight.position
 	var first_wave := boss.attack_index == 1 if boss != null else _pattern_index == 1
 	view.arena.start(arena_config, definition, _difficulty, duration, _hitboxes, letters, first_wave)
+	if boss != null:
+		view.arena.knight.position = standing
 	_cue("ink")
 	_refresh()
 
@@ -482,6 +491,8 @@ func _defense_completed(perfect: bool) -> void:
 	if phase == Phase.DEFENSE:
 		_enter(Phase.BETWEEN)
 		view.arena.stop()
+		if boss != null:
+			view.show_word_box()
 		view.status.text = "Безупречная защита" if perfect else "Контратака закончилась"
 	_refresh()
 
@@ -506,7 +517,7 @@ func _boss_impact() -> void:
 	boss.golden_hit(enemy_hp)
 	view.banner.boss_art.tentacles = boss.tentacles
 	if boss.last_clean >= 0:
-		view.feedback.text = "Очищен участок арены"
+		view.status.text = "Очищен участок арены"
 		_show_flood_map(true)
 		_cue("cleanse")
 	else:

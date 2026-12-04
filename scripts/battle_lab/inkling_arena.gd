@@ -126,7 +126,7 @@ func _draw_edges() -> void:
 
 
 func _enemy_feet() -> Vector2:
-	return Vector2(bounds.get_center().x, 13.0)
+	return Vector2(bounds.get_center().x, 66.0)
 
 
 func _backdrop() -> Texture2D:

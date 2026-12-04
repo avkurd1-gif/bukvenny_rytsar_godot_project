@@ -9,14 +9,17 @@ const PALE := Color("#ece6d8")
 const MUTED := Color("#b7c3cc")
 const GOLD := Color("#f0c77e")
 const WordLine := preload("res://scripts/battle_lab/lab_word_line.gd")
+const WordTiles := preload("res://scripts/battle_lab/lab_word_tiles.gd")
 
 var _hp: Label
 var _phase: Label
 var _progress: Label
 var _meter: ProgressBar
 var _word_panel: PanelContainer
+var _word_tiles: WordTiles
 var _word_title: WordLine
 var _caption: Label
+var _correction: Label
 var _letters: HBoxContainer
 var _restart: Button
 var _wave: VBoxContainer
@@ -58,6 +61,7 @@ func build() -> void:
 	lab_button.pressed.connect(lab_requested.emit)
 
 	_build_word_panel()
+	_build_word_row()
 	_build_direction_pad()
 
 	_wave = VBoxContainer.new()
@@ -88,15 +92,23 @@ func _build_word_panel() -> void:
 	column.add_child(_word_title)
 	_caption = _label("", 18, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	column.add_child(_caption)
-	_letters = HBoxContainer.new()
-	_letters.alignment = BoxContainer.ALIGNMENT_CENTER
-	_letters.add_theme_constant_override("separation", 12)
-	row.add_child(_letters)
 	_restart = _button("Сыграть ещё раз", 21)
 	_restart.custom_minimum_size = Vector2(225, 59)
 	_restart.size_flags_vertical = SIZE_SHRINK_CENTER
 	_restart.pressed.connect(restarted.emit)
 	row.add_child(_restart)
+
+
+func _build_word_row() -> void:
+	_word_tiles = WordTiles.new()
+	_place(_word_tiles, WordTiles.ROW)
+	_letters = HBoxContainer.new()
+	_letters.alignment = BoxContainer.ALIGNMENT_CENTER
+	_letters.add_theme_constant_override("separation", 8)
+	_place(_letters, WordTiles.ANSWERS)
+	_correction = _label("", 19, Color("#f0a08d"), HORIZONTAL_ALIGNMENT_CENTER)
+	_correction.add_theme_stylebox_override("normal", _plate(Color("#101827ed"), EDGE, 8))
+	_place(_correction, WordTiles.ANSWERS.grow_individual(0, -5, 0, -5))
 
 
 func _build_direction_pad() -> void:
@@ -126,34 +138,43 @@ func _build_direction_pad() -> void:
 func show_for_intro() -> void:
 	show_settle()
 	_word_panel.hide()
+	_word_tiles.clear_word()
 
 
 func show_word(task: Dictionary) -> void:
-	_show_panel(task["word"], "Восстанови слово", GOLD)
+	show_settle()
+	_word_panel.hide()
+	_word_tiles.show_word(task["word"])
 	_show_choices(task["options"])
 
 
-func _show_choices(options: Array, minimum := Vector2(105, 61)) -> void:
+func _show_choices(options: Array) -> void:
 	for child: Node in _letters.get_children():
 		_letters.remove_child(child)
 		child.queue_free()
 	for letter: String in options:
 		var button := _button(letter, 26)
-		button.custom_minimum_size = minimum
+		button.custom_minimum_size = Vector2(70, 58)
 		button.pressed.connect(answered.emit.bind(letter))
 		_letters.add_child(button)
 	_letters.show()
 
 
 func show_answer(task: Dictionary, success: bool) -> void:
-	var caption := "" if success else "Верная буква — %s" % task["answers"][0]
-	_show_panel("", caption, PALE)
-	_word_title.restore_word(task)
-	_caption.add_theme_color_override("font_color", MUTED if success else Color("#ffb3ad"))
+	show_settle()
+	_word_tiles.restore_word(task)
+	if not success:
+		_show_correction(task["answers"][0])
+
+
+func _show_correction(letter: String) -> void:
+	_correction.text = "Верная буква — %s" % letter
+	_correction.show()
 
 
 func show_defense() -> void:
 	_word_panel.hide()
+	_correction.hide()
 	_dpad.show()
 	_wave.show()
 	_time.text = ""
@@ -163,10 +184,13 @@ func show_settle() -> void:
 	_dpad.hide()
 	_touches.clear()
 	_wave.hide()
+	_letters.hide()
+	_correction.hide()
 
 
 func show_result(title: String, count: int, total: int, wrong: int, hits: int) -> void:
 	var detail := "%d из %d слов  •  ошибок %d  •  попаданий %d" % [count, total, wrong, hits]
+	_word_tiles.clear_word()
 	_show_panel(title, detail, GOLD if count == total else Color("#ffb3ad"))
 	_restart.show()
 
@@ -231,7 +255,6 @@ func _show_panel(title: String, detail: String, tint: Color) -> void:
 	_caption.text = detail
 	_caption.add_theme_color_override("font_color", MUTED)
 	_caption.visible = not detail.is_empty()
-	_letters.hide()
 	_restart.hide()
 
 

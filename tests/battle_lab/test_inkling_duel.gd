@@ -58,19 +58,23 @@ func _run() -> void:
 	await _wait(State.WORD)
 	_check(not duel.intro.visible and duel.health == 100 and not duel.arena.active,
 		"the first word opens at full health after the fade")
+	_check(duel.hud._word_tiles.is_visible_in_tree() and duel.hud._word_tiles.get_global_rect().end.y < duel.arena._origin.y,
+		"the word uses the upper row above the field")
 	var missed: String = duel.question["fullWord"]
 	for letter: String in duel.question["options"]:
 		if letter != duel.question["answers"][0]:
 			duel.answer(letter)
 			break
 	_check(duel.state == State.REVEAL and duel.words.reviews.has(missed), "wrong spelling is shown and queued")
-	_check(duel.hud._word_title.get_parsed_text() == missed
-		and duel.hud._caption.text.ends_with(duel.question["answers"][0]), "mistake reveals the full word and correct letter")
+	_check("".join(duel.hud._word_tiles.glyphs) == missed and duel.hud._correction.visible
+		and duel.hud._correction.text.ends_with(duel.question["answers"][0]), "mistake reveals the full word and correct letter")
 	for frame: int in range(3):
 		await process_frame
-	_check(duel.hud._caption.get_global_rect().end.y <= Duel.VIEW_SIZE.y,
-		"correction fits inside the arena viewport after the answer buttons hide")
+	_check(duel.hud._correction.get_global_rect().end.y < duel.arena._origin.y,
+		"correction fits beside the upper word row after the answer buttons hide")
 	await _wait(State.DODGE)
+	_check(duel.hud._word_tiles.is_visible_in_tree() and not duel.hud._correction.visible,
+		"the word stays in place through defense")
 	_check(duel.health == 100 and duel.correct == 0 and duel.arena.cues[0]["speed"] == 1.0, "mistake preserves health and starting speed")
 	_check(duel.arena.cues.filter(duel.arena.has_preview).size() == 1, "only the first shot is marked when opening with a mistake")
 	var origin := duel.arena.knight.position
@@ -87,7 +91,7 @@ func _run() -> void:
 	for count: int in range(1, 13):
 		duel.answer(duel.question["answers"][0])
 		_check(duel.state == State.SHOT and duel.correct == count, "correct letter starts ranged strike")
-		_check(duel.hud._word_title.text.contains("[color=#ffd487]"), "restored letter has a gold accent")
+		_check(duel.hud._word_tiles.highlights.has(duel.question["word"].find("_")), "restored letter has a gold accent")
 		if count == 12:
 			await _wait(State.ENEMY_DEFEAT)
 			_check(not duel.arena.active and duel.arena.defeat_progress < 1.0 and not duel.hud._word_panel.visible,
@@ -130,8 +134,34 @@ func _run() -> void:
 	lab.start_inkling()
 	lab.open_menu()
 	_check(lab.inkling == null and lab.phase == Lab.Phase.MENU, "the introduction can be cancelled")
+	_check_options(lab)
 	print("PASS: single Inkling, pixel intro, touch, three phases, review, outcomes and all six dodge patterns" if not failures else "FAILURES %d" % failures)
 	quit(failures)
+
+
+func _check_options(lab: Lab) -> void:
+	lab.view.tempo_pick.select(0)
+	lab.view.immortal_toggle.button_pressed = true
+	for index: int in lab.view.enemy_pick.item_count:
+		lab.view.select_encounter(index)
+		_check(lab.view.tempo_pick.is_visible_in_tree() and lab.view.immortal_toggle.is_visible_in_tree(),
+			"speed and god mode are visible for enemy %d" % index)
+		if index == 1:
+			continue
+		lab.view._start()
+		if index == lab.view.SLOVOZHOR_INDEX:
+			var boss := lab.slovozhor
+			boss._enter(boss.State.COLLECT)
+			boss._hit(20)
+			_check(is_equal_approx(boss.arena.tempo, .65) and boss.health == 100 and boss.hits == 1,
+				"Slovozhor uses the chosen speed and god mode")
+		else:
+			var rival := lab.inkling
+			rival._enter(State.DODGE)
+			rival._hit(20)
+			_check(is_equal_approx(rival.arena.tempo, .65) and rival.health == 100 and rival.hits == 1,
+				"enemy %d uses the chosen speed and god mode" % index)
+		lab.open_menu()
 
 
 func _check_routes() -> void:

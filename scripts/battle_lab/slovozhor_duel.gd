@@ -46,6 +46,7 @@ var health := 100
 var boss_health := 0
 var mistakes := 0
 var hits := 0
+var immortal := false
 var question: Dictionary
 var _settings: Dictionary
 var _timing: Dictionary
@@ -366,7 +367,8 @@ func _hit(damage: int) -> void:
 	if state not in [State.DODGE, State.COLLECT]:
 		return
 	hits += 1
-	health = maxi(0, health - damage)
+	if not immortal:
+		health = maxi(0, health - damage)
 	arena.hurt = 1.0
 	_refresh()
 	if health == 0:

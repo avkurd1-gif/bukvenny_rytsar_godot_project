@@ -7,17 +7,15 @@ const FloodMap := preload("res://scripts/battle_lab/lab_flood_map.gd")
 const Lake := preload("res://scripts/battle_lab/lab_lake_attacks.gd")
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const InkDrop := preload("res://scripts/battle_lab/lab_ink_drop.gd")
-const FIELD_TOP := 170.0
-const FIELD_WIDTH := 844.0
-const BOSS_FEET := Vector2(558, 210)
-const BOSS_HEIGHT := 169.0
+const Stage := preload("res://scripts/battle_lab/lab_boss_stage.gd")
+const BOSS_FEET := Vector2(538, 266)
+const BOSS_HEIGHT := 151.0
 const FLASH := Color("#fff1c4")
 
 var projection: Banner
 var flood_tiles: Array[Array] = []
 var reclaimed_tile: Array = []
 var cleanse_progress := 0.0
-var _spawn := Vector2.ZERO
 var _visual_feet := Vector2.ZERO
 var _clock := 0.0
 var _art := KnightArt.new()
@@ -32,9 +30,8 @@ func set_projection(banner: Banner, config: Dictionary) -> void:
 	if projection != null:
 		settings = config["arena"]
 		bounds = Rect2(0, 0, float(settings["width"]), float(settings["height"]))
-		_spawn = Patterns.point(settings["spawn"], bounds)
-		knight.setup(config["hero"], config["shield"], _spawn)
-		_visual_feet = _spawn
+		knight.setup(config["hero"], config["shield"], Patterns.point(settings["spawn"], bounds))
+		_visual_feet = knight.position
 		_art.reset()
 	queue_redraw()
 
@@ -51,10 +48,7 @@ func _process(delta: float) -> void:
 		return
 	_clock += delta
 	var previous := _visual_feet
-	if active:
-		_visual_feet = knight.position
-	elif projection.animation == "":
-		_visual_feet = _visual_feet.move_toward(_spawn, delta * 380.0)
+	_visual_feet = knight.position
 	var stride := ((_visual_feet - previous) / maxf(.01, 160.0 * delta)).limit_length()
 	_art.tick(delta, stride)
 	var shot := projection.progress if projection.animation == "strike" else 0.0
@@ -104,11 +98,11 @@ func _draw() -> void:
 
 
 func _field_offset() -> Vector2:
-	return Vector2((size.x - FIELD_WIDTH) * .5, FIELD_TOP)
+	return Stage.PLAY_AREA.get_center() - bounds.size * _field_scale() * .5
 
 
 func _field_scale() -> float:
-	return FIELD_WIDTH / bounds.size.x
+	return minf(Stage.PLAY_AREA.size.x / bounds.size.x, Stage.PLAY_AREA.size.y / bounds.size.y)
 
 
 func _screen_position(world: Vector2) -> Vector2:

@@ -30,7 +30,7 @@ func _backdrop() -> Texture2D:
 
 
 func _enemy_feet() -> Vector2:
-	return Vector2(bounds.get_center().x, 12.0)
+	return Vector2(bounds.get_center().x, 57.0)
 
 
 func _enemy_spell_target() -> Vector2:

@@ -38,6 +38,7 @@ var health := 100
 var correct := 0
 var mistakes := 0
 var hits := 0
+var immortal := false
 var phase_index := 0
 var intro := Intro.new()
 var _settings: Dictionary
@@ -188,7 +189,8 @@ func _volley_fired(at: float) -> void:
 func _hit(damage: int) -> void:
 	if state != State.DODGE:
 		return
-	health = maxi(0, health - damage)
+	if not immortal:
+		health = maxi(0, health - damage)
 	hits += 1
 	arena.hurt = 1.0
 	_refresh()

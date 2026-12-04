@@ -143,14 +143,16 @@ func _draw_floor_hazards() -> void:
 
 func _draw_enemy(cue: Dictionary) -> void:
 	var foot := _enemy_feet()
+	if defeat_progress > 0.0:
+		InklingArt.draw_defeat(self, foot + Vector2(0, 8), defeat_progress)
+		return
 	var fraction := smoothstep(0.0, .85, spawn_progress)
-	var sink := smoothstep(.2, 1.0, defeat_progress)
 	var windup := 0.0
 	if not cue.is_empty():
 		windup = smoothstep(0.0, 1.0, 1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue))
 	foot += Vector2(sin(_clock * 25.0) * flare * 5.0, 8 + (1.0 - fraction) * 11 - flare * 8)
-	_shadow(_enemy_feet() + Vector2(0, 9), Vector2(68 + sink * 18, 13), Color("#170f2bc4"))
-	var tip := InklingArt.draw(self, foot, _clock, windup, release, flare, fraction * (1.0 - sink), sink)
+	_shadow(_enemy_feet() + Vector2(0, 9), Vector2(68, 13), Color("#170f2bc4"))
+	var tip := InklingArt.draw(self, foot, _clock, windup, release, flare, fraction)
 	if release >= .48:
 		_draw_sparks(tip, 1.0 - release, 15, Color("#cf9cf8"), Color("#653b86"))
 		draw_arc(tip, 11.0 + (1.0 - release) * 29.0, 0.0, TAU, 22,

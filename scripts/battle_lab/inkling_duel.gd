@@ -17,7 +17,7 @@ const SHIELD_CLANG := preload("res://assets/battle_lab/sfx/lake-impact.wav")
 const WIN := preload("res://assets/battle_lab/sfx/victory.wav")
 const SELECT := preload("res://assets/battle_lab/sfx/select.wav")
 
-enum State { INTRO, WORD, SHOT, REVEAL, DODGE, SETTLE, WON, LOST }
+enum State { INTRO, WORD, SHOT, REVEAL, DODGE, SETTLE, WON, LOST, ENEMY_DEFEAT }
 
 const VIEW_SIZE := Vector2i(1024, 576)
 const SHOT_TIME := 1.18
@@ -123,7 +123,7 @@ func _physics_process(delta: float) -> void:
 			if _state_time >= SHOT_TIME:
 				arena.spell_progress = -1.0
 				if correct >= _total_words():
-					_won()
+					_begin_enemy_defeat()
 				else:
 					_begin_wave()
 		State.REVEAL:
@@ -136,8 +136,10 @@ func _physics_process(delta: float) -> void:
 		State.SETTLE:
 			if _state_time >= 0.44:
 				_ask()
-		State.WON:
-			arena.defeat_progress = minf(_state_time / 1.30, 1.0)
+		State.ENEMY_DEFEAT:
+			arena.defeat_progress = minf(_state_time / float(config["defeat_time"]), 1.0)
+			if arena.defeat_progress >= 1.0:
+				_won()
 
 
 func answer(letter: String) -> void:
@@ -218,8 +220,15 @@ func _ask() -> void:
 	_refresh()
 
 
-func _won() -> void:
+func _begin_enemy_defeat() -> void:
 	arena.stop()
+	arena.walk = Vector2.ZERO
+	arena.defeat_progress = 0.0
+	hud.show_for_intro()
+	_enter(State.ENEMY_DEFEAT)
+
+
+func _won() -> void:
 	_play(audio, WIN)
 	hud.show_result(config.get("victory", "Кляксёныш повержен"), correct, _total_words(), mistakes, hits)
 	_enter(State.WON)

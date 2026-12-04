@@ -4,6 +4,7 @@ const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const ATLAS := preload("res://assets/battle_lab/fighters/klaksa/front.png")
 const IDLE_HEIGHT := 116.0
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
+const InkCollapse := preload("res://scripts/battle_lab/lab_ink_collapse.gd")
 const GOLD := Color("#ffd487")
 const VIOLET := Color("#db8dfe")
 const CORE_ANCHORS := [Vector2(95, 114), Vector2(96, 114), Vector2(96, 111), Vector2(95, 116)]
@@ -17,6 +18,8 @@ var shake := true
 
 func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: StringName,
 		animation: String, progress: float, clock: float, motion: Vector2) -> Vector2:
+	if animation == "victory":
+		return _sink_below_water(canvas, feet, height_scale, progress, clock)
 	var center := feet
 	var size_scale := 1.0 + .022 * sin(clock * 5.2)
 	var tint := Color.WHITE
@@ -29,11 +32,7 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 		if shake:
 			center.x += sin(progress * 56.0) * ripple * 5.0
 		_ripples(canvas, center, progress, GOLD if stage == 2 else VIOLET)
-	if animation == "victory":
-		center.y += smoothstep(.10, .72, progress) * height_scale * .45
-		tint.a = 1.0 - smoothstep(.11, .65, progress)
-		_ripples(canvas, feet, minf(progress * 1.32, 1.0), Color("#a2bcda"))
-	elif pose == &"hit":
+	if pose == &"hit":
 		var impact := 1.0 - smoothstep(.45, 1.0, progress)
 		center.x += sin(clock * 44.0) * impact * 6.0
 		tint = tint.lerp(GOLD, impact * .65)
@@ -43,8 +42,6 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 	if motion.length_squared() > .001:
 		var water := feet + Vector2(sin(clock * 7.0) * 23.0, 4.0)
 		Water.bubbles(canvas, water, 52.0, clock, motion.x * .58 + motion.y * .92)
-	if pose == &"down":
-		scale.y *= lerpf(1.0, .26, smoothstep(.10, .65, progress))
 	var frame := _frame(pose)
 	var body := Sprites.destination(center, scale)
 	_draw_body(canvas, frame, body, tint)
@@ -59,12 +56,9 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height_scale: float, pose: St
 	var texel := body.size / Sprites.TILE
 	var anchor: Vector2 = CORE_ANCHORS[frame]
 	var core := body.position + anchor * texel
-	if animation == "victory":
-		_dissolve_core(canvas, core, texel, progress, tint.a)
-	else:
-		var pulse := .86 + .13 * sin(clock * 8.0) + motion.dot(Vector2(.20, .24))
-		var reveal := smoothstep(.38, .95, progress) if animation == "phase_in" else 1.0
-		_draw_core(canvas, core, texel * pulse, GOLD if pose == &"hit" else VIOLET, reveal * tint.a)
+	var pulse := .86 + .13 * sin(clock * 8.0) + motion.dot(Vector2(.20, .24))
+	var reveal := smoothstep(.38, .95, progress) if animation == "phase_in" else 1.0
+	_draw_core(canvas, core, texel * pulse, GOLD if pose == &"hit" else VIOLET, reveal * tint.a)
 	return core
 
 
@@ -122,19 +116,46 @@ func _draw_core(canvas: CanvasItem, point: Vector2, texel: Vector2, color: Color
 		Color("#fff0e7", opacity * .83), maxf(.6, texel.y * 1.2))
 
 
-func _dissolve_core(canvas: CanvasItem, core: Vector2, texel: Vector2, progress: float, opacity: float) -> void:
-	var flash := 1.0 - smoothstep(.06, .37, progress)
-	_draw_core(canvas, core, texel * lerpf(.48, 1.4, flash), GOLD, flash * opacity)
-	if progress >= .55:
-		return
-	for index: int in range(12):
-		var spark := clampf((progress - index * .005) / .48, 0.0, 1.0)
-		var spread := sin(index * 2.41) * lerpf(8.0, 32.0, spark)
-		var drift := Vector2(spread, sin(index * 1.9) * 7.0 + spark * 15.0) * texel
-		var point := (core + drift).round()
-		var size := Vector2(1 + index % 3, 1) * texel
-		var alpha := smoothstep(0.0, .13, spark) * (1.0 - spark) * opacity
-		canvas.draw_rect(Rect2(point, size), Color(GOLD, alpha))
+func _sink_below_water(canvas: CanvasItem, feet: Vector2, height: float, progress: float, clock: float) -> Vector2:
+	var fold := smoothstep(.04, .45, progress)
+	var depth := smoothstep(.17, .90, progress)
+	var surface := feet + Vector2(0, 3.0)
+	var tremor := sin(progress * 43.0) * (1.0 - fold) * 6.0 if shake else 0.0
+	var center := feet + Vector2(tremor, depth * height * 1.14)
+	var scale := Vector2(1.0 - .20 * fold, 1.0 - .18 * fold) * height * .91 / IDLE_HEIGHT
+	var frame := Sprites.Pose.RECOVERY
+	var body := Sprites.destination(center, scale)
+	var ink := Color("#8791b5").lerp(Color("#302942"), depth)
+	ink.a = smoothstep(.09, .28, progress) * (1.0 - smoothstep(.72, 1.0, progress))
+	InkCollapse.pool(canvas, surface, height * 1.32, smoothstep(.09, .55, progress), ink)
+	var palette := Color.WHITE.lerp(Color("#997eb2"), depth * .88)
+	_draw_above_surface(canvas, body, Sprites.region(frame), surface.y, clock, depth, palette)
+	if stage == 2 and progress < .24:
+		var anchor: Vector2 = CORE_ANCHORS[frame]
+		var fade := 1.0 - smoothstep(.035, .24, progress)
+		_draw_core(canvas, body.position + anchor * scale, scale * lerpf(.45, 1.0, fade), GOLD, fade)
+	var churn := smoothstep(.09, .29, progress) * (1.0 - smoothstep(.67, .99, progress))
+	if churn > .01:
+		Water.bubbles(canvas, surface + Vector2(-height * .24, 1), height * .47, clock, churn * .84)
+		Water.bubbles(canvas, surface + Vector2(height * .22, 4), height * .41, clock + .29, churn * .76)
+		Water.splash(canvas, surface, Vector2.DOWN, height * .67, inverse_lerp(.20, .86, progress))
+	_ripples(canvas, surface, smoothstep(.13, 1.0, progress), Color("#a3abd5", churn))
+	return surface - Vector2(0, height * .44)
+
+
+func _draw_above_surface(canvas: CanvasItem, destination: Rect2, region: Rect2,
+		waterline: float, clock: float, depth: float, tint: Color) -> void:
+	const SLICES := 9
+	var x := destination.size.x / SLICES
+	var u := region.size.x / SLICES
+	for index: int in SLICES:
+		var wave := sin(index * 1.8 + clock * 12.0) * sin(depth * PI) * 4.0
+		var height := clampf(waterline + wave - destination.position.y, 0.0, destination.size.y)
+		if height < 1.0:
+			continue
+		var target := Rect2(destination.position + Vector2(index * x, 0), Vector2(x, height))
+		var source := Rect2(region.position + Vector2(index * u, 0), Vector2(u, region.size.y * height / destination.size.y))
+		canvas.draw_texture_rect_region(ATLAS, target, source, tint)
 
 
 func _ripples(canvas: CanvasItem, point: Vector2, progress: float, color: Color) -> void:
@@ -144,4 +165,4 @@ func _ripples(canvas: CanvasItem, point: Vector2, progress: float, color: Color)
 		for step: int in range(29):
 			var angle := TAU * step / 28.0
 			line.append(point + Vector2(cos(angle) * radius, sin(angle) * radius * .24))
-		canvas.draw_polyline(line, Color(color, (1.0 - progress) * .67), 2)
+		canvas.draw_polyline(line, Color(color, color.a * (1.0 - progress) * .67), 2)

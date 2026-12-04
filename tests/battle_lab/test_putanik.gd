@@ -4,6 +4,7 @@ const Lab := preload("res://scripts/battle_lab/battle_lab.gd")
 const Duel := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
 const Arena := preload("res://scripts/battle_lab/putanik_arena.gd")
+const Fighter := preload("res://scripts/battle_lab/putanik_fighter_art.gd")
 const STEP := 1.0 / 60.0
 
 var failures := 0
@@ -54,9 +55,12 @@ func _run() -> void:
 			_check(duel.arena.cues.filter(duel.arena.has_preview).size() == (1 if answer in [4, 8] else 0),
 				"only the opening spell of a new phase has a full preview")
 			await _wait(Duel.State.WORD)
-	_check(duel.correct == 12 and not duel.arena.active, "final golden strike wins")
+	_check(duel.correct == 12 and not duel.arena.active and duel.arena.defeat_progress == 1.0
+		and Fighter.defeat_pose(.32) == 1 and Fighter.defeat_pose(duel.arena.defeat_progress) == 3,
+		"the final strike ends with the kneeling wizard's face revealed")
 	duel.restart()
-	_check(duel.health == 100 and duel.intro.place == Intro.Place.CELLAR and duel.state == Duel.State.INTRO,
+	_check(duel.health == 100 and duel.intro.place == Intro.Place.CELLAR and duel.state == Duel.State.INTRO
+		and duel.arena.defeat_progress == 0.0,
 		"replay restores the introductory duel")
 	lab.open_menu()
 	_check_tempo(lab)

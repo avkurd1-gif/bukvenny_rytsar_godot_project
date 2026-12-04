@@ -5,7 +5,8 @@ const Motion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
 const LIBRARY := preload("res://assets/battle_lab/backdrops/library-topdown.webp")
 const SPIDER := preload("res://assets/battle_lab/fighters/spider/front.png")
-const THREAD := Silk.EDGE
+const DEFEAT := preload("res://assets/battle_lab/fighters/spider/defeat.png")
+const InkCollapse := preload("res://scripts/battle_lab/lab_ink_collapse.gd")
 const FLOOR_FLIGHT := .24
 var _cast_at := -1.0
 var _cast_target := Vector2.ZERO
@@ -38,7 +39,9 @@ func _enemy_spell_target() -> Vector2:
 
 func _draw_enemy(cue: Dictionary) -> void:
 	var center := _enemy_feet()
-	var vanish := smoothstep(.12, .85, defeat_progress)
+	if defeat_progress > 0.0:
+		_draw_defeat(center)
+		return
 	var breathe := sin(_clock * 3.7) * .013
 	var age := elapsed - _cast_at if _cast_at >= 0.0 else INF
 	var flight := _cast_flight
@@ -51,19 +54,37 @@ func _draw_enemy(cue: Dictionary) -> void:
 			flight = next_flight
 			target = _web_landing(cue) if flight > 0.0 else cue.get("target", knight.position)
 	var frame := Motion.attack_index(age) if age >= -Motion.WINDUP and age < Motion.RECOVERY else 0
-	var pose := Sprites.Pose.RECOVERY if flare > .08 or vanish > 0.0 else Motion.pose(frame)
+	var pose := Sprites.Pose.RECOVERY if flare > .08 else Motion.pose(frame)
 	var crouch: float = float(Motion.CROUCH[frame]) / 23.0
-	var sprite_size := Vector2(1.44 + breathe + crouch * .09 + vanish * .15,
-		1.33 - breathe - crouch * .18 - vanish * .72)
+	var sprite_size := Vector2(1.44 + breathe + crouch * .09, 1.33 - breathe - crouch * .18)
 	var ink := Color.WHITE.lerp(Color("#ffe0ae"), flare * .60)
-	ink.a = (1.0 - vanish) * spawn_progress
+	ink.a = spawn_progress
 	_shadow(center + Vector2(0, 3), Vector2(91, 12), Color("#090917ab"))
-	Sprites.draw(self, SPIDER, pose, center + Vector2(sin(_clock * 24.0) * flare * 5.0, vanish * 15.0),
-		sprite_size, ink)
+	Sprites.draw(self, SPIDER, pose, center + Vector2(sin(_clock * 24.0) * flare * 5.0, 0), sprite_size, ink)
 	if age >= -.14 and age < .38:
 		_draw_cast(center + Vector2(0, -30.0 + crouch * 8.0), target, age, flight)
-	if vanish > 0.0 and vanish < 1.0:
-		_draw_sparks(center - Vector2(0, 20), vanish, 24, THREAD, Color("#542374"))
+
+
+func _draw_defeat(center: Vector2) -> void:
+	var progress := defeat_progress
+	var fall := smoothstep(.14, .51, progress)
+	var dissolve := smoothstep(.48, .91, progress)
+	var ground := center + Vector2(0, fall * 7.0)
+	_shadow(ground + Vector2(0, 3), Vector2(91, 12), Color("#090917", .69 * (1.0 - dissolve)))
+	InkCollapse.pool(self, ground + Vector2(0, 4), 225.0, smoothstep(.41, .96, progress), Color("#ad8ac8"))
+	if dissolve < 1.0:
+		var frame := 0
+		if progress >= .59:
+			frame = 3
+		elif progress >= .36:
+			frame = 2
+		elif progress >= .17:
+			frame = 1
+		var buckle := sin(progress * 33.0) * (1.0 - fall) * 4.0
+		var shade := Color.WHITE.lerp(Color("#80618f"), dissolve)
+		Sprites.draw(self, DEFEAT, frame, ground + Vector2(buckle, 0), Vector2(1.44, 1.33 - dissolve * .38),
+			Color(shade, 1.0 - dissolve))
+	InkCollapse.drops(self, ground, 183.0, inverse_lerp(.30, 1.0, progress))
 
 
 func _web_landing(cue: Dictionary) -> Vector2:

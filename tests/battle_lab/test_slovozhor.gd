@@ -180,6 +180,9 @@ func _run() -> void:
 		for slot: int in range(duel.letters.target.length() - 1, -1, -1):
 			_touch_pickup(slot)
 
+	await _wait(State.COLLAPSE)
+	_check(not duel.arena.active and duel.arena.gesture_progress < 1.0 and finished == 0,
+		"the wind carries away the disintegrating boss before the epilogue")
 	await _wait(State.EPILOGUE)
 	_check(duel.boss_health == 0 and duel.solved == 12 and not duel.arena.active and finished == 0,
 		"the last sword strike settles the battle and opens the story beat exactly once")

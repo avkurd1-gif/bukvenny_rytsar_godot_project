@@ -66,7 +66,8 @@ func _run() -> void:
 			_check(duel.arena.cues.filter(duel.arena.has_preview).size() == (1 if answer in [4, 8] else 0),
 				"only the first net of a new phase hints its complete path")
 			await _wait(Duel.State.WORD)
-	_check(duel.correct == 12 and not duel.arena.active, "the last correct word wins and clears attacks")
+	_check(duel.correct == 12 and not duel.arena.active and duel.arena.defeat_progress == 1.0,
+		"the last correct word clears attacks and lets the spider finish collapsing")
 	_check_routes()
 	duel.restart()
 	_check(duel.health == 100 and duel.state == Duel.State.INTRO and duel.intro.place == Intro.Place.LIBRARY,

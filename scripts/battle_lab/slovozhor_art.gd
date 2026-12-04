@@ -21,6 +21,7 @@ const FRONT_SCALE := Vector2(1.28, 1.12)
 const PROFILE_SCALE := Vector2(1.19, 1.19)
 const RELEASE_END := .49
 const HURT_END := .05
+const ASH_TILE := 4
 const CORE := Color("#ffb1b8")
 const ENERGY := Color("#fb3652")
 const SHADE := Color("#83142f")
@@ -30,6 +31,7 @@ enum RuinsPose { HAUL, RAISE_FIST, GROUND_POUND, PALM }
 
 var armor_lost := 0
 var _chip_age := 1.0
+static var _ash_tiles := PackedVector2Array()
 
 
 func set_armor(loss: float, impact: bool) -> void:
@@ -52,14 +54,14 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, clock: float, gesture: Gestur
 	var recoil := Vector2(sin(hurt * PI * 2.0) * hurt * 6.0, hurt * 3.0)
 	var scale := FRONT_SCALE
 	if frame != Sprites.Pose.SWING and ruins_pose < 0:
-		scale *= Vector2(1.0 - breath * .012, (1.0 + breath * .014) * (1.0 - .64 * collapse))
+		scale *= Vector2(1.0 - breath * .012, 1.0 + breath * .014)
 	var tint := Color.WHITE.lerp(Color("#ffb4c0"), hurt * .56)
 	tint = tint.lerp(Color("#6e5861"), collapse)
-	tint.a = 1.0 - collapse
-	Shadows.shadow(canvas, feet + Vector2(0, 1), 66, .88 * tint.a)
+	var still_here := 1.0 - collapse
+	Shadows.shadow(canvas, feet + Vector2(0, 1), 66, .88 * still_here)
 	var energy := maxf(gathering * .77, maxf(charge, release * .8))
 	var vigor := lerpf(1.0, .39, float(armor_lost) / ARMOR_CUTS.size())
-	var aura_opacity := tint.a * vigor * (1.0 - hurt * .78)
+	var aura_opacity := still_here * vigor * (1.0 - hurt * .78)
 	if gesture in [Gesture.EXTRACT_MISSING, Gesture.EXTRACT_ALL]:
 		aura_opacity *= .76
 	VFX.aura(canvas, feet + recoil, scale, clock, energy * vigor, aura_opacity)
@@ -131,16 +133,53 @@ func _draw_armor(canvas: CanvasItem, chest: Vector2, scale: Vector2) -> void:
 
 
 func _crumble(canvas: CanvasItem, destination: Rect2, region: Rect2, tint: Color, progress: float) -> void:
-	if tint.a <= .0:
+	if progress >= 1.0:
 		return
-	for index: int in range(8):
-		var left := index / 8.0
-		var falling := smoothstep(.07 + absf(index - 3.5) * .041, .66, progress)
-		var source := Rect2(region.position + Vector2(region.size.x * left, 0), region.size * Vector2(.125, 1.0))
-		var shift := Vector2((index - 3.5) * 2.6, (5.0 + index % 3 * 8.0)) * falling
-		var target := Rect2(destination.position + Vector2(destination.size.x * left, 0) + shift,
-			destination.size * Vector2(.125, 1.0))
-		canvas.draw_texture_rect_region(FRONT, target, source, Color(tint, tint.a * (1.0 - falling * .44)))
+	if progress < .10:
+		canvas.draw_texture_rect_region(FRONT, destination, region, tint)
+		return
+	if _ash_tiles.is_empty():
+		_prepare_ash(region)
+	var texel := destination.size / region.size
+	var extent := Vector2.ONE * ASH_TILE
+	for offset: Vector2 in _ash_tiles:
+		var seed := fposmod(sin(offset.dot(Vector2(19.73, 31.7))) * 4174.1, 1.0)
+		var edge := clampf((offset.x - 55.0) / 80.0, 0.0, 1.0)
+		var release := .10 + edge * .28 + seed * .25
+		var life := maxf(0.0, progress - release) / (.30 + seed * .10)
+		if life >= 1.0:
+			continue
+		var flight := ease(life, .69)
+		var wind := Vector2(59.0 + seed * 188.0, -17.0 - seed * 60.0) * flight
+		wind.y += sin(seed * 27.0 + flight * 7.6) * 17.0 * flight
+		var origin := destination.position + offset * texel
+		var point := (origin + wind).round()
+		var tile_size := (origin + extent * texel).round() - origin.round()
+		var size := (tile_size * lerpf(1.0, .48, life)).round()
+		var fade := 1.0 - smoothstep(.36, 1.0, life)
+		var hot := smoothstep(.0, .09, life) * (1.0 - smoothstep(.13, .39, life))
+		var pigment := Color(tint.lerp(Color("#ff8b79"), hot * .48), fade)
+		canvas.draw_texture_rect_region(FRONT, Rect2(point, size), Rect2(region.position + offset, extent), pigment)
+		var ember := smoothstep(.04, .18, life) * (1.0 - smoothstep(.38, .92, life))
+		if seed > .77 and ember > .03:
+			var tail := roundf(lerpf(2.0, 7.0, flight))
+			canvas.draw_rect(Rect2(point - Vector2(tail, 0), Vector2(tail, 1)), Color("#8b354b", ember * .63))
+			canvas.draw_rect(Rect2(point, Vector2(2, 1)), Color("#f58b76", ember * .94))
+
+
+static func _prepare_ash(region: Rect2) -> void:
+	var pixels := FRONT.get_image()
+	if pixels == null or pixels.is_empty():
+		return
+	if pixels.is_compressed():
+		pixels.decompress()
+	for y: int in range(0, int(region.size.y), ASH_TILE):
+		for x: int in range(0, int(region.size.x), ASH_TILE):
+			var origin := Vector2i(region.position) + Vector2i(x, y)
+			for sample: Vector2i in [Vector2i(1, 1), Vector2i(2, 2), Vector2i(3, 0), Vector2i(0, 3)]:
+				if pixels.get_pixelv(origin + sample).a >= .18:
+					_ash_tiles.append(Vector2(x, y))
+					break
 
 
 static func profile(canvas: CanvasItem, feet: Vector2, frame: int, clock: float, energy: float) -> Vector2:

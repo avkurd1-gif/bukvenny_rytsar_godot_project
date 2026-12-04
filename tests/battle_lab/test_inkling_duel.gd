@@ -89,6 +89,9 @@ func _run() -> void:
 		_check(duel.state == State.SHOT and duel.correct == count, "correct letter starts ranged strike")
 		_check(duel.hud._word_title.text.contains("[color=#ffd487]"), "restored letter has a gold accent")
 		if count == 12:
+			await _wait(State.ENEMY_DEFEAT)
+			_check(not duel.arena.active and duel.arena.defeat_progress < 1.0 and not duel.hud._word_panel.visible,
+				"the ink collapse has the arena to itself before results")
 			await _wait(State.WON)
 			break
 		await _wait(State.DODGE)
@@ -109,10 +112,12 @@ func _run() -> void:
 			_check(not duel.arena.cues.any(duel.arena.has_preview) and is_equal_approx(duel.arena.cues[0]["speed"], 1.15),
 				"a later mistake neither restores trajectories nor increases speed")
 			await _wait(State.WORD)
-	_check(duel.state == State.WON and duel.correct == 12 and not duel.arena.active, "twelfth answer wins without another wave")
+	_check(duel.state == State.WON and duel.correct == 12 and not duel.arena.active and duel.arena.defeat_progress == 1.0,
+		"twelfth answer wins after the puddle forms")
 	await _click(duel.hud._restart)
 	await _wait(State.WORD)
-	_check(duel.correct == 0 and duel.health == 100 and duel.phase_index == 0, "restart resets the encounter")
+	_check(duel.correct == 0 and duel.health == 100 and duel.phase_index == 0 and duel.arena.defeat_progress == 0.0,
+		"restart resets the encounter and clears the puddle")
 	duel.answer(duel.question["answers"][0])
 	await _wait(State.DODGE)
 	duel.health = 1

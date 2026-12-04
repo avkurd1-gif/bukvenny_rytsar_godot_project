@@ -1,6 +1,7 @@
 {
   "words_per_phase": 4,
   "speed_per_answer": 0.03,
+  "defeat_time": 1.85,
   "arena": {
     "width": 842, "height": 326, "spawn": [0.50, 0.81], "warning": 0.80,
     "projectile_damage": 10, "projectile_radius": 10, "projectile_speed": 240,

@@ -47,27 +47,34 @@ func _projectile_bounds(radius: float) -> Rect2:
 	return super._projectile_bounds(radius).expand(Vector2(bounds.position.x, _shot_origin().y - radius - 4.0))
 
 
+func _process(delta: float) -> void:
+	super._process(delta)
+	if defeat_progress > 0.0:
+		pivot_offset = _origin + _enemy_feet() - Vector2(0, 53.0)
+		scale = Vector2.ONE * (1.0 + .23 * smoothstep(.40, .79, defeat_progress))
+
+
 func _draw_enemy(cue: Dictionary) -> void:
 	var feet := _enemy_feet()
-	var vanish := smoothstep(.1, .92, defeat_progress)
+	if defeat_progress > 0.0:
+		Fighter.draw_defeat(self, feet, _clock, defeat_progress)
+		return
 	var cast_age := elapsed - _release_at
 	if cast_age >= Fighter.RECOVERY and not cue.is_empty():
 		cast_age = elapsed - float(cue["at"])
 	var motion := Fighter.pose(cast_age)
 	var stagger := flare * (1.0 - motion.y)
-	var recoil := Vector2(sin(_clock * 37.0) * stagger * 5.0, stagger * 5.0 + vanish * 14.0)
+	var recoil := Vector2(sin(_clock * 37.0) * stagger * 5.0, stagger * 5.0)
 	var tint := Color.WHITE.lerp(Color("#ffe4b6"), clampf(flare * .7, 0.0, 1.0))
-	tint.a = spawn_progress * (1.0 - vanish)
+	tint.a = spawn_progress
 	_shadow(feet + Vector2(2, 2), Vector2(57, 11), Color("#090919b0"))
-	var staff := Fighter.draw(self, feet + recoil, motion, _clock, tint, vanish)
+	var staff := Fighter.draw(self, feet + recoil, motion, _clock, tint)
 	if tint.a > 0.0:
 		draw_circle(staff, 13.0 + motion.x * 17.0, Color(Magic.LILAC, tint.a * (.06 + motion.x * .21)), true, -1.0, true)
 		if motion.x > .05:
 			Magic.charge(self, staff, _clock, tint.a * motion.x)
 		if cast_age >= 0.0 and cast_age < CAST_FLASH:
 			Magic.release(self, staff, _release_axis, 16.0, cast_age / CAST_FLASH)
-	if vanish > 0.0 and vanish < 1.0:
-		_draw_sparks(_enemy_spell_target(), vanish, 24, Magic.BRIGHT, Magic.LILAC)
 
 
 func _draw_floor_hazards() -> void:

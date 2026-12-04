@@ -153,7 +153,7 @@ func _draw() -> void:
 		if hit_age >= 0.0 and hit_age < .32:
 			Magic.shield_impact(self, impact, hit_age)
 	else:
-		_draw_sparks(shield, hit_age, Slovozhor.EMBER if place == Place.RUINS else Color("#bc6fe6"))
+		_draw_sparks(shield, hit_age, Slovozhor.ENERGY if place == Place.RUINS else Color("#bc6fe6"))
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(bounds, Color(0, 0, 0, smoothstep(FADE_START, BLACK_TIME, elapsed)))
 
@@ -247,20 +247,21 @@ func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
 
 func _draw_slovozhor(feet: Vector2, shield: Vector2, age: float) -> void:
 	var pose := Sprites.Pose.IDLE
+	var energy := 0.0
 	if elapsed >= IDLE_TIME and age < -SLOVOZHOR_FLIGHT:
 		pose = Sprites.Pose.WINDUP
-	elif age >= -SLOVOZHOR_FLIGHT and age < .24:
+		energy = smoothstep(IDLE_TIME, SLOVOZHOR_CONTACT - SLOVOZHOR_FLIGHT, elapsed)
+	elif age >= -SLOVOZHOR_FLIGHT and age < .16:
 		pose = Sprites.Pose.SWING
-	elif age >= .24 and age < .68:
-		pose = Sprites.Pose.RECOVERY
-	var hand := Slovozhor.profile(self, feet, pose, elapsed)
-	var axis := hand.direction_to(shield)
-	if pose == Sprites.Pose.WINDUP:
-		Slovozhor.embers(self, hand, axis, elapsed, smoothstep(IDLE_TIME, SLOVOZHOR_CONTACT - SLOVOZHOR_FLIGHT, elapsed), 15.0)
-	elif pose == Sprites.Pose.SWING and age < 0.0:
+		energy = 1.0 - smoothstep(-SLOVOZHOR_FLIGHT, .16, age)
+	var chest := Slovozhor.profile(self, feet, pose, elapsed, energy)
+	if pose == Sprites.Pose.SWING and age < 0.0:
+		var axis := chest.direction_to(shield)
 		var flight := inverse_lerp(-SLOVOZHOR_FLIGHT, 0.0, age)
-		var projectile := hand.lerp(shield - axis * 7.0, flight)
+		var projectile := chest.lerp(shield - axis * 7.0, flight)
 		AttackShadows.shadow(self, Vector2(projectile.x + 4.0, feet.y + 9.0), 11.0)
+		if flight < .70:
+			Slovozhor.discharge(self, chest, axis, flight / .70)
 		Slovozhor.bolt(self, projectile, axis, 11.0, elapsed)
 
 

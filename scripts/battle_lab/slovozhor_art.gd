@@ -6,12 +6,17 @@ const PROFILE := [
 	preload("res://assets/battle_lab/fighters/slovozhor/profile-idle.png"),
 	preload("res://assets/battle_lab/fighters/slovozhor/profile-windup.png"),
 	preload("res://assets/battle_lab/fighters/slovozhor/profile-attack.png"),
-	preload("res://assets/battle_lab/fighters/slovozhor/profile-recover.png"),
 ]
 const FRONT := preload("res://assets/battle_lab/fighters/slovozhor/front.png")
-const AMBER := Color("#ffb078")
-const EMBER := Color("#e85e56")
-const SHADE := Color("#681f2b")
+const FRONT_CHEST := [Vector2(96, 52), Vector2(96, 53), Vector2(96, 45), Vector2(96, 49)]
+const PROFILE_CHEST := [Vector2(87, 51), Vector2(88, 52), Vector2(87, 48)]
+const FRONT_SCALE := Vector2(1.28, 1.12)
+const PROFILE_SCALE := Vector2(1.19, 1.19)
+const RELEASE_END := .49
+const HURT_END := .05
+const CORE := Color("#ffb1b8")
+const ENERGY := Color("#fb3652")
+const SHADE := Color("#83142f")
 
 enum Gesture { IDLE, EXTRACT_MISSING, EXTRACT_ALL, SCATTER, SHIFT, DOWN }
 
@@ -20,41 +25,44 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, clock: float, gesture: Gestur
 	var frame := _pose(gesture, progress, charge, release, hurt)
 	var collapse := smoothstep(.08, .83, progress) if gesture == Gesture.DOWN else 0.0
 	var gathering := sin(clampf(progress, 0.0, 1.0) * PI) if gesture != Gesture.IDLE else 0.0
-	var attack := sin(clampf(release, 0.0, 1.0) * PI)
 	var breath := sin(clock * 4.1)
-	var recoil := sin(clock * 44.0) * hurt * 4.0
-	var lean := Vector2(recoil, attack * 6.0 - gathering * 3.0)
-	var scale := Vector2(1.12 + attack * .055 - breath * .016, 1.10 + breath * .016 + gathering * .05)
-	scale.y *= 1.0 - .64 * collapse
-	var tint := Color.WHITE.lerp(Color("#ffb4a1"), hurt * .78)
+	var recoil := Vector2(sin(hurt * PI * 2.0) * hurt * 6.0, hurt * 3.0)
+	var scale := FRONT_SCALE
+	if frame != Sprites.Pose.SWING:
+		scale *= Vector2(1.0 - breath * .012, (1.0 + breath * .014) * (1.0 - .64 * collapse))
+	var tint := Color.WHITE.lerp(Color("#ffb4c0"), hurt * .56)
 	tint = tint.lerp(Color("#6e5861"), collapse)
 	tint.a = 1.0 - collapse
-	var shade := .88 * (1.0 - collapse)
-	Shadows.shadow(canvas, feet + Vector2(0, 1), 75, shade)
-	_smoke(canvas, feet, clock, maxf(gathering * .77, maxf(charge * .78, collapse * .85)), 1.0 - collapse * .66)
-	var destination := Sprites.destination(feet + lean, scale)
+	Shadows.shadow(canvas, feet + Vector2(0, 1), 66, .88 * tint.a)
+	var energy := maxf(gathering * .77, maxf(charge, release * .8))
+	_aura(canvas, feet + recoil, scale, clock, energy, tint.a * (1.0 - hurt * .78))
+	var destination := Sprites.destination(feet + recoil, scale)
 	if gesture == Gesture.DOWN:
 		_crumble(canvas, destination, Sprites.region(frame), tint, progress)
 	else:
 		canvas.draw_texture_rect_region(FRONT, destination, Sprites.region(frame), tint)
-	if charge > .0 or gesture in [Gesture.EXTRACT_ALL, Gesture.EXTRACT_MISSING, Gesture.SCATTER]:
-		var glow := maxf(charge, gathering * .78) * tint.a
-		var center := feet + lean + Vector2(0, -57.0)
-		embers(canvas, center, Vector2.DOWN, clock * .66, glow, 12.0)
+	if frame == Sprites.Pose.WINDUP:
+		_charge_core(canvas, _anchor(destination, FRONT_CHEST[frame]), clock, energy)
 
 
 func _pose(gesture: Gesture, progress: float, charge: float, release: float, hurt: float) -> int:
-	if hurt > .21 or gesture == Gesture.DOWN:
+	if hurt > HURT_END or gesture == Gesture.DOWN:
 		return Sprites.Pose.RECOVERY
 	if gesture in [Gesture.EXTRACT_MISSING, Gesture.EXTRACT_ALL, Gesture.SHIFT]:
 		return Sprites.Pose.WINDUP
-	if gesture == Gesture.SCATTER:
-		return Sprites.Pose.SWING if progress < .79 else Sprites.Pose.RECOVERY
-	if release > .58:
+	if release > RELEASE_END or (gesture == Gesture.SCATTER and progress < .68):
 		return Sprites.Pose.SWING
 	if charge > .12:
 		return Sprites.Pose.WINDUP
-	return Sprites.Pose.RECOVERY if release > .11 else Sprites.Pose.IDLE
+	return Sprites.Pose.IDLE
+
+
+static func front_chest(feet: Vector2, frame: int) -> Vector2:
+	return _anchor(Sprites.destination(feet, FRONT_SCALE), FRONT_CHEST[frame])
+
+
+static func _anchor(destination: Rect2, point: Vector2) -> Vector2:
+	return (destination.position + point * destination.size / Sprites.TILE).round()
 
 
 func _crumble(canvas: CanvasItem, destination: Rect2, region: Rect2, tint: Color, progress: float) -> void:
@@ -70,53 +78,91 @@ func _crumble(canvas: CanvasItem, destination: Rect2, region: Rect2, tint: Color
 		canvas.draw_texture_rect_region(FRONT, target, source, Color(tint, tint.a * (1.0 - falling * .44)))
 
 
-static func _smoke(canvas: CanvasItem, feet: Vector2, clock: float, heat: float, opacity: float) -> void:
-	for index: int in range(13):
-		var breath := fposmod(clock * (.21 + heat * .14) + index * .171, 1.0)
-		var sign := -1.0 if index % 2 == 0 else 1.0
-		var x := sign * (34.0 + index % 5 * 8.0 + 29.0 * breath)
-		var y := 10.0 + breath * (87.0 + 41.0 * heat)
-		var rise := feet + Vector2(x, -y)
-		var drift := 6.0 * sin(clock * 2.4 + index * 1.23)
-		var ribbon := PackedVector2Array([rise + Vector2(-4.0, 12.0), rise + Vector2(drift, 2.0),
-			rise + Vector2(drift * .5 + 6.0, -6.0), rise + Vector2(drift - 3.0, -13.0)])
-		var alpha := sin(breath * PI) * opacity * (.23 + heat * .29)
-		canvas.draw_polyline(ribbon, Color("#110e18", alpha * .89), 8.0 + 4.0 * heat)
-		canvas.draw_polyline(ribbon, Color(SHADE, alpha), 2.0 + heat * 1.4)
+static func _aura(canvas: CanvasItem, feet: Vector2, scale: Vector2, clock: float,
+		energy: float, opacity: float) -> void:
+	if opacity <= .01:
+		return
+	var tick := floorf(clock * 14.0) / 14.0
+	for index: int in range(4):
+		var spin := -1.0 if index % 2 == 0 else 1.0
+		var orbit := Vector2(41.0 + index * 3.8, 24.0 + index * 3.2)
+		var center := feet - Vector2(0, 46.0 + index * 13.0) * scale
+		var start := index * 1.57 + tick * (1.12 + index * .12) * spin
+		var points := PackedVector2Array()
+		for vertex: int in range(6):
+			var angle := start + vertex * (.19 + energy * .04) * spin
+			var step := (1.0 if vertex % 2 == 0 else -1.0) * (2.5 + energy * 2.8)
+			var offset := Vector2.from_angle(angle) * (orbit + Vector2.ONE * step)
+			offset.y += offset.x * .21 * spin
+			points.append((center + offset * scale).round())
+		var flicker := .70 + .30 * sin(tick * (8.0 + index) + index * 4.0)
+		var alpha := opacity * flicker * (.38 + energy * .48)
+		canvas.draw_polyline(points, Color(SHADE, alpha * .90), 4.5 + energy * 1.3)
+		canvas.draw_polyline(points, Color(ENERGY, alpha), 1.4 + energy * .6)
+		var fork := points[3] + Vector2.from_angle(start + .56 * spin) * (8.0 + 5.0 * energy)
+		canvas.draw_line(points[3], fork.round(), Color(ENERGY, alpha * .65), 1.3)
 
 
-static func profile(canvas: CanvasItem, feet: Vector2, frame: int, clock: float) -> Vector2:
-	var texture: Texture2D = PROFILE[frame]
-	var extent := texture.get_size() * Vector2(.92, .92 + sin(clock * 4.4) * .012)
-	var pivot := .67 if frame == Sprites.Pose.SWING else .5
-	var target := Rect2((feet - Vector2(extent.x * pivot, extent.y)).round(), extent.round())
+static func profile(canvas: CanvasItem, feet: Vector2, frame: int, clock: float, energy: float) -> Vector2:
+	var scale := PROFILE_SCALE
+	if frame == Sprites.Pose.IDLE:
+		scale.y += sin(clock * 4.4) * .016
+	var target := Sprites.destination(feet, scale)
 	Shadows.shadow(canvas, feet + Vector2(0, 2), 49.0, .74)
-	_smoke(canvas, feet, clock, .68 if frame == Sprites.Pose.WINDUP else .14, .82)
-	canvas.draw_texture_rect(texture, target, false)
-	return target.position + extent * Vector2(.10 if frame == Sprites.Pose.SWING else .32, .48)
+	_aura(canvas, feet, scale, clock, energy, .91)
+	canvas.draw_texture_rect(PROFILE[frame], target, false)
+	var chest := _anchor(target, PROFILE_CHEST[frame])
+	if frame == Sprites.Pose.WINDUP:
+		_charge_core(canvas, chest, clock, energy)
+	return chest
+
+
+static func _charge_core(canvas: CanvasItem, center: Vector2, clock: float, energy: float) -> void:
+	canvas.draw_circle(center, 4.0 + energy * 5.0, Color(SHADE, energy * .54))
+	for index: int in range(6):
+		var progress := fposmod(clock * 3.0 + index / 6.0, 1.0)
+		var ray := Vector2.from_angle(index * TAU / 6.0 + .28)
+		var head := (center + ray * lerpf(23.0, 4.0, progress)).round()
+		canvas.draw_line(head + ray * 4.0, head, Color(ENERGY, energy * sin(progress * PI)), 1.5)
+	canvas.draw_circle(center, 1.0 + energy * 1.3, Color(CORE, energy))
+
+
+static func discharge(canvas: CanvasItem, chest: Vector2, axis: Vector2, progress: float) -> void:
+	var fade := 1.0 - smoothstep(.08, 1.0, progress)
+	var reach := lerpf(31.0, 19.0, progress)
+	var side := axis.orthogonal()
+	var elbow := chest + axis * (reach * .27) + side * (3.0 + progress * 5.0)
+	var point := chest + axis * (reach * .62) - side * (2.0 + progress * 4.0)
+	var spark := PackedVector2Array([chest, elbow.round(), point.round(), (chest + axis * reach).round()])
+	canvas.draw_polyline(spark, Color(SHADE, fade * .88), 9.0 * fade + 1.0)
+	canvas.draw_polyline(spark, Color(ENERGY, fade), 4.0 * fade + 1.0)
+	canvas.draw_polyline(spark, Color(CORE, fade), 1.5)
+	canvas.draw_line(elbow, elbow + axis * 10.0 + side * 9.0, Color(ENERGY, fade), 1.5)
+	canvas.draw_circle(chest, 3.2 * fade, Color(CORE, fade))
+	sparks(canvas, chest, axis, progress * .44, fade, 19.0)
 
 
 static func bolt(canvas: CanvasItem, center: Vector2, axis: Vector2, radius: float, clock: float) -> void:
 	var side := axis.orthogonal()
 	var lead := center + axis * radius * .85
 	var tail := center - axis * radius * (2.70 + .36 * sin(clock * 16.0))
-	var ember := PackedVector2Array([lead, center + side * radius * .56, tail,
+	var shell := PackedVector2Array([lead, center + side * radius * .56, tail,
 		center - side * radius * .61])
-	canvas.draw_colored_polygon(ember, Color("#822535"))
-	var flame := PackedVector2Array([lead, center + side * radius * .30,
-		center - axis * radius * 1.6, center - side * radius * .34])
-	canvas.draw_colored_polygon(flame, EMBER)
-	canvas.draw_line(lead - axis * 2.0, center - axis * radius * .49, AMBER, maxf(1.6, radius * .20))
+	canvas.draw_colored_polygon(shell, SHADE)
+	var spine := PackedVector2Array([lead, center - side * radius * .24,
+		center - axis * radius * .76 + side * radius * .32, tail])
+	canvas.draw_polyline(spine, ENERGY, maxf(2.0, radius * .31))
+	canvas.draw_line(lead - axis * 2.0, center - side * radius * .14, CORE, maxf(1.3, radius * .18))
 
 
-static func embers(canvas: CanvasItem, center: Vector2, axis: Vector2, age: float,
+static func sparks(canvas: CanvasItem, center: Vector2, axis: Vector2, age: float,
 		opacity: float, radius: float) -> void:
 	for index: int in range(8):
 		var beat := fposmod(age * 2.4 + index * .169, 1.0)
 		var path := axis.rotated((index - 3.5) * .33)
 		var p := center + path * radius * (.26 + beat) + Vector2(0, -beat * 4.0)
 		canvas.draw_line(p - path * (3.0 - beat * 2.0), p,
-			Color(AMBER if index % 3 == 0 else EMBER, opacity * sin(beat * PI)), 1.4)
+			Color(CORE if index % 3 == 0 else ENERGY, opacity * sin(beat * PI)), 1.4)
 
 
 static func tether(canvas: CanvasItem, start: Vector2, end: Vector2, clock: float, opacity: float) -> void:
@@ -127,4 +173,4 @@ static func tether(canvas: CanvasItem, start: Vector2, end: Vector2, clock: floa
 		var sway := sin(t * PI) * sin(t * 11.0 - clock * 9.0) * 7.0
 		curve.append(start.lerp(end, t) + normal * sway)
 	canvas.draw_polyline(curve, Color(SHADE, opacity * .83), 4.0)
-	canvas.draw_polyline(curve, Color(EMBER, opacity * .88), 1.6)
+	canvas.draw_polyline(curve, Color(ENERGY, opacity * .88), 1.6)

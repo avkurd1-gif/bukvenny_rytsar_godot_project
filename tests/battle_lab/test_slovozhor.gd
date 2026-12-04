@@ -49,6 +49,7 @@ func _run() -> void:
 	_check(duel.arena.cues.size() == 1 and duel.arena.cues[0]["kind"] == "aim"
 		and duel.arena.has_preview(duel.arena.cues[0]), "the first counterattack has one aimed and announced shot")
 	await _move_with_touch()
+	await _check_chest_cast()
 	await _wait(State.CHOOSE)
 	duel.health = 1000
 	for word: int in range(duel._goal()):
@@ -222,6 +223,20 @@ func _move_with_touch() -> void:
 			for index: int in range(10):
 				await physics_frame
 	_check(duel.arena.knight.position.x < before.x - 24.0 and duel.hud.direction().is_zero_approx(), "mobile movement responds and releases")
+
+
+func _check_chest_cast() -> void:
+	for index: int in range(90):
+		if not duel.arena.bullets.is_empty():
+			var shot := duel.arena.bullets[0]
+			var launch: Vector2 = shot["launch"]
+			var on_floor := Vector2(launch.x, duel.arena.bounds.position.y)
+			_check(duel.arena._ink_position(shot, launch).is_equal_approx(duel.arena._cast_chest())
+				and duel.arena._ink_position(shot, on_floor).is_equal_approx(on_floor),
+				"the visible bolt starts at the chest and joins the collision path before the arena")
+			return
+		await physics_frame
+	_check(false, "the first counterattack fires a projectile")
 
 
 func _choose_on_canvas(letter: String) -> void:

@@ -1,6 +1,7 @@
 extends "res://scripts/battle_lab/inkling_arena.gd"
 
 const Art := preload("res://scripts/battle_lab/slovozhor_art.gd")
+const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const LetterRound := preload("res://scripts/battle_lab/slovozhor_letters.gd")
 const BACKDROP := preload("res://assets/battle_lab/backdrops/ruins-topdown.webp")
 const TOKEN_INK := Color("#12131e")
@@ -17,6 +18,7 @@ var gesture_progress := 0.0
 var scatter_progress := -1.0
 var decoy_progress := 1.0
 var _actor := Art.new()
+var _cast_axis := Vector2.DOWN
 var _extraction_sources := PackedVector2Array()
 var _visible_glyphs: Array[String] = []
 var _feedback: Array[Dictionary] = []
@@ -78,11 +80,35 @@ func _enemy_feet() -> Vector2:
 
 
 func _enemy_spell_target() -> Vector2:
-	return _enemy_feet() - Vector2(0, 67)
+	return Art.front_chest(_enemy_feet(), Sprites.Pose.IDLE)
 
 
 func _projectile_bounds(radius: float) -> Rect2:
 	return super._projectile_bounds(radius).grow_side(SIDE_TOP, 35.0)
+
+
+func _launch(cue: Dictionary) -> void:
+	var first := bullets.size()
+	super._launch(cue)
+	var direction := Vector2.ZERO
+	for index: int in range(first, bullets.size()):
+		var shot := bullets[index]
+		shot["launch"] = shot["position"]
+		var velocity: Vector2 = shot["velocity"]
+		direction += velocity.normalized()
+	_cast_axis = Vector2.DOWN if direction.is_zero_approx() else direction.normalized()
+
+
+func _cast_chest() -> Vector2:
+	return Art.front_chest(_enemy_feet(), Sprites.Pose.SWING)
+
+
+func _ink_position(bullet: Dictionary, point: Vector2) -> Vector2:
+	# Lower the airborne sprite onto its collision path before a hit is possible.
+	var start: Vector2 = bullet["launch"]
+	var contact_edge := bounds.position.y - float(bullet["radius"]) - 1.0
+	var height := 1.0 - smoothstep(start.y, maxf(start.y + 1.0, contact_edge), point.y)
+	return point + (_cast_chest() - start) * height
 
 
 func _draw_enemy(cue: Dictionary) -> void:
@@ -92,24 +118,24 @@ func _draw_enemy(cue: Dictionary) -> void:
 	if gesture in [Art.Gesture.EXTRACT_MISSING, Art.Gesture.EXTRACT_ALL]:
 		_draw_extraction()
 	_actor.draw_actor(self, _enemy_feet(), _clock, gesture, gesture_progress, windup, release, flare)
-	if release > .58:
-		Art.embers(self, _enemy_feet() + Vector2(0, 8), Vector2.DOWN, _clock, release, 19.0)
+	if release > Art.RELEASE_END and flare <= Art.HURT_END and gesture == Art.Gesture.IDLE:
+		Art.discharge(self, _cast_chest(), _cast_axis, inverse_lerp(1.0, Art.RELEASE_END, release))
 	_draw_pickup_feedback()
 
 
 func _draw_extraction() -> void:
 	var time := gesture_progress
-	var palm := _enemy_feet() - Vector2(0, 53.0)
+	var palm := _enemy_feet() - Vector2(0, 85.0)
 	for index: int in _extraction_sources.size():
 		var source := _extraction_sources[index] - _origin
 		var life := smoothstep(.08 + index * .014, .77, time)
 		var opacity := smoothstep(0.0, .30, time) * (1.0 - smoothstep(.82, 1.0, time))
-		var hand := palm + Vector2(23.0 if index % 2 == 0 else -23.0, index % 3 * 3)
+		var hand := palm + Vector2(39.0 if index % 2 == 0 else -39.0, index % 3 * 3)
 		Art.tether(self, source, hand, _clock + index * .31, opacity * .85)
 		var end := source.lerp(hand, life) + Vector2(sin(life * PI) * (index % 2 * 2 - 1) * 8.0, 0)
 		var symbol := _visible_glyphs[index]
 		if symbol.is_empty():
-			Art.embers(self, end, Vector2.DOWN, _clock, opacity, 6.0)
+			Art.sparks(self, end, Vector2.DOWN, _clock, opacity, 6.0)
 		else:
 			_draw_glyph(symbol, end, Color("#f0a392", opacity), 21)
 
@@ -155,7 +181,7 @@ func _draw_pickup_feedback() -> void:
 		var origin: Vector2 = effect["from"]
 		var destination: Vector2 = effect["to"]
 		var flying := origin.lerp(destination, smoothstep(0.0, 1.0, t))
-		Art.embers(self, flying, Vector2.UP, _clock, (1.0 - t) * .68, 8.0)
+		Art.sparks(self, flying, Vector2.UP, _clock, (1.0 - t) * .68, 8.0)
 		_draw_glyph(effect["letter"], flying, Color(GOLD, 1.0 - t * .84), 22)
 
 
@@ -173,11 +199,11 @@ func _draw_decoy_shards(age: float) -> void:
 		var chip := PackedVector2Array([edge, point + side * 2.7, point - ray * 4.0, point - side * 2.2])
 		AttackShadows.shadow(self, floor_point + Vector2(1, 2), 3.0, fade * .52)
 		draw_colored_polygon(chip, Color(Art.SHADE, fade))
-		draw_line(edge, point + side * 2.7, Color(Art.EMBER, fade), 1.5)
+		draw_line(edge, point + side * 2.7, Color(Art.ENERGY, fade), 1.5)
 	var burn := 1.0 - smoothstep(.02, .38, age)
 	if burn > 0.0:
 		var glyph := _decoy_origin - Vector2(0, age * 18.0)
-		_draw_glyph(_decoy_letter, glyph, Color(Art.EMBER, burn), 23)
+		_draw_glyph(_decoy_letter, glyph, Color(Art.ENERGY, burn), 23)
 
 
 func _draw_knight() -> void:
@@ -201,15 +227,18 @@ func _draw_knight() -> void:
 				var offset := Vector2(cos(angle) * 11.0, sin(angle) * 3.7)
 				arc.append((wrist + offset + Vector2(0, -3.0 + step * 6.0 + strand * 4.0)).round())
 			draw_polyline(arc, Color(Art.SHADE, curl * .91), 3.8)
-			draw_polyline(arc, Color(Art.EMBER, curl * .96), 1.6)
+			draw_polyline(arc, Color(Art.ENERGY, curl * .96), 1.6)
 	var uncoil := smoothstep(.46, .74, t)
-	Art.embers(self, wrist + Vector2(uncoil * 11, -uncoil * 6), Vector2.UP, _clock,
+	Art.sparks(self, wrist + Vector2(uncoil * 11, -uncoil * 6), Vector2.UP, _clock,
 		maxf(curl * .75, uncoil * (1.0 - t)), 8.0 + uncoil * 9.0)
 
 
 func _draw_ink(bullet: Dictionary) -> void:
+	var point: Vector2 = bullet["position"]
 	var velocity: Vector2 = bullet["velocity"]
-	Art.bolt(self, bullet["position"], velocity.normalized(), float(bullet["radius"]), _clock)
+	var sprite := _ink_position(bullet, point)
+	var heading := sprite.direction_to(_ink_position(bullet, point + velocity.normalized() * 2.0))
+	Art.bolt(self, sprite, heading, float(bullet["radius"]), _clock)
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
@@ -217,17 +246,17 @@ func _draw_attack_cue(cue: Dictionary) -> void:
 	var pulse := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
 	var preview := has_preview(cue)
 	if cue["kind"] == "aim":
-		_draw_cinders(origin, origin.direction_to(cue["target"]), pulse, preview)
+		_draw_warning_sparks(origin, origin.direction_to(cue["target"]), pulse, preview)
 	else:
 		var rays := int(cue["rays"])
 		var skipped := _skipped_rays(cue)
 		for ray: int in rays:
 			if not skipped.has(ray):
 				var axis := Vector2.from_angle(TAU * ray / rays + float(cue["angle"]))
-				_draw_cinders(origin, axis, pulse, preview)
+				_draw_warning_sparks(origin, axis, pulse, preview)
 
 
-func _draw_cinders(origin: Vector2, axis: Vector2, pulse: float, preview: bool) -> void:
+func _draw_warning_sparks(origin: Vector2, axis: Vector2, pulse: float, preview: bool) -> void:
 	if axis.is_zero_approx():
 		return
 	var length := origin.distance_to(_ray_end(origin, axis))
@@ -238,6 +267,6 @@ func _draw_cinders(origin: Vector2, axis: Vector2, pulse: float, preview: bool) 
 		var distance := interval * (index + .2 + phase * .47)
 		if distance < reach:
 			var point := origin + axis * distance
-			var tint := Color(Art.EMBER, sin(phase * PI) * (.42 + pulse * .47))
+			var tint := Color(Art.ENERGY, sin(phase * PI) * (.42 + pulse * .47))
 			draw_line(point - axis * (3.0 + phase * 7.0), point, tint, 1.6)
 			draw_rect(Rect2((point + axis.orthogonal() * 2.0).round(), Vector2(1.4, 1.4)), tint)

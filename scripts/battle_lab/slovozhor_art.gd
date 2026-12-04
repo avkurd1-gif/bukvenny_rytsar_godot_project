@@ -23,12 +23,14 @@ const HURT_END := .05
 const CORE := Color("#ffb1b8")
 const ENERGY := Color("#fb3652")
 const SHADE := Color("#83142f")
+const BLOOM := Color("#c51843")
 
 enum Gesture { IDLE, EXTRACT_MISSING, EXTRACT_ALL, SCATTER, SHIFT, DOWN }
 enum RuinsPose { HAUL, RAISE_FIST, GROUND_POUND, PALM }
 
 var armor_lost := 0
 var _chip_age := 1.0
+static var _glow_texture: GradientTexture2D
 
 
 func set_armor(loss: float, impact: bool) -> void:
@@ -38,6 +40,7 @@ func set_armor(loss: float, impact: bool) -> void:
 
 func advance(delta: float) -> void:
 	_chip_age = minf(1.0, _chip_age + delta / .48)
+
 
 func draw_actor(canvas: CanvasItem, feet: Vector2, clock: float, gesture: Gesture,
 		progress: float, charge: float, release: float, hurt: float, ruins_pose := -1, mirrored := false) -> void:
@@ -57,7 +60,8 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, clock: float, gesture: Gestur
 	Shadows.shadow(canvas, feet + Vector2(0, 1), 66, .88 * tint.a)
 	var energy := maxf(gathering * .77, maxf(charge, release * .8))
 	var vigor := lerpf(1.0, .39, float(armor_lost) / ARMOR_CUTS.size())
-	_aura(canvas, feet + recoil, scale, clock, energy * vigor, tint.a * vigor * (1.0 - hurt * .78))
+	var aura_opacity := tint.a * vigor * (1.0 - hurt * .78)
+	_aura(canvas, feet + recoil, scale, clock, energy * vigor, aura_opacity)
 	var destination := Sprites.destination(feet + recoil, scale)
 	if gesture == Gesture.DOWN:
 		_crumble(canvas, destination, Sprites.region(frame), tint, progress)
@@ -72,6 +76,7 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, clock: float, gesture: Gestur
 	var chest := _anchor(destination, pivot)
 	canvas.draw_texture_rect_region(atlas, sprite, Sprites.region(cell), tint)
 	_draw_armor(canvas, chest, scale)
+	_aura_foreground(canvas, feet + recoil, scale, clock, energy * vigor, aura_opacity)
 	if ruins_pose < 0 and frame == Sprites.Pose.WINDUP:
 		_charge_core(canvas, chest, clock, energy * vigor)
 
@@ -141,25 +146,87 @@ static func _aura(canvas: CanvasItem, feet: Vector2, scale: Vector2, clock: floa
 		energy: float, opacity: float) -> void:
 	if opacity <= .01:
 		return
-	var tick := floorf(clock * 14.0) / 14.0
-	for index: int in range(4):
-		var spin := -1.0 if index % 2 == 0 else 1.0
-		var orbit := Vector2(41.0 + index * 3.8, 24.0 + index * 3.2)
-		var center := feet - Vector2(0, 46.0 + index * 13.0) * scale
-		var start := index * 1.57 + tick * (1.12 + index * .12) * spin
-		var points := PackedVector2Array()
-		for vertex: int in range(6):
-			var angle := start + vertex * (.19 + energy * .04) * spin
-			var step := (1.0 if vertex % 2 == 0 else -1.0) * (2.5 + energy * 2.8)
-			var offset := Vector2.from_angle(angle) * (orbit + Vector2.ONE * step)
-			offset.y += offset.x * .21 * spin
-			points.append((center + offset * scale).round())
-		var flicker := .70 + .30 * sin(tick * (8.0 + index) + index * 4.0)
-		var alpha := opacity * flicker * (.38 + energy * .48)
-		canvas.draw_polyline(points, Color(SHADE, alpha * .90), 4.5 + energy * 1.3)
-		canvas.draw_polyline(points, Color(ENERGY, alpha), 1.4 + energy * .6)
-		var fork := points[3] + Vector2.from_angle(start + .56 * spin) * (8.0 + 5.0 * energy)
-		canvas.draw_line(points[3], fork.round(), Color(ENERGY, alpha * .65), 1.3)
+	var pulse := .90 + .10 * sin(clock * 4.6)
+	glow(canvas, feet - Vector2(0, 65) * scale, Vector2(179, 169) * scale, BLOOM,
+		opacity * pulse * (.38 + energy * .36))
+	glow(canvas, feet + Vector2(0, 2), Vector2(151, 51) * scale, BLOOM, opacity * (.28 + energy * .24))
+	for index: int in range(3):
+		var spin := -1.0 if index == 1 else 1.0
+		var center := feet - Vector2(0, 31.0 + index * 29.0) * scale
+		var orbit := Vector2(49.0 + index * 2.5, 16.0 + index * 5.5) * scale
+		var angle := index * 2.47 + (clock * (1.14 + index * .21) + energy * .85) * spin
+		_current(canvas, center, orbit, angle, (2.09 + energy * .28) * spin, (.37 - index * .32),
+			(7.0 + energy * 4.2) * pulse, opacity * (.75 + energy * .25))
+
+
+static func _aura_foreground(canvas: CanvasItem, feet: Vector2, scale: Vector2, clock: float,
+		energy: float, opacity: float) -> void:
+	if opacity <= .02:
+		return
+	_current(canvas, feet - Vector2(0, 26) * scale, Vector2(49, 15) * scale,
+		.32 + .39 * sin(clock * 2.6), 2.10, -.23, 4.7 + energy * 3.3, opacity * (.55 + energy * .31))
+	for index: int in range(18):
+		var travel := fposmod(clock * (.32 + index % 4 * .04) + index * .171, 1.0)
+		var angle := travel * TAU + index * 2.39
+		var offset := Vector2(cos(angle) * (45.0 + index % 5 * 4), sin(angle) * 12.0 - 20.0 - travel * 96.0)
+		var at := (feet + offset * scale).round()
+		var alpha := sin(travel * PI) * opacity * (.53 + energy * .44)
+		var tint := CORE if index % 4 == 0 else ENERGY
+		canvas.draw_rect(Rect2(at, Vector2(2.0 + index % 3, 2.0)), Color(tint, alpha))
+		if index % 4 == 0:
+			glow(canvas, at, Vector2(16, 16), ENERGY, alpha * .66)
+
+
+static func _current(canvas: CanvasItem, center: Vector2, orbit: Vector2, start: float,
+		span: float, tilt: float, width: float, opacity: float) -> void:
+	var path := PackedVector2Array()
+	for index: int in range(18):
+		var t := index / 17.0
+		var phase := start + span * t
+		var bend := sin(phase * 2.0 + start * .46) * 5.0
+		var step := Vector2.from_angle(phase) * (orbit + Vector2.ONE * bend)
+		step.y += step.x * tilt + sin(t * TAU) * 3.4
+		path.append(center + step)
+	_ribbon(canvas, path, width * 2.1, Color(BLOOM, opacity * .24))
+	_ribbon(canvas, path, width, Color(ENERGY, opacity * .64))
+	_ribbon(canvas, path.slice(3, 16), width * .30, Color(CORE, opacity * .83))
+
+
+static func _ribbon(canvas: CanvasItem, path: PackedVector2Array, width: float, tint: Color) -> void:
+	var near := PackedVector2Array()
+	var far := PackedVector2Array()
+	var last := path.size() - 1
+	for index: int in path.size():
+		var tangent := path[maxi(0, index - 1)].direction_to(path[mini(last, index + 1)])
+		var taper := pow(maxf(0.0, sin(float(index) / last * PI)), .63)
+		var offset := tangent.orthogonal() * lerpf(.3, width * .5, taper)
+		near.append(path[index] - offset)
+		far.append(path[index] + offset)
+	far.reverse()
+	near.append_array(far)
+	if Geometry2D.triangulate_polygon(near).is_empty():
+		canvas.draw_polyline(path, tint, width, true)
+	else:
+		canvas.draw_colored_polygon(near, tint)
+
+
+static func glow(canvas: CanvasItem, center: Vector2, size: Vector2, tint: Color, strength: float) -> void:
+	if strength < .01:
+		return
+	if _glow_texture == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color.WHITE)
+		gradient.set_color(1, Color(1, 1, 1, 0.0))
+		gradient.add_point(.23, Color(1, 1, 1, .76))
+		gradient.add_point(.61, Color(1, 1, 1, .29))
+		_glow_texture = GradientTexture2D.new()
+		_glow_texture.width = 96
+		_glow_texture.height = 96
+		_glow_texture.fill = GradientTexture2D.FILL_RADIAL
+		_glow_texture.fill_from = Vector2(.5, .5)
+		_glow_texture.fill_to = Vector2(1.0, .5)
+		_glow_texture.gradient = gradient
+	canvas.draw_texture_rect(_glow_texture, Rect2(center - size * .5, size), false, Color(tint, strength))
 
 
 static func profile(canvas: CanvasItem, feet: Vector2, frame: int, clock: float, energy: float) -> Vector2:
@@ -170,6 +237,7 @@ static func profile(canvas: CanvasItem, feet: Vector2, frame: int, clock: float,
 	Shadows.shadow(canvas, feet + Vector2(0, 2), 49.0, .74)
 	_aura(canvas, feet, scale, clock, energy, .91)
 	canvas.draw_texture_rect(PROFILE[frame], target, false)
+	_aura_foreground(canvas, feet, scale, clock, energy, .91)
 	var chest := _anchor(target, PROFILE_CHEST[frame])
 	if frame == Sprites.Pose.WINDUP:
 		_charge_core(canvas, chest, clock, energy)
@@ -224,12 +292,23 @@ static func sparks(canvas: CanvasItem, center: Vector2, axis: Vector2, age: floa
 			Color(CORE if index % 3 == 0 else ENERGY, opacity * sin(beat * PI)), 1.4)
 
 
-static func tether(canvas: CanvasItem, start: Vector2, end: Vector2, clock: float, opacity: float) -> void:
+static func tether(canvas: CanvasItem, start: Vector2, end: Vector2, clock: float, opacity: float,
+		width := 1.6) -> void:
 	var curve := PackedVector2Array()
 	var normal := start.direction_to(end).orthogonal()
 	for index: int in range(12):
 		var t := index / 11.0
 		var sway := sin(t * PI) * sin(t * 11.0 - clock * 9.0) * 7.0
 		curve.append(start.lerp(end, t) + normal * sway)
-	canvas.draw_polyline(curve, Color(SHADE, opacity * .83), 4.0)
-	canvas.draw_polyline(curve, Color(ENERGY, opacity * .88), 1.6)
+	if width >= 3.0:
+		canvas.draw_polyline(curve, Color(BLOOM, opacity * .28), width * 3.15)
+	canvas.draw_polyline(curve, Color(SHADE, opacity * .83), width * 2.5)
+	canvas.draw_polyline(curve, Color(ENERGY, opacity * .92), width)
+	if width >= 3.0:
+		canvas.draw_polyline(curve, Color(CORE, opacity * .63), width * .35)
+		for index: int in range(3):
+			var travel := fposmod(clock * 2.1 + index / 3.0, 1.0) * (curve.size() - 1)
+			var step := floori(travel)
+			var point := curve[step].lerp(curve[step + 1], travel - step)
+			glow(canvas, point, Vector2(19, 19), ENERGY, opacity * .67)
+			canvas.draw_rect(Rect2(point.round(), Vector2(3.0, 2.0)), Color(CORE, opacity))

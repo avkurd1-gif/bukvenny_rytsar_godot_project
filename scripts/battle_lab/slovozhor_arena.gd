@@ -127,7 +127,10 @@ func _lock_cue(cue: Dictionary) -> void:
 			var hand := Art.ruins_hand(feet, Art.RuinsPose.GROUND_POUND, cue["mirrored"])
 			Ruins.prepare_rift(cue, bounds, Vector2(hand.x, bounds.position.y + 7), target)
 		Ruins.PALM:
-			cue["angle"] = Vector2.DOWN.angle_to(feet.direction_to(target))
+			var hand := Art.ruins_hand(feet, Art.RuinsPose.PALM, cue["mirrored"])
+			cue["hand"] = hand
+			cue["launch_floor"] = Vector2(hand.x, feet.y)
+			cue["angle"] = Vector2.DOWN.angle_to(hand.direction_to(target))
 	if has_preview(cue):
 		first_attack_announced.emit(cue["kind"])
 
@@ -176,6 +179,8 @@ func _draw_enemy(cue: Dictionary) -> void:
 	if gesture in [Art.Gesture.EXTRACT_MISSING, Art.Gesture.EXTRACT_ALL]:
 		_draw_extraction()
 	_actor.draw_actor(self, _enemy_feet(), _clock, gesture, gesture_progress, windup, release, flare, pose, mirrored)
+	if not cue.is_empty() and cue["kind"] == Ruins.PALM:
+		Ruins.draw_palm_cast(self, cue, elapsed, _clock)
 	_draw_pickup_feedback()
 
 
@@ -187,7 +192,7 @@ func _draw_extraction() -> void:
 		var life := smoothstep(.08 + index * .014, .77, time)
 		var opacity := smoothstep(0.0, .30, time) * (1.0 - smoothstep(.82, 1.0, time))
 		var hand := palm + Vector2(39.0 if index % 2 == 0 else -39.0, index % 3 * 3)
-		Art.tether(self, source, hand, _clock + index * .31, opacity * .85)
+		Art.tether(self, source, hand, _clock + index * .31, opacity * .85, 4.7)
 		var end := source.lerp(hand, life) + Vector2(sin(life * PI) * (index % 2 * 2 - 1) * 8.0, 0)
 		var symbol := _visible_glyphs[index]
 		if symbol.is_empty():

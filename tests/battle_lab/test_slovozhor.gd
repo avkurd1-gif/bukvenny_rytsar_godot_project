@@ -122,15 +122,16 @@ func _run() -> void:
 	_check(duel.letters.slots.count("") == 6 and duel.arena._visible_glyphs == template,
 		"all six slots remain while the visible letters are extracted")
 	await _wait(State.COLLECT)
-	_check(duel.letters.pickups.size() == 8 and duel.arena.cues.map(func(cue: Dictionary) -> String: return cue["kind"]) == [Ruins.PALM, Ruins.RIFT],
-		"the full word and two decoys land before the alternating palm and rift")
+	_check(duel.letters.pickups.size() == 8 and duel.arena.cues.map(func(cue: Dictionary) -> String: return cue["kind"]) == [Ruins.PALM, Ruins.PALM, Ruins.RIFT],
+		"the full word lands before two palm strikes and a rift")
 	_check_tiles()
 	var palm := duel.arena.cues[0]
+	var second_palm := duel.arena.cues[1]
 	var locked_target := Vector2(617, 153)
 	duel.arena.knight.position = locked_target
 	await _wait_for_key(palm, "center")
-	_check(palm["center"] == locked_target and not palm.has("hand"),
-		"the palm aims at the knight independently of the scattered letters")
+	_check(palm["center"] == locked_target and palm.has("hand") and duel.arena.hazards.areas.is_empty(),
+		"the first palm prepares a shot from the boss's hand at the knight")
 	_touch_pickup(5)
 	var collected := duel.letters.slots.duplicate()
 	_touch_pickup(-1)
@@ -140,6 +141,16 @@ func _run() -> void:
 	_check(palm["center"] == locked_target and Ruins.touches(palm, duel.arena.elapsed, locked_target, 12.0)
 		and not Ruins.touches(palm, duel.arena.elapsed, duel.arena.knight.position, 12.0),
 		"the palm strikes the aim locked before the knight moved to a letter")
+	var next_target := Vector2(117, 153)
+	duel.arena.knight.position = next_target
+	await _wait_for_key(second_palm, "center")
+	_check(second_palm["center"] == next_target and not duel.arena.has_preview(second_palm),
+		"the second palm acquires a fresh aim and uses the natural cue")
+	duel.arena.knight.position = Vector2(369, 224)
+	await _wait_for_key(second_palm, "start")
+	_check(second_palm["center"] == next_target and Ruins.touches(second_palm, duel.arena.elapsed, next_target, 12.0)
+		and not Ruins.touches(second_palm, duel.arena.elapsed, duel.arena.knight.position, 12.0),
+		"the second strike stays locked and can be evaded separately")
 	duel._hit(10)
 	_check(duel.letters.slots == collected and duel.letters.slots[5] == "А" and duel.phase_words == 0,
 		"partial progress survives an attack hit")
@@ -195,7 +206,7 @@ func _run() -> void:
 	duel.restart()
 	_check(duel.phase == 1 and duel.state == State.PREVIEW and duel.health == 100, "replay restarts the practice phase cleanly")
 	lab.open_menu()
-	print("PASS: Slovozhor's rubble piles, aimed slab, rift and palm, armor, touch and word recovery"
+	print("PASS: Slovozhor's rubble piles, aimed slab and rift, two individually aimed palms, armor and word recovery"
 		if failures == 0 else "FAILURES %d" % failures)
 	quit(failures)
 

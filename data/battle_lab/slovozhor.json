@@ -20,9 +20,10 @@
     {"name": "Разлом", "duration": 4.65, "attack": {"steps": [
       {"at": 1.34, "kind": "rift", "warning": 0.88, "duration": 1.62, "damage": 10}
     ]}},
-    {"name": "Удар ладонью", "duration": 5.85, "attack": {"steps": [
-      {"at": 1.44, "kind": "palm", "warning": 1.04, "impact_radius": 44, "duration": 0.66, "damage": 12},
-      {"at": 3.64, "kind": "rift", "warning": 0.82, "duration": 1.62, "damage": 10}
+    {"name": "Удар ладонью", "duration": 6.35, "attack": {"steps": [
+      {"at": 1.44, "kind": "palm", "warning": 1.04, "flight": 0.43, "impact_radius": 44, "duration": 0.66, "damage": 12},
+      {"at": 2.83, "kind": "palm", "warning": 1.04, "flight": 0.43, "impact_radius": 44, "duration": 0.66, "damage": 12},
+      {"at": 4.44, "kind": "rift", "warning": 0.82, "duration": 1.62, "damage": 10}
     ]}}
   ]
 }

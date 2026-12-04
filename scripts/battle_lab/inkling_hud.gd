@@ -130,12 +130,16 @@ func show_for_intro() -> void:
 
 func show_word(task: Dictionary) -> void:
 	_show_panel(task["word"], "Восстанови слово", GOLD)
+	_show_choices(task["options"])
+
+
+func _show_choices(options: Array, minimum := Vector2(105, 61)) -> void:
 	for child: Node in _letters.get_children():
 		_letters.remove_child(child)
 		child.queue_free()
-	for letter: String in task["options"]:
+	for letter: String in options:
 		var button := _button(letter, 26)
-		button.custom_minimum_size = Vector2(105, 61)
+		button.custom_minimum_size = minimum
 		button.pressed.connect(answered.emit.bind(letter))
 		_letters.add_child(button)
 	_letters.show()

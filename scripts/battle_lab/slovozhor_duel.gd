@@ -181,14 +181,17 @@ func answer(letter: String) -> void:
 	if state != State.CHOOSE or not question["options"].has(letter):
 		return
 	_play(audio, SELECT)
-	var right: bool = letter == question["answers"][0]
-	hud.show_answer(question, right)
-	if right:
+	var correct: String = question["answers"][0]
+	if letter == correct:
 		letters.slots[letters.missing_index] = letter
+		hud.reveal_choice(letters.slots, letters.missing_index)
 		_complete_word()
 	else:
 		mistakes += 1
 		words.remember(question)
+		var corrected := letters.slots.duplicate()
+		corrected[letters.missing_index] = correct
+		hud.reveal_choice(corrected, letters.missing_index, float(_timing["reveal"]))
 		_enter(State.REVEAL)
 
 
@@ -200,8 +203,7 @@ func _ask() -> void:
 	_round_number += 1
 	letters.show_word(question)
 	if phase == 0:
-		hud.hide_template()
-		hud.show_word(question)
+		hud.present_choice(letters.slots, question["options"])
 		_enter(State.CHOOSE)
 	else:
 		hud.present_template(letters.slots, "Запомни слово" if phase == 2 else "Запомни пропуск")

@@ -34,11 +34,18 @@ func _run() -> void:
 	_check(shield_contacts == 1 and duel.health == 100, "the intro has one harmless shield contact")
 	_check(duel.question["word"] == "Б_РЁЗА" and duel.question["options"].has("Е")
 		and duel.letters.pickups.is_empty() and not duel.arena.active, "the first phase uses only answer buttons")
-	duel.answer("И")
+	var slot_origin := duel.hud.slot_point(duel.letters.missing_index)
+	_check(duel.hud._template and not duel.hud._word_panel.visible and duel.hud._slots == duel.letters.template
+		and slot_origin.y < duel.arena._origin.y, "the choice phase displays the same upper slots as collection")
+	await _choose_on_canvas("И")
 	_check(duel.state == State.REVEAL and duel.solved == 0 and duel.health == 100
-		and duel.hud._word_title.get_parsed_text() == "БЕРЁЗА"
-		and duel.hud._caption.text.ends_with("Е"), "an error teaches the spelling before any damage")
+		and "".join(duel.hud._slots) == "БЕРЁЗА" and duel.hud._lit.has(duel.letters.missing_index)
+		and duel.hud._correction.visible and duel.hud._correction.text.ends_with("Е")
+		and duel.hud.slot_point(duel.letters.missing_index) == slot_origin,
+		"an error restores the highlighted letter in the same slot")
 	await _wait(State.DODGE)
+	_check(duel.hud._template and not duel.hud._letters.visible and not duel.hud._correction.visible,
+		"the solved word stays above the arena during defense")
 	_check(duel.arena.cues.size() == 1 and duel.arena.cues[0]["kind"] == "aim"
 		and duel.arena.has_preview(duel.arena.cues[0]), "the first counterattack has one aimed and announced shot")
 	await _move_with_touch()
@@ -48,13 +55,16 @@ func _run() -> void:
 		duel.answer(duel.question["answers"][0])
 		_check(duel.state == State.STRIKE and duel.solved == word + 1 and not duel.arena.active,
 			"correct choice gives exactly one gold strike without active hazards")
+		_check(duel.hud._slots == duel.letters.slots and duel.hud._lit.has(duel.letters.missing_index),
+			"correct choice is highlighted directly in the template")
 		if word < duel._goal() - 1:
 			await _wait(State.DODGE)
 			_check(not duel.arena.cues.any(duel.arena.has_preview), "later shots have no full path preview")
 			await _wait(State.CHOOSE)
 
 	await _wait(State.PREVIEW)
-	_check(duel.phase == 1 and duel.question["word"] == "Б_РЁЗА" and duel.phase_words == 0,
+	_check(duel.phase == 1 and duel.question["word"] == "Б_РЁЗА" and duel.phase_words == 0
+		and duel.hud.slot_point(duel.letters.missing_index) == slot_origin,
 		"the fourth correct choice changes both the phase and the interaction")
 	var template := duel.letters.slots.duplicate()
 	await _wait(State.EXTRACT)
@@ -84,7 +94,8 @@ func _run() -> void:
 		_touch_pickup(duel.letters.missing_index)
 
 	await _wait(State.PREVIEW)
-	_check(duel.phase == 2 and duel.letters.template == template, "phase three shows the same starting template")
+	_check(duel.phase == 2 and duel.letters.template == template
+		and duel.hud.slot_point(duel.letters.missing_index) == slot_origin, "phase three shows the same starting template")
 	await _wait(State.EXTRACT)
 	_check(duel.letters.slots.count("") == 6 and duel.arena._visible_glyphs == template,
 		"all six slots remain while the visible letters are extracted")
@@ -194,6 +205,26 @@ func _move_with_touch() -> void:
 			for index: int in range(10):
 				await physics_frame
 	_check(duel.arena.knight.position.x < before.x - 24.0 and duel.hud.direction().is_zero_approx(), "mobile movement responds and releases")
+
+
+func _choose_on_canvas(letter: String) -> void:
+	await process_frame
+	for choice: Button in duel.hud._letters.get_children():
+		if choice.text != letter:
+			continue
+		var rect := choice.get_global_rect()
+		_check(rect.position.x > duel.hud.slot_point(duel.hud._slots.size() - 1).x + 25.0
+			and rect.end.x <= Duel.VIEW_SIZE.x and rect.end.y < duel.arena._origin.y,
+			"the letter button fits beside the template above the arena")
+		for pressed: bool in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.position = rect.get_center()
+			event.global_position = event.position
+			event.button_index = MOUSE_BUTTON_LEFT
+			event.pressed = pressed
+			root.push_input(event, true)
+		return
+	_check(false, "choice %s exists" % letter)
 
 
 func _finished(victory: bool, hero_hp: int, enemy_hp: int) -> void:

@@ -5,11 +5,13 @@ signal epilogue_advanced
 const TILE_SIZE := Vector2(40, 42)
 const TILE_STEP := 46.0
 const TILE_CENTER := Vector2(512, 97)
+const ANSWER_AREA := Rect2(780, 68, 228, 58)
 const CRIMSON := Color("#f0a08d")
 
 var _enemy_hp: Label
 var _enemy_meter: ProgressBar
 var _hint: Label
+var _correction: Label
 var _template := false
 var _slots: Array[String] = []
 var _lit: Dictionary = {}
@@ -23,6 +25,14 @@ var _comic_next: Button
 
 func build() -> void:
 	super.build()
+	_letters.reparent(self, false)
+	_letters.position = ANSWER_AREA.position
+	_letters.size = ANSWER_AREA.size
+	_letters.add_theme_constant_override("separation", 8)
+	_correction = _label("", 19, CRIMSON, HORIZONTAL_ALIGNMENT_CENTER)
+	_correction.add_theme_stylebox_override("normal", _plate(Color("#101827ed"), EDGE, 8))
+	_place(_correction, ANSWER_AREA.grow_individual(0, -5, 0, -5))
+	_correction.hide()
 	for button: Button in _buttons.values():
 		button.size = Vector2(69, 69)
 	_phase.position = Vector2(282, 1)
@@ -67,6 +77,20 @@ func present_template(values: Array[String], hint: String) -> void:
 	queue_redraw()
 
 
+func present_choice(values: Array[String], options: Array) -> void:
+	present_template(values, "")
+	_show_choices(options, Vector2(70, 58))
+
+
+func reveal_choice(values: Array[String], slot: int, correction_time := 0.0) -> void:
+	_letters.hide()
+	sync_slots(values, slot)
+	if correction_time > 0.0:
+		_lit[slot] = correction_time
+		_correction.text = "Верная буква — %s" % values[slot]
+		_correction.show()
+
+
 func sync_slots(values: Array[String], added := -1) -> void:
 	_slots = values.duplicate()
 	if added >= 0:
@@ -85,9 +109,17 @@ func allow_collection(hint: String) -> void:
 
 func show_settle() -> void:
 	super.show_settle()
+	_letters.hide()
 	_notice_time = 0.0
 	if _hint != null:
 		_hint.hide()
+	if _correction != null:
+		_correction.hide()
+
+
+func show_defense() -> void:
+	super.show_defense()
+	_correction.hide()
 
 
 func flash_decoy() -> void:
@@ -104,7 +136,6 @@ func hide_template() -> void:
 
 
 func show_interlude(title: String, hint: String) -> void:
-	hide_template()
 	_show_panel(title, hint, GOLD)
 
 

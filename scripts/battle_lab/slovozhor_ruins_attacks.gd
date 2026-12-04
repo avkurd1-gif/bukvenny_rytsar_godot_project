@@ -4,8 +4,13 @@ const Art := preload("res://scripts/battle_lab/slovozhor_art.gd")
 const Shadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const SLAB := "slab"
 const RIFT := "rift"
-const INTERCEPT := "intercept"
-const RIFT_EXITS := [Vector2(.065, .94), Vector2(.48, .96), Vector2(.92, .94)]
+const PALM := "palm"
+const RUBBLE_OFFSETS := [Vector2(-227, -21), Vector2(-148, -53), Vector2(-78, -13),
+	Vector2(89, -47), Vector2(167, -15), Vector2(247, -38)]
+const RUBBLE_CAPS := [Vector2(59, 27), Vector2(65, 30), Vector2(46, 22),
+	Vector2(49, 25), Vector2(57, 29), Vector2(64, 24)]
+const RUBBLE_LIFT := 12.0
+const RIFT_SPREAD := .68
 const STONES_PER_LANE := 8
 const STONE_INTERVAL := .145
 const STONE_LIFE := .36
@@ -14,27 +19,55 @@ const STONE := Color("#625665")
 const STONE_FACE := Color("#302936")
 
 
-static func rubble_origin(bounds: Rect2) -> Vector2:
-	return bounds.position + Vector2(47, -17)
+static func rubble_origin(feet: Vector2, index: int) -> Vector2:
+	return (feet + Vector2(RUBBLE_OFFSETS[index])).round()
 
 
-static func draw_rubble(canvas: CanvasItem, at: Vector2) -> void:
-	var foundation := Rect2(at - Vector2(35, 13), Vector2(72, 29))
-	_shadow(canvas, foundation, .59)
-	_stone(canvas, foundation, 0, 9.0, 1, .84)
-	_stone(canvas, Rect2(at + Vector2(-32, -14), Vector2(34, 20)), 8.0, 10.0, 2, .85)
-	_stone(canvas, Rect2(at + Vector2(1, -8), Vector2(29, 21)), 5.0, 8.0, 3, .81)
+static func draw_rubble(canvas: CanvasItem, at: Vector2, index: int, cap_present: bool) -> void:
+	var cap: Vector2 = RUBBLE_CAPS[index]
+	var extent := cap + Vector2(11, 5 + index % 2 * 3)
+	var foundation := Rect2(at - extent * .5 + Vector2(0, 4), extent)
+	_shadow(canvas, foundation, .67)
+	_stone(canvas, foundation, 0, 9.0, index + 1, .60)
+	_stone(canvas, Rect2(at + Vector2(-cap.x * .57, -7 + index % 3 * 4), cap * Vector2(.48, .63)),
+		4.0, 7.0, index + 2, .70)
+	_stone(canvas, Rect2(at + Vector2(6, -8 - index % 2 * 6), cap * Vector2(.43, .73)),
+		3.0, 7.0, index + 3, .65)
+	if cap_present:
+		_stone(canvas, Rect2(at - cap * .5, cap), RUBBLE_LIFT, 10.0, index, .78)
 
 
-static func prepare_rift(cue: Dictionary, bounds: Rect2, origin: Vector2) -> void:
+static func prepare_rift(cue: Dictionary, bounds: Rect2, origin: Vector2, target: Vector2) -> void:
+	var aim := Vector2.DOWN.angle_to(origin.direction_to(target))
+	var first_angle := aim - RIFT_SPREAD
+	var aimed_lane := 1
+	# Keep separated lanes even when the knight is close to a side wall.
+	if first_angle < -PI * .5:
+		first_angle = aim
+		aimed_lane = 0
+	elif aim + RIFT_SPREAD > PI * .5:
+		first_angle = aim - RIFT_SPREAD * 2.0
+		aimed_lane = 2
+	var arena := bounds.grow(-8.0)
 	var lanes: Array[PackedVector2Array] = []
-	for lane: int in RIFT_EXITS.size():
-		var end: Vector2 = bounds.position + bounds.size * RIFT_EXITS[lane]
+	for lane: int in range(3):
+		var direction := Vector2.DOWN.rotated(first_angle + RIFT_SPREAD * lane)
+		var wall := arena.end.x if direction.x > 0 else arena.position.x
+		var across := INF if is_zero_approx(direction.x) else (wall - origin.x) / direction.x
+		var down := INF if direction.y < .001 else (arena.end.y - origin.y) / direction.y
+		var distance := minf(across, down)
+		var near := distance * .20
+		var target_step := -1
+		if lane == aimed_lane:
+			var reach := origin.distance_to(target)
+			near = minf(near, reach)
+			target_step = roundi(inverse_lerp(near, distance, reach) * (STONES_PER_LANE - 1))
 		var path := PackedVector2Array([origin])
 		for step: int in STONES_PER_LANE:
-			var progress := lerpf(.20, 1.0, float(step) / (STONES_PER_LANE - 1))
-			var jag := (float((step * 7 + lane * 3) % 9) - 4.0) * 1.8
-			path.append((origin.lerp(end, progress) + Vector2(jag, 0)).round())
+			var reach := lerpf(near, distance, float(step) / (STONES_PER_LANE - 1))
+			var jag := (float((step * 7 + lane * 3) % 9) - 4.0) * 1.4
+			var point := origin + direction * reach + direction.orthogonal() * jag
+			path.append(target if step == target_step else point.clamp(arena.position, arena.end).round())
 		lanes.append(path)
 	cue["lanes"] = lanes
 
@@ -46,7 +79,7 @@ static func touches(area: Dictionary, elapsed: float, point: Vector2, radius: fl
 	match String(area["kind"]):
 		SLAB:
 			return age < .17 and _touches_rect(_slab_rect(area, area["center"]), point, radius)
-		INTERCEPT:
+		PALM:
 			return age < .15 and point.distance_to(area["center"]) <= float(area["impact_radius"]) + radius
 		RIFT:
 			for path: PackedVector2Array in area["lanes"]:
@@ -63,16 +96,19 @@ static func draw_warning(canvas: CanvasItem, cue: Dictionary, elapsed: float, cl
 			var lock_at := float(cue["at"]) - float(cue["hold"])
 			var source: Vector2 = cue["source"]
 			var target: Vector2 = cue["center"]
+			var pile := int(cue["rubble"])
+			var cap: Vector2 = RUBBLE_CAPS[pile]
 			var slide := smoothstep(float(cue["at"]) - float(cue["warning"]) + .09, lock_at, elapsed)
 			var ground := source.lerp(target, slide)
-			var height := lerpf(3.0, 124.0, smoothstep(0.0, .66, slide))
+			var height := lerpf(RUBBLE_LIFT, 124.0, smoothstep(0.0, .66, slide))
 			height *= 1.0 - pow(smoothstep(lock_at, float(cue["at"]), elapsed), 2.5)
-			var footprint := _slab_rect(cue, ground)
+			var extent := cap.lerp(_slab_size(cue), slide)
+			var footprint := Rect2(ground - extent * .5, extent)
 			_shadow(canvas, footprint, .52 + .31 * slide + (.1 if preview else 0.0))
 			if slide < .99:
 				Art.tether(canvas, cue["hand"], ground - Vector2(0, height), clock, .73 * sin(progress * PI))
-				_dust(canvas, source, progress, 36.0, 0)
-			_stone(canvas, footprint, height, 17.0, 0, progress * .66 + .34)
+				_dust(canvas, source, progress, 36.0, pile)
+			_stone(canvas, footprint, height, lerpf(10.0, 17.0, slide), pile, .78 + slide * .22)
 		RIFT:
 			for path: PackedVector2Array in cue["lanes"]:
 				var length := path.size() if preview else 3
@@ -81,15 +117,12 @@ static func draw_warning(canvas: CanvasItem, cue: Dictionary, elapsed: float, cl
 				for step: int in mini(length - 1, 3):
 					var tremor := absf(sin(clock * 33.0 + step * 2.2)) * progress * 4.0
 					_stone(canvas, _rift_rect(path, step).grow(-5.0), tremor, 3.0, step, progress * .65)
-		INTERCEPT:
-			if not cue.has("center"):
-				return
+		PALM:
 			var target: Vector2 = cue["center"]
-			var palm: Vector2 = cue["hand"]
-			var thread := palm.lerp(target, smoothstep(0.0, .40, progress))
-			Art.tether(canvas, palm, thread, clock, lerpf(.28, 1.0, progress))
-			if progress > .29:
-				Art.sparks(canvas, target, Vector2.UP, clock, progress * (.95 if preview else .69), 19.0)
+			var strength := smoothstep(.1, .81, progress)
+			var radius := float(cue["impact_radius"])
+			Shadows.shadow(canvas, target, radius * lerpf(.8, 1.0, strength), strength * (.69 if preview else .53))
+			Art.sparks(canvas, target, Vector2.UP, clock, strength * (.80 if preview else .54), radius * .67)
 
 
 static func draw_impact(canvas: CanvasItem, area: Dictionary, elapsed: float, clock: float) -> void:
@@ -101,25 +134,29 @@ static func draw_impact(canvas: CanvasItem, area: Dictionary, elapsed: float, cl
 			var footprint := _slab_rect(area, center)
 			var fade := 1.0 - smoothstep(.57, 1.0, progress)
 			_shadow(canvas, footprint, fade * .88)
-			_stone(canvas, footprint, 0.0, 17.0 * fade, 0, fade)
+			_stone(canvas, footprint, 0.0, 17.0 * fade, int(area["rubble"]), fade)
 			_dust(canvas, center, progress, 104.0, 5)
 		RIFT:
 			for path: PackedVector2Array in area["lanes"]:
 				_draw_rift(canvas, path, age, progress)
-		INTERCEPT:
+		PALM:
 			var center: Vector2 = area["center"]
 			var radius := float(area["impact_radius"])
 			var fade := 1.0 - smoothstep(.20, .58, progress)
 			Shadows.shadow(canvas, center, radius, fade * .70)
 			if fade > .0:
-				_draw_palm(canvas, center, radius, fade)
+				_draw_palm(canvas, center, radius, fade, float(area["angle"]))
 			Art.sparks(canvas, center, Vector2.UP, clock, (1.0 - progress) * .75, radius * .85)
 			_dust(canvas, center, progress, radius * 1.44, 9)
 
 
 static func _slab_rect(area: Dictionary, center: Vector2) -> Rect2:
-	var extent := Vector2(float(area["width"]), float(area["depth"]))
+	var extent := _slab_size(area)
 	return Rect2(center - extent * .5, extent)
+
+
+static func _slab_size(area: Dictionary) -> Vector2:
+	return Vector2(float(area["width"]), float(area["depth"]))
 
 
 static func _rift_rect(path: PackedVector2Array, step: int) -> Rect2:
@@ -234,7 +271,7 @@ static func _dust(canvas: CanvasItem, center: Vector2, progress: float, reach: f
 				Color(STONE, opacity))
 
 
-static func _draw_palm(canvas: CanvasItem, at: Vector2, radius: float, fade: float) -> void:
+static func _draw_palm(canvas: CanvasItem, at: Vector2, radius: float, fade: float, angle: float) -> void:
 	var center := at - Vector2(0, 8.0 + 16.0 * (1.0 - fade))
 	var hand := PackedVector2Array()
 	for point: Vector2 in [Vector2(-.52, -.65), Vector2(.44, -.62), Vector2(.49, -.09),
@@ -242,10 +279,10 @@ static func _draw_palm(canvas: CanvasItem, at: Vector2, radius: float, fade: flo
 			Vector2(.14, .72), Vector2(.04, .20), Vector2(-.02, .83), Vector2(-.23, .79),
 			Vector2(-.26, .21), Vector2(-.37, .68), Vector2(-.53, .58), Vector2(-.44, .03),
 			Vector2(-.74, .22), Vector2(-.88, .07), Vector2(-.61, -.24)]:
-		hand.append((center + point * radius).round())
+		hand.append((center + point.rotated(angle) * radius).round())
 	canvas.draw_colored_polygon(hand, Color("#761631", fade * .87))
 	canvas.draw_polyline(hand.slice(0, 5), Color(Art.ENERGY, fade * .77), 2.3)
-	var lifeline := PackedVector2Array([center + Vector2(-.37, -.47) * radius,
-		center + Vector2(-.20, -.23) * radius, center + Vector2(-.06, -.19) * radius,
-		center + Vector2(.15, .12) * radius])
+	var lifeline := PackedVector2Array()
+	for point: Vector2 in [Vector2(-.37, -.47), Vector2(-.20, -.23), Vector2(-.06, -.19), Vector2(.15, .12)]:
+		lifeline.append(center + point.rotated(angle) * radius)
 	canvas.draw_polyline(lifeline, Color(Art.CORE, fade * .68), 2.5)

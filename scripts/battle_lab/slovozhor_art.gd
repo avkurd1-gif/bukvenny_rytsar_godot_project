@@ -40,7 +40,7 @@ func advance(delta: float) -> void:
 	_chip_age = minf(1.0, _chip_age + delta / .48)
 
 func draw_actor(canvas: CanvasItem, feet: Vector2, clock: float, gesture: Gesture,
-		progress: float, charge: float, release: float, hurt: float, ruins_pose := -1) -> void:
+		progress: float, charge: float, release: float, hurt: float, ruins_pose := -1, mirrored := false) -> void:
 	var frame := _pose(gesture, progress, charge, release, hurt)
 	if gesture != Gesture.IDLE or hurt > HURT_END:
 		ruins_pose = -1
@@ -64,8 +64,13 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, clock: float, gesture: Gestur
 		return
 	var atlas := FRONT if ruins_pose < 0 else RUINS
 	var cell := frame if ruins_pose < 0 else ruins_pose
-	var chest := _anchor(destination, FRONT_CHEST[frame] if ruins_pose < 0 else RUINS_CHEST[ruins_pose])
-	canvas.draw_texture_rect_region(atlas, destination, Sprites.region(cell), tint)
+	var pivot: Vector2 = FRONT_CHEST[frame] if ruins_pose < 0 else RUINS_CHEST[ruins_pose]
+	var sprite := destination
+	if ruins_pose >= 0 and mirrored:
+		pivot.x = Sprites.TILE.x - pivot.x
+		sprite.size.x = -sprite.size.x
+	var chest := _anchor(destination, pivot)
+	canvas.draw_texture_rect_region(atlas, sprite, Sprites.region(cell), tint)
 	_draw_armor(canvas, chest, scale)
 	if ruins_pose < 0 and frame == Sprites.Pose.WINDUP:
 		_charge_core(canvas, chest, clock, energy * vigor)
@@ -87,8 +92,11 @@ static func front_chest(feet: Vector2, frame: int) -> Vector2:
 	return _anchor(Sprites.destination(feet, FRONT_SCALE), FRONT_CHEST[frame])
 
 
-static func ruins_hand(feet: Vector2, pose: RuinsPose) -> Vector2:
-	return _anchor(Sprites.destination(feet, FRONT_SCALE), RUINS_HAND[pose])
+static func ruins_hand(feet: Vector2, pose: RuinsPose, mirrored: bool) -> Vector2:
+	var hand: Vector2 = RUINS_HAND[pose]
+	if mirrored:
+		hand.x = Sprites.TILE.x - hand.x
+	return _anchor(Sprites.destination(feet, FRONT_SCALE), hand)
 
 
 static func _anchor(destination: Rect2, point: Vector2) -> Vector2:

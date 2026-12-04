@@ -10,6 +10,7 @@ var failures := 0
 var finished := 0
 var shield_contacts := 0
 var previews: Array[String] = []
+var slab_piles: Array[int] = []
 
 
 func _initialize() -> void:
@@ -30,6 +31,7 @@ func _run() -> void:
 	duel.restart()
 	duel.intro.shield_contact.connect(func() -> void: shield_contacts += 1)
 	duel.arena.first_attack_announced.connect(func(kind: String) -> void: previews.append(kind))
+	duel.arena.ruins_impact.connect(_record_slab)
 	duel.battle_words_finished.connect(_finished)
 	_check(duel.state == State.INTRO and not duel.arena.visible and not duel.arena.active,
 		"the pixel intro blocks the controls while the shield receives the first hit")
@@ -71,6 +73,9 @@ func _run() -> void:
 	_check(duel.phase == 1 and duel.question["word"] == "Б_РЁЗА" and duel.phase_words == 0
 		and duel.hud.slot_point(duel.letters.missing_index) == slot_origin,
 		"the fourth correct choice changes both the phase and the interaction")
+	_check(slab_piles.size() == 5 and duel.arena._rubble_taken == slab_piles
+		and slab_piles.min() < 3 and slab_piles.max() >= 3,
+		"five throws remove five different stones from both sides of the boss")
 	var template := duel.letters.slots.duplicate()
 	await _wait(State.EXTRACT)
 	_check(duel.letters.slots == template and duel.arena._visible_glyphs == [""],
@@ -117,19 +122,24 @@ func _run() -> void:
 	_check(duel.letters.slots.count("") == 6 and duel.arena._visible_glyphs == template,
 		"all six slots remain while the visible letters are extracted")
 	await _wait(State.COLLECT)
-	_check(duel.letters.pickups.size() == 8 and duel.arena.cues.map(func(cue: Dictionary) -> String: return cue["kind"]) == [Ruins.INTERCEPT, Ruins.RIFT],
-		"the full word and two decoys land before the alternating interception and rift")
+	_check(duel.letters.pickups.size() == 8 and duel.arena.cues.map(func(cue: Dictionary) -> String: return cue["kind"]) == [Ruins.PALM, Ruins.RIFT],
+		"the full word and two decoys land before the alternating palm and rift")
 	_check_tiles()
-	var intercept := await _lock_to_decoy()
-	var locked_target: Vector2 = intercept["center"]
+	var palm := duel.arena.cues[0]
+	var locked_target := Vector2(617, 153)
+	duel.arena.knight.position = locked_target
+	await _wait_for_key(palm, "center")
+	_check(palm["center"] == locked_target and not palm.has("hand"),
+		"the palm aims at the knight independently of the scattered letters")
 	_touch_pickup(5)
 	var collected := duel.letters.slots.duplicate()
 	_touch_pickup(-1)
 	_check(duel._pickup_resume_at > duel._time and duel.letters.slots == collected,
 		"phase three pauses pickup while keeping already filled slots")
-	await _wait_for_key(intercept, "start")
-	_check(intercept.has("start") and intercept["center"] == locked_target,
-		"the palm hits where the decoy was, even after the player picked it up")
+	await _wait_for_key(palm, "start")
+	_check(palm["center"] == locked_target and Ruins.touches(palm, duel.arena.elapsed, locked_target, 12.0)
+		and not Ruins.touches(palm, duel.arena.elapsed, duel.arena.knight.position, 12.0),
+		"the palm strikes the aim locked before the knight moved to a letter")
 	duel._hit(10)
 	_check(duel.letters.slots == collected and duel.letters.slots[5] == "А" and duel.phase_words == 0,
 		"partial progress survives an attack hit")
@@ -162,7 +172,7 @@ func _run() -> void:
 	await _wait(State.EPILOGUE)
 	_check(duel.boss_health == 0 and duel.solved == 12 and not duel.arena.active and finished == 0,
 		"the last sword strike settles the battle and opens the story beat exactly once")
-	_check(duel.arena._actor.armor_lost == 12 and previews == [Ruins.SLAB, Ruins.RIFT, Ruins.INTERCEPT],
+	_check(duel.arena._actor.armor_lost == 12 and previews == [Ruins.SLAB, Ruins.RIFT, Ruins.PALM],
 		"all gold strikes leave marks and only the first attack each phase receives the full hint")
 	duel._advance_epilogue()
 	duel._advance_epilogue()
@@ -185,7 +195,7 @@ func _run() -> void:
 	duel.restart()
 	_check(duel.phase == 1 and duel.state == State.PREVIEW and duel.health == 100, "replay restarts the practice phase cleanly")
 	lab.open_menu()
-	print("PASS: Slovozhor's slab, three rift lanes, locked intercept, armor, touch, word recovery and epilogue"
+	print("PASS: Slovozhor's rubble piles, aimed slab, rift and palm, armor, touch and word recovery"
 		if failures == 0 else "FAILURES %d" % failures)
 	quit(failures)
 
@@ -248,6 +258,8 @@ func _wait_for_key(cue: Dictionary, key: String) -> void:
 func _check_slab() -> void:
 	var slab := duel.arena.cues[0]
 	await _wait_for_key(slab, "center")
+	_check(slab["source"] == Ruins.rubble_origin(duel.arena._enemy_feet(), int(slab["rubble"])),
+		"the slab starts at the selected visible pile")
 	var before: Vector2 = slab["center"]
 	await _move_with_touch()
 	_check(Vector2(slab["center"]).x < before.x - 24, "the moving shadow follows lateral movement")
@@ -266,15 +278,24 @@ func _check_slab() -> void:
 
 func _check_rift() -> void:
 	var rift := duel.arena.cues[0]
+	var standing := duel.arena.knight.position
+	var target := Vector2(369, 150)
+	duel.arena.knight.position = target
 	await _wait_for_key(rift, "lanes")
+	duel.arena.knight.position = standing
 	var lanes: Array = rift["lanes"]
 	var area := rift.duplicate()
 	area["start"] = 0.0
 	_check(lanes.size() == 3, "the ground pound opens three lanes")
 	var step := 5
 	var age := .035 + step * Ruins.STONE_INTERVAL + Ruins.STONE_LIFE * .5
+	var aimed := false
 	for lane: int in lanes.size():
 		var path: PackedVector2Array = lanes[lane]
+		var focused := path.find(target) - 1
+		if focused >= 0:
+			var arrival := .035 + focused * Ruins.STONE_INTERVAL + Ruins.STONE_LIFE * .5
+			aimed = Ruins.touches(area, arrival, target, 12.0)
 		var stone := path[step + 1]
 		_check(Ruins.touches(area, age, stone, 12) and not Ruins.touches(area, .0, stone, 12),
 			"a stone hurts only when the rising wave reaches it")
@@ -282,26 +303,26 @@ func _check_rift() -> void:
 			var next_path: PackedVector2Array = lanes[lane + 1]
 			var middle := stone.lerp(next_path[step + 1], .5)
 			_check(not Ruins.touches(area, age, middle, 28), "the two gaps fit the knight with room to spare")
+	_check(rift["center"] == target and aimed, "the wave reaches the knight's position at the start of the windup")
+	var bounds := duel.arena.bounds
+	var origin: Vector2 = lanes[0][0]
+	for edge: Vector2 in [bounds.position + Vector2(12, 12), Vector2(bounds.end.x - 12, 12)]:
+		var cue: Dictionary = {}
+		Ruins.prepare_rift(cue, bounds, origin, edge)
+		var edge_lanes: Array = cue["lanes"]
+		_check(edge_lanes.any(func(path: PackedVector2Array) -> bool: return path.has(edge)),
+			"one lane aims exactly at the knight near either top corner")
+		for path: PackedVector2Array in edge_lanes:
+			for point: Vector2 in path:
+				_check(bounds.has_point(point), "aimed stones stay on the arena floor")
 
 
-func _lock_to_decoy() -> Dictionary:
-	var cue := duel.arena.cues[0]
-	var decoy: Vector2
-	for item: Dictionary in duel.letters.pickups:
-		if item["slot"] == -1:
-			decoy = item["position"]
-			break
-	for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
-		var candidate := decoy + direction * 34
-		if not duel.arena.bounds.grow(-duel.arena.knight.radius).has_point(candidate):
-			continue
-		if duel.letters.pickups.all(func(item: Dictionary) -> bool:
-			return item["position"] == decoy or candidate.distance_to(item["position"]) > 34):
-			duel.arena.knight.position = candidate
-			break
-	await _wait_for_key(cue, "center")
-	_check(cue["center"] == decoy, "a nearby decoy can be chosen by the interception")
-	return cue
+func _record_slab(kind: String) -> void:
+	if kind == Ruins.SLAB:
+		var area: Dictionary = duel.arena.hazards.areas.back()
+		var pile := int(area["rubble"])
+		_check(not slab_piles.has(pile), "an intact pile is used before returning to a previous one")
+		slab_piles.append(pile)
 
 
 func _choose_on_canvas(letter: String) -> void:

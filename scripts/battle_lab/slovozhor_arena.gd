@@ -22,7 +22,8 @@ var gesture_progress := 0.0
 var scatter_progress := -1.0
 var decoy_progress := 1.0
 var _actor := Art.new()
-var _intercept_turn := 0
+var _rubble_random := RandomNumberGenerator.new()
+var _rubble_taken: Array[int] = []
 var _extraction_sources := PackedVector2Array()
 var _visible_glyphs: Array[String] = []
 var _feedback: Array[Dictionary] = []
@@ -30,9 +31,9 @@ var _decoy_origin := Vector2.ZERO
 var _decoy_letter := ""
 
 
-func reset_view(config: Dictionary) -> void:
-	super.reset_view(config)
-	_intercept_turn = 0
+func reset_rubble(seed_value: int) -> void:
+	_rubble_random.seed = seed_value
+	_rubble_taken.clear()
 
 
 func set_armor(loss: float, impact: bool) -> void:
@@ -109,35 +110,42 @@ func _slab_tracking(cue: Dictionary) -> bool:
 
 
 func _lock_cue(cue: Dictionary) -> void:
+	var feet := _enemy_feet()
+	var target := knight.position
+	cue["center"] = target
+	cue["mirrored"] = target.x > feet.x
 	match String(cue["kind"]):
 		Ruins.SLAB:
-			cue["center"] = knight.position
-			cue["source"] = Ruins.rubble_origin(bounds)
-			cue["hand"] = Art.ruins_hand(_enemy_feet(), Art.RuinsPose.HAUL)
+			var index := _take_rubble()
+			var source := Ruins.rubble_origin(feet, index)
+			var mirrored := source.x > feet.x
+			cue["rubble"] = index
+			cue["source"] = source
+			cue["mirrored"] = mirrored
+			cue["hand"] = Art.ruins_hand(feet, Art.RuinsPose.HAUL, mirrored)
 		Ruins.RIFT:
-			var hand := Art.ruins_hand(_enemy_feet(), Art.RuinsPose.GROUND_POUND)
-			Ruins.prepare_rift(cue, bounds, Vector2(hand.x, bounds.position.y + 10))
-		Ruins.INTERCEPT:
-			_lock_interception(cue)
+			var hand := Art.ruins_hand(feet, Art.RuinsPose.GROUND_POUND, cue["mirrored"])
+			Ruins.prepare_rift(cue, bounds, Vector2(hand.x, bounds.position.y + 7), target)
+		Ruins.PALM:
+			cue["angle"] = Vector2.DOWN.angle_to(feet.direction_to(target))
 	if has_preview(cue):
 		first_attack_announced.emit(cue["kind"])
 
 
-func _lock_interception(cue: Dictionary) -> void:
-	if letter_round == null or letter_round.pickups.is_empty():
-		return
-	var nearest := letter_round.pickups.duplicate()
-	nearest.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return knight.position.distance_squared_to(a["position"]) < knight.position.distance_squared_to(b["position"]))
-	var target: Dictionary = nearest[_intercept_turn % mini(nearest.size(), 3)]
-	_intercept_turn += 1
-	cue["center"] = target["position"]
-	cue["hand"] = Art.ruins_hand(_enemy_feet(), Art.RuinsPose.PALM)
+func _take_rubble() -> int:
+	var previous := -1 if _rubble_taken.is_empty() else int(_rubble_taken.back())
+	if _rubble_taken.size() == Ruins.RUBBLE_OFFSETS.size():
+		_rubble_taken.clear()
+	var available: Array[int] = []
+	for index: int in Ruins.RUBBLE_OFFSETS.size():
+		if not _rubble_taken.has(index) and index != previous:
+			available.append(index)
+	var chosen := available[_rubble_random.randi_range(0, available.size() - 1)]
+	_rubble_taken.append(chosen)
+	return chosen
 
 
 func _launch(cue: Dictionary) -> void:
-	if cue["kind"] == Ruins.INTERCEPT and not cue.has("center"):
-		return
 	release = 1.0
 	hazards.add(cue, bounds, elapsed)
 	ruins_impact.emit(cue["kind"])
@@ -150,20 +158,24 @@ func _hazard_hits(area: Dictionary) -> bool:
 func _draw_enemy(cue: Dictionary) -> void:
 	var windup := 0.0
 	var pose := -1
+	var mirrored := false
 	if not cue.is_empty():
+		mirrored = cue["mirrored"]
 		windup = 1.0 - clampf((float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
 		if windup > .08:
 			match String(cue["kind"]):
 				Ruins.SLAB: pose = Art.RuinsPose.HAUL
 				Ruins.RIFT: pose = Art.RuinsPose.RAISE_FIST
-				Ruins.INTERCEPT: pose = Art.RuinsPose.PALM
+				Ruins.PALM: pose = Art.RuinsPose.PALM
 	elif release > Art.RELEASE_END and not hazards.areas.is_empty():
-		match String(hazards.areas.back()["kind"]):
+		var previous: Dictionary = hazards.areas.back()
+		mirrored = previous["mirrored"]
+		match String(previous["kind"]):
 			Ruins.RIFT: pose = Art.RuinsPose.GROUND_POUND
-			Ruins.INTERCEPT: pose = Art.RuinsPose.PALM
+			Ruins.PALM: pose = Art.RuinsPose.PALM
 	if gesture in [Art.Gesture.EXTRACT_MISSING, Art.Gesture.EXTRACT_ALL]:
 		_draw_extraction()
-	_actor.draw_actor(self, _enemy_feet(), _clock, gesture, gesture_progress, windup, release, flare, pose)
+	_actor.draw_actor(self, _enemy_feet(), _clock, gesture, gesture_progress, windup, release, flare, pose, mirrored)
 	_draw_pickup_feedback()
 
 
@@ -185,7 +197,9 @@ func _draw_extraction() -> void:
 
 
 func _draw_floor_hazards() -> void:
-	Ruins.draw_rubble(self, Ruins.rubble_origin(bounds))
+	var feet := _enemy_feet()
+	for index: int in Ruins.RUBBLE_OFFSETS.size():
+		Ruins.draw_rubble(self, Ruins.rubble_origin(feet, index), index, not _rubble_taken.has(index))
 	for area: Dictionary in hazards.areas:
 		Ruins.draw_impact(self, area, elapsed, _clock)
 	if letter_round == null or scatter_progress < 0:

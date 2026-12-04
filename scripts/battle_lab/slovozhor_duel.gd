@@ -118,6 +118,7 @@ func restart() -> void:
 	boss_health = _hp_for_words()
 	letters.pickups.clear()
 	arena.reset_view(_settings)
+	arena.reset_rubble(_random.seed)
 	arena.set_armor(_armor_loss(), false)
 	arena.clear_word_fx()
 	hud.hide_epilogue()
@@ -353,12 +354,12 @@ func _teach_attack(kind: String) -> void:
 	match kind:
 		Ruins.SLAB: hud.show_attack_hint("Когда тень замрёт, выйди из-под плиты")
 		Ruins.RIFT: hud.show_attack_hint("Ищи проход между волнами камней")
-		Ruins.INTERCEPT: hud.show_attack_hint("Обойди букву, к которой тянется нить")
+		Ruins.PALM: hud.show_attack_hint("При замахе ладони уйди с отмеченного места")
 
 
 func _ruins_impact(kind: String) -> void:
 	hud.clear_attack_hint()
-	_play(audio, DECOY if kind == Ruins.INTERCEPT else SHIELD)
+	_play(audio, DECOY if kind == Ruins.PALM else SHIELD)
 
 
 func _hit(damage: int) -> void:

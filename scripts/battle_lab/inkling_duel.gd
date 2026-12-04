@@ -40,7 +40,7 @@ var mistakes := 0
 var hits := 0
 var immortal := false
 var phase_index := 0
-var intro := Intro.new()
+var intro: Intro
 var _settings: Dictionary
 var _wave_index := 0
 var _state_time := 0.0
@@ -52,9 +52,8 @@ func _ready() -> void:
 	var window := get_window()
 	window.content_scale_size = VIEW_SIZE
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	var path: String = {Intro.Place.LIBRARY: WEB_DATA, Intro.Place.CELLAR: PUTANIK_DATA}.get(location, DATA)
-	config = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var lab_config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/battle_lab/balance.json"))
+	config = _load_config(lab_config)
 	_settings = {"arena": config["arena"], "hero": config["hero"], "shield": lab_config["shield"], "timing": lab_config["timing"]}
 	var source := Source.new()
 	source.load_database()
@@ -70,12 +69,18 @@ func _ready() -> void:
 	arena.hit.connect(_hit)
 	arena.completed.connect(_wave_complete)
 	arena.volley_fired.connect(_volley_fired)
+	intro = Intro.new()
 	add_child(intro)
 	intro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	intro.shield_contact.connect(_play.bind(impact, SHIELD_CLANG))
 	intro.black_reached.connect(_reveal_arena)
 	intro.finished.connect(_ask)
 	restart()
+
+
+func _load_config(_lab_config: Dictionary) -> Dictionary:
+	var path: String = {Intro.Place.LIBRARY: WEB_DATA, Intro.Place.CELLAR: PUTANIK_DATA}.get(location, DATA)
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
 
 
 func restart() -> void:
@@ -121,12 +126,10 @@ func _physics_process(delta: float) -> void:
 				_struck = true
 				arena.flare = 1.0
 				_play(impact, SHOT)
+				_strike_landed()
 			if _state_time >= SHOT_TIME:
 				arena.spell_progress = -1.0
-				if correct >= _total_words():
-					_begin_enemy_defeat()
-				else:
-					_begin_wave()
+				_finish_strike()
 		State.REVEAL:
 			if _state_time >= 1.25:
 				_begin_wave()
@@ -141,6 +144,17 @@ func _physics_process(delta: float) -> void:
 			arena.defeat_progress = minf(_state_time / float(config["defeat_time"]), 1.0)
 			if arena.defeat_progress >= 1.0:
 				_won()
+
+
+func _strike_landed() -> void:
+	pass
+
+
+func _finish_strike() -> void:
+	if correct >= _total_words():
+		_begin_enemy_defeat()
+	else:
+		_begin_wave()
 
 
 func answer(letter: String) -> void:
@@ -169,10 +183,14 @@ func _begin_wave() -> void:
 	var phase_data: Dictionary = config["phases"][phase_index]
 	var patterns: Array = phase_data["patterns"]
 	var attack: Dictionary = patterns[_wave_index % patterns.size()]
+	_start_wave(attack, float(phase_data["duration"]))
+
+
+func _start_wave(attack: Dictionary, seconds: float) -> void:
 	var first_wave := _wave_index == 0
 	_wave_index += 1
 	var standing := arena.knight.position
-	arena.start(_settings, attack, {"speed": speed_multiplier()}, float(phase_data["duration"]), false, [], first_wave)
+	arena.start(_settings, attack, {"speed": speed_multiplier()}, seconds, false, [], first_wave)
 	arena.knight.position = standing
 	_last_fire = -1.0
 	hud.show_defense()
@@ -216,6 +234,10 @@ func _ask() -> void:
 	if next_phase != phase_index:
 		phase_index = next_phase
 		_wave_index = 0
+	_show_next_word()
+
+
+func _show_next_word() -> void:
 	question = words.next()
 	hud.show_word(question)
 	_enter(State.WORD)

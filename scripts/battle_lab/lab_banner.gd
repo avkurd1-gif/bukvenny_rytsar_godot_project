@@ -3,7 +3,6 @@ extends Control
 const SCENE := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/frames.tres")
 const BLOT := preload("res://assets/battle_lab/fighters/blot/frames.tres")
-const BossArt := preload("res://scripts/battle_lab/lab_boss_art.gd")
 const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const GOLD := Color("#ffd487")
 const RELEASE_POSE_SECONDS := .20
@@ -15,7 +14,6 @@ var animation := ""
 var progress := 0.0
 var powered := false
 var defense_time := 0.0
-var boss_art: BossArt
 var _warning_deadline := -1.0
 var _release_time := -1.0
 var _impact_at := .60
@@ -45,20 +43,6 @@ func warn_volley(fire_at: float) -> void:
 
 func fire_volley(at: float) -> void:
 	_release_time = at
-
-
-func impact_fraction() -> float:
-	return _impact_at
-
-
-func defense_motion() -> Vector2:
-	if animation != "defense":
-		return Vector2.ZERO
-	var lead := _warning_deadline - defense_time
-	var charge := 1.0 - smoothstep(.0, .66, lead) if lead > 0.0 else 0.0
-	var age := defense_time - _release_time
-	var lunge := sin(clampf(age / RELEASE_POSE_SECONDS, 0.0, 1.0) * PI) if _release_time >= 0.0 else 0.0
-	return Vector2(charge * (1.0 - lunge), lunge)
 
 
 func enemy_pose() -> StringName:

@@ -10,16 +10,12 @@ signal power_changed(enabled: bool)
 signal action_requested
 signal restart_requested
 signal next_requested
-signal boss_requested(settings: Dictionary)
-signal boss_restart_phase_requested
-signal boss_next_phase_requested
+signal boss_requested(stage: int)
 signal menu_requested
 signal quit_requested
 
-const Arena := preload("res://scripts/battle_lab/lab_projected_arena.gd")
+const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
 const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
-const BossPanel := preload("res://scripts/battle_lab/lab_boss_panel.gd")
-const BossStage := preload("res://scripts/battle_lab/lab_boss_stage.gd")
 const WordLine := preload("res://scripts/battle_lab/lab_word_line.gd")
 const GOLD := Color("#ffd487")
 const PALE := Color("#d1d9ed")
@@ -29,7 +25,6 @@ const WEBWEAVER_INDEX := 2
 const PUTANIK_INDEX := 3
 const SLOVOZHOR_INDEX := 4
 const BATTLE_TEMPOS := [.65, .80, 1.0, 1.15, 1.30]
-const MOUSE_POINTER := -1
 
 var arena: Arena
 var banner: Banner
@@ -38,11 +33,9 @@ var battle: VBoxContainer
 var enemy_pick: OptionButton
 var tempo_pick: OptionButton
 var mode_pick: OptionButton
-var boss_form: BossPanel
+var boss_phase_pick: OptionButton
+var _boss_phase_label: Label
 var slovozhor_phase_pick: OptionButton
-var boss_phase: Label
-var boss_restart_phase: Button
-var boss_next_phase: Button
 var pattern_pick: OptionButton
 var difficulty_pick: OptionButton
 var immortal_toggle: CheckButton
@@ -76,12 +69,6 @@ var _cheats: HFlowContainer
 var _show_archive := false
 var _middle: Control
 var _arena_height := 192.0
-var _navigation: HFlowContainer
-var _vitals: HFlowContainer
-var _boss_stage: BossStage
-var _projected := false
-var _stage_slots: Dictionary = {}
-var _classic_slots: Dictionary = {}
 
 
 func build(config: Dictionary, show_archive: bool) -> void:
@@ -109,7 +96,6 @@ func build(config: Dictionary, show_archive: bool) -> void:
 	battle = _panel()
 	_build_menu()
 	_build_battle()
-	_build_boss_stage()
 	_veil = ColorRect.new()
 	_veil.color = Color("#110c1e")
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -147,14 +133,9 @@ func _build_menu() -> void:
 	mode_pick = _picker(menu, "Режим", ["A · Классический бой", "B · Охота за буквами", "C · Тактическое слово (позже)"])
 	_mode_label = menu.get_child(mode_pick.get_index() - 1)
 	mode_pick.set_item_disabled(2, true)
-	boss_form = BossPanel.new()
-	menu.add_child(boss_form)
-	boss_form.build(_config["boss"])
-	boss_form.phase_changed.connect(func() -> void: _patterns_for(enemy_pick.selected))
-	var slovozhor_phases: Array[String] = ["Полный бой"]
-	for phase: Dictionary in _config["slovozhor"]["phases"]:
-		slovozhor_phases.append(phase["name"])
-	slovozhor_phase_pick = _picker(menu, "Этап сражения", slovozhor_phases)
+	boss_phase_pick = _phase_picker(_config["boss"]["phases"])
+	_boss_phase_label = menu.get_child(boss_phase_pick.get_index() - 1)
+	slovozhor_phase_pick = _phase_picker(_config["slovozhor"]["phases"])
 	_slovozhor_phase_label = menu.get_child(slovozhor_phase_pick.get_index() - 1)
 	pattern_pick = _picker(menu, "Паттерн", [])
 	_pattern_label = menu.get_child(pattern_pick.get_index() - 1)
@@ -179,6 +160,13 @@ func _build_menu() -> void:
 	_patterns_for(0)
 
 
+func _phase_picker(phases: Array) -> OptionButton:
+	var choices: Array[String] = ["Полный бой"]
+	for phase: Dictionary in phases:
+		choices.append(phase["name"])
+	return _picker(menu, "Этап сражения", choices)
+
+
 func battle_tempo() -> float:
 	return BATTLE_TEMPOS[tempo_pick.selected]
 
@@ -190,8 +178,9 @@ func _patterns_for(index: int) -> void:
 	var boss := index == _boss_index()
 	var slovozhor := not _show_archive and index == SLOVOZHOR_INDEX
 	var sequential: bool = _show_archive and index == _config["enemies"].size()
-	var options_visible := boss or _show_archive
-	boss_form.visible = boss
+	var options_visible := _show_archive and not boss
+	boss_phase_pick.visible = boss
+	_boss_phase_label.visible = boss
 	slovozhor_phase_pick.visible = slovozhor
 	_slovozhor_phase_label.visible = slovozhor
 	mode_pick.visible = _show_archive and not boss
@@ -199,14 +188,7 @@ func _patterns_for(index: int) -> void:
 	for control: Control in [pattern_pick, _pattern_label, difficulty_pick, _difficulty_label, _cheats]:
 		control.visible = options_visible
 	pattern_pick.disabled = sequential
-	if boss:
-		var stage := boss_form.phase_pick.selected - 1
-		var phases: Array = _config["boss"]["phases"]
-		for phase_index: int in phases.size():
-			if stage == -1 or stage == phase_index:
-				for key: String in phases[phase_index]["patterns"]:
-					_add_pattern(key, _config["boss"]["patterns"][key]["name"])
-	elif _show_archive and not sequential:
+	if options_visible and not sequential:
 		for key: String in _config["enemies"][index]["patterns"]:
 			_add_pattern(key, _config["patterns"][key]["name"])
 	pattern_pick.select(0)
@@ -260,11 +242,7 @@ func _start() -> void:
 		return
 	var forced := String(pattern_pick.get_item_metadata(pattern_pick.selected))
 	if enemy_pick.selected == _boss_index():
-		var options := boss_form.options()
-		options.merge({"pattern": forced, "difficulty": difficulty_pick.selected, "tempo": battle_tempo(),
-			"immortal": immortal_toggle.button_pressed,
-			"hitboxes": hitbox_toggle.button_pressed, "debug": debug_toggle.button_pressed})
-		boss_requested.emit(options)
+		boss_requested.emit(boss_phase_pick.selected - 1)
 		return
 	var sequential: bool = enemy_pick.selected == _config["enemies"].size()
 	start_requested.emit(0 if sequential else enemy_pick.selected, difficulty_pick.selected,
@@ -274,23 +252,11 @@ func _start() -> void:
 
 func _build_battle() -> void:
 	var navigation := HFlowContainer.new()
-	_navigation = navigation
 	battle.add_child(navigation)
 	_button(navigation, "В лабораторию", menu_requested.emit)
 	_button(navigation, "Перезапуск", restart_requested.emit)
 	next = _button(navigation, "Следующий", next_requested.emit)
-	boss_restart_phase = _button(navigation, "Повтор фазы", boss_restart_phase_requested.emit)
-	boss_next_phase = _button(navigation, "Смена фазы", boss_next_phase_requested.emit)
-	if OS.has_feature("web"):
-		var screen := _button(navigation, "", _toggle_fullscreen)
-		screen.custom_minimum_size.x = 48
-		screen.icon = _fullscreen_icon()
-		screen.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		screen.accessibility_name = "Полный экран"
-		screen.tooltip_text = "Полный экран"
 	opponent = _label(battle, "", 17)
-	boss_phase = _label(battle, "", 16)
-	boss_phase.add_theme_color_override("font_color", GOLD)
 	banner = Banner.new()
 	banner.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	banner.custom_minimum_size.y = 142
@@ -323,7 +289,6 @@ func _build_battle() -> void:
 	_middle.add_child(arena)
 	arena.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var vitals := HFlowContainer.new()
-	_vitals = vitals
 	vitals.add_theme_constant_override("h_separation", 16)
 	battle.add_child(vitals)
 	hp = _label(vitals, "", 17)
@@ -354,117 +319,38 @@ func _build_battle() -> void:
 	debug_text = _label(battle, "", 13)
 
 
-func _build_boss_stage() -> void:
-	_boss_stage = BossStage.new()
-	add_child(_boss_stage)
-	_boss_stage.build()
-	_stage_slots = {
-		arena: _boss_stage, _navigation: _boss_stage.navigation, opponent: _boss_stage.title_slot,
-		boss_phase: _boss_stage.phase_slot, status: _boss_stage.status_slot,
-		_vitals: _boss_stage.vitals, debug_text: _boss_stage.debug_slot,
-		prompt: _boss_stage.word_text, feedback: _boss_stage.word_text,
-		letters: _boss_stage.answers_slot, power: _boss_stage.power_slot, advance: _boss_stage.word_actions,
-	}
-	for key: String in BossStage.PAD:
-		_stage_slots[_inputs[key]] = _boss_stage.touch
-	for node: Control in _stage_slots:
-		_classic_slots[node] = [node.get_parent(), node.get_index()]
-	_boss_stage.hide()
-
-
-func _use_boss_stage(enabled: bool) -> void:
-	if _projected == enabled:
-		return
-	_projected = enabled
-	for node: Control in _stage_slots:
-		var home: Array = _classic_slots[node]
-		if enabled:
-			node.reparent(_stage_slots[node], false)
-			if not node.get_parent() is Container and (not node is Button or node == power):
-				node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		else:
-			node.reparent(home[0], false)
-			node.get_parent().move_child(node, mini(home[1], node.get_parent().get_child_count() - 1))
-			node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT if node == arena else Control.PRESET_TOP_LEFT)
-	if enabled:
-		_boss_stage.move_child(arena, 0)
-		_fit_boss_stage()
-	else:
-		for key: String in BossStage.PAD:
-			_inputs[key].custom_minimum_size = Vector2(48, 44)
-	_navigation.alignment = FlowContainer.ALIGNMENT_END if enabled else FlowContainer.ALIGNMENT_BEGIN
-	opponent.add_theme_font_size_override("font_size", 22 if enabled else 17)
-	boss_phase.add_theme_font_size_override("font_size", 17 if enabled else 16)
-	power.custom_minimum_size.y = 30 if enabled else 40
-	debug_text.clip_text = enabled
-	_boss_stage.visible = enabled
-	_boss_stage.touch.hide()
-
-
 func show_menu() -> void:
-	_use_boss_stage(false)
-	arena.set_projection(null, {})
 	menu.get_parent().show()
 	battle.get_parent().hide()
 	_fingers.clear()
 	_veil.hide()
 
 
-func show_battle(show_debug: bool, boss := false) -> void:
-	_use_boss_stage(boss)
-	arena.set_projection(banner if boss else null, _config)
+func show_battle(show_debug: bool) -> void:
 	menu.get_parent().hide()
-	battle.get_parent().visible = not boss
+	battle.get_parent().show()
 	debug_text.visible = show_debug
 	show_word_box()
 	next.hide()
-	boss_phase.visible = boss
-	boss_restart_phase.visible = boss
-	boss_next_phase.visible = boss and show_debug
 	_middle.custom_minimum_size.y = _arena_height
 
 
 func show_word_box() -> void:
 	_fingers.clear()
-	arena.visible = _projected
+	arena.hide()
 	controls.hide()
-	if _projected:
-		_boss_stage.touch.hide()
-		_boss_stage.word_card.hide()
-		_boss_stage.correction.hide()
 	hunt_power.hide()
-	status.add_theme_font_size_override("font_size", 18 if _projected else 15)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _projected else HORIZONTAL_ALIGNMENT_LEFT
+	status.add_theme_font_size_override("font_size", 15)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	word_box.show()
-
-
-func flood_map(tiles: Array[Array], just_cleared: Array = [], animation_progress := 0.0) -> void:
-	arena.show_flood(tiles, just_cleared, animation_progress)
-
-
-func boss_message(message: String) -> void:
-	_veil.hide()
-	show_word_box()
-	status.text = message
-	prompt.text = ""
-	feedback.text = ""
-	letters.hide()
-	power.hide()
-	advance.hide()
-	flood_map([])
-	if _projected:
-		_boss_stage.word_tiles.clear_word()
 
 
 func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
 	_veil.hide()
 	show_word_box()
-	status.text = "" if _projected else "Восстанови слово"
-	if _projected:
-		_boss_stage.word_tiles.show_word(data["word"])
-	else:
-		prompt.display(data["word"], PALE)
-		feedback.text = "Выбери пропущенную букву."
+	status.text = "Восстанови слово"
+	prompt.display(data["word"], PALE)
+	feedback.text = "Выбери пропущенную букву."
 	advance.hide()
 	power.show()
 	power.set_pressed_no_signal(false)
@@ -475,7 +361,7 @@ func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
 		node.queue_free()
 	for letter: String in data["options"]:
 		var button := _button(letters, letter, answered.emit.bind(letter))
-		button.custom_minimum_size = _boss_stage.choice_size() if _projected else Vector2(58, 48)
+		button.custom_minimum_size = Vector2(58, 48)
 		button.add_theme_font_size_override("font_size", 22)
 	letters.show()
 
@@ -490,14 +376,8 @@ func reveal(task: Dictionary, correct: bool, powered: bool) -> void:
 	advance.hide()
 	letters.hide()
 	power.hide()
-	if _projected:
-		_boss_stage.word_tiles.restore_word(task)
-		if not correct:
-			_boss_stage.correction.text = "Верная буква — %s" % task["answers"][0]
-			_boss_stage.correction.show()
-	else:
-		prompt.restore_word(task)
-		feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Верная буква — %s" % task["answers"][0]
+	prompt.restore_word(task)
+	feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Верная буква — %s" % task["answers"][0]
 	status.text = "Удар рыцаря" if correct else "Готовься защищаться"
 
 
@@ -506,12 +386,7 @@ func defense(title: String) -> void:
 	hunt_power.hide()
 	status.text = title
 	arena.show()
-	controls.visible = not _projected
-	if _projected:
-		letters.hide()
-		power.hide()
-		_boss_stage.correction.hide()
-		_boss_stage.touch.show()
+	controls.show()
 
 
 func hunt_question(data: Dictionary) -> void:
@@ -535,12 +410,6 @@ func outcome(title: String, detail: String, can_advance: bool) -> void:
 	advance.show()
 
 
-func boss_outcome(title: String, detail: String) -> void:
-	flood_map([])
-	outcome(title, detail, false)
-	_boss_stage.show_result()
-
-
 func vitals(hero_hp: int, enemy_hp: int, max_enemy: int, current_light: int, max_light: int, enemy_name: String) -> void:
 	hp.text = "Рыцарь  %s / %s" % [hero_hp, int(_config["hero"]["hp"])]
 	opponent.text = "%s  ·  %s / %s" % [enemy_name, enemy_hp, max_enemy]
@@ -559,15 +428,6 @@ func _arrow_icon(direction: Vector2i) -> ImageTexture:
 	return ImageTexture.create_from_image(icon)
 
 
-func _fullscreen_icon() -> ImageTexture:
-	var icon := Image.create_empty(18, 18, false, Image.FORMAT_RGBA8)
-	for x: int in [2, 10]:
-		for y: int in [2, 10]:
-			icon.fill_rect(Rect2i(x, 2 if y == 2 else 14, 6, 2), PALE)
-			icon.fill_rect(Rect2i(2 if x == 2 else 14, y, 2, 6), PALE)
-	return ImageTexture.create_from_image(icon)
-
-
 func direction() -> Vector2:
 	var x := float(_held("right") or Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))
 	x -= float(_held("left") or Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
@@ -577,7 +437,7 @@ func direction() -> Vector2:
 
 
 func guard_held() -> bool:
-	return not _projected and (_held("guard") or Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SPACE))
+	return _held("guard") or Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_SPACE)
 
 
 func _held(key: String) -> bool:
@@ -587,23 +447,13 @@ func _held(key: String) -> bool:
 func _input(event: InputEvent) -> void:
 	if controls == null:
 		return
-	var touch_controls: Control = _boss_stage.touch if _projected else controls
-	if not touch_controls.is_visible_in_tree():
+	if not controls.is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		_handle_direction_press(event.index, event.position, event.pressed)
 	elif event is InputEventScreenDrag and _fingers.has(event.index):
 		_set_finger(event.index, event.position)
 		get_viewport().set_input_as_handled()
-	elif _projected and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-			_handle_direction_press(MOUSE_POINTER, event.position, event.pressed)
-		elif event is InputEventMouseMotion and _fingers.has(MOUSE_POINTER):
-			if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-				_set_finger(MOUSE_POINTER, event.position)
-			else:
-				_fingers.erase(MOUSE_POINTER)
-			get_viewport().set_input_as_handled()
 
 
 func _handle_direction_press(pointer: int, point: Vector2, pressed: bool) -> void:
@@ -626,7 +476,7 @@ func _set_finger(index: int, point: Vector2) -> bool:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_fingers.clear()
 
 
@@ -634,16 +484,6 @@ func _reflow() -> void:
 	var width := minf(610, maxf(340, size.x - 36))
 	menu.custom_minimum_size.x = width
 	battle.custom_minimum_size.x = width
-	if _projected:
-		_fit_boss_stage()
-
-
-func _fit_boss_stage() -> void:
-	_boss_stage.fit(size, size.y > size.x)
-	for key: String in BossStage.PAD:
-		_boss_stage.place_touch(key, _inputs[key])
-	for button: Button in letters.get_children():
-		button.custom_minimum_size = _boss_stage.choice_size()
 
 
 func _toggle_fullscreen() -> void:

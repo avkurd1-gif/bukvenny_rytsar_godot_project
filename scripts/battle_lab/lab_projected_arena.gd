@@ -8,14 +8,13 @@ const Lake := preload("res://scripts/battle_lab/lab_lake_attacks.gd")
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const InkDrop := preload("res://scripts/battle_lab/lab_ink_drop.gd")
 const Stage := preload("res://scripts/battle_lab/lab_boss_stage.gd")
-const BOSS_FEET := Vector2(538, 266)
-const BOSS_HEIGHT := 151.0
 const FLASH := Color("#fff1c4")
 
 var projection: Banner
 var flood_tiles: Array[Array] = []
 var reclaimed_tile: Array = []
 var cleanse_progress := 0.0
+var _stage: Stage
 var _visual_feet := Vector2.ZERO
 var _clock := 0.0
 var _art := KnightArt.new()
@@ -23,8 +22,7 @@ var _art := KnightArt.new()
 
 func set_projection(banner: Banner, config: Dictionary) -> void:
 	projection = banner
-	pivot_offset = Vector2.ZERO
-	scale = Vector2.ONE
+	_stage = get_parent() as Stage if banner != null else null
 	flood_tiles.clear()
 	reclaimed_tile.clear()
 	if projection != null:
@@ -51,9 +49,6 @@ func _process(delta: float) -> void:
 	_visual_feet = knight.position
 	var stride := ((_visual_feet - previous) / maxf(.01, 160.0 * delta)).limit_length()
 	_art.tick(delta, stride)
-	var shot := projection.progress if projection.animation == "strike" else 0.0
-	pivot_offset = _screen_position(_visual_feet).lerp(BOSS_FEET, .52)
-	scale = Vector2.ONE * (1.0 + .045 * sin(shot * PI))
 	queue_redraw()
 
 
@@ -61,15 +56,15 @@ func _draw() -> void:
 	if projection == null:
 		super._draw()
 		return
-	draw_texture_rect(Background, Rect2(Vector2(0, 49), size - Vector2(0, 37)), false)
+	_draw_backdrop()
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#080d1a26"))
 	_draw_mist()
 	var pose := projection.enemy_pose()
 	if projection.animation == "phase_in":
 		pose = &"recovery"
-	var target := BOSS_FEET - Vector2(12, 72)
+	var target := _stage.boss_feet - Vector2(12, 72)
 	if projection.boss_art != null:
-		target = projection.boss_art.draw_actor(self, BOSS_FEET, BOSS_HEIGHT, pose, projection.animation,
+		target = projection.boss_art.draw_actor(self, _stage.boss_feet, _stage.boss_height, pose, projection.animation,
 			projection.progress, _clock, projection.defense_motion())
 
 	draw_set_transform(_field_offset(), 0.0, Vector2.ONE * _field_scale())
@@ -98,20 +93,28 @@ func _draw() -> void:
 
 
 func _field_offset() -> Vector2:
-	return Stage.PLAY_AREA.get_center() - bounds.size * _field_scale() * .5
+	return _stage.play_area.get_center() - bounds.size * _field_scale() * .5
 
 
 func _field_scale() -> float:
-	return minf(Stage.PLAY_AREA.size.x / bounds.size.x, Stage.PLAY_AREA.size.y / bounds.size.y)
+	return minf(_stage.play_area.size.x / bounds.size.x, _stage.play_area.size.y / bounds.size.y)
 
 
 func _screen_position(world: Vector2) -> Vector2:
 	return _field_offset() + world * _field_scale()
 
 
+func _draw_backdrop() -> void:
+	var target := Rect2(0, 0, size.x, size.y)
+	var image := Background.get_size()
+	var zoom := maxf(target.size.x / image.x, target.size.y / image.y)
+	var crop := target.size / zoom
+	draw_texture_rect_region(Background, target, Rect2((image - crop) * .5, crop))
+
+
 func _draw_mist() -> void:
 	for strip: int in range(8):
-		var y := 167.0 + strip * 33.0
+		var y := _field_offset().y + strip * bounds.size.y * _field_scale() / 8.0
 		var x := fposmod(_clock * (7.0 + strip % 3) + strip * 127.0, size.x + 115.0) - 70.0
 		draw_rect(Rect2(x, y, 65.0 + strip % 4 * 13.0, 3.0), Color("#c4d2ec0a"))
 
@@ -211,7 +214,7 @@ func _draw_sword_wave(hero_feet: Vector2, target: Vector2, aim: float, launch: f
 		var direction := tip.direction_to(target)
 		var tail := point - direction * lerpf(23.0, 60.0, flow)
 		var weight := 9.0 if projection.powered else 6.0
-		AttackShadows.shadow(self, hero_feet.lerp(BOSS_FEET, progress) + Vector2(4, 9), weight * 2.3)
+		AttackShadows.shadow(self, hero_feet.lerp(_stage.boss_feet, progress) + Vector2(4, 9), weight * 2.3)
 		draw_line(tail, point, Color(GOLD, .38), weight * 1.7, true)
 		draw_line(tail.lerp(point, .32), point, FLASH, 2.2, true)
 		draw_arc(point, 19.0, direction.angle() - 1.28, direction.angle() + 1.28, 29, FLASH, weight * .52, true)

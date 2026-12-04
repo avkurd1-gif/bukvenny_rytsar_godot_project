@@ -29,6 +29,7 @@ const WEBWEAVER_INDEX := 2
 const PUTANIK_INDEX := 3
 const SLOVOZHOR_INDEX := 4
 const BATTLE_TEMPOS := [.65, .80, 1.0, 1.15, 1.30]
+const MOUSE_POINTER := -1
 
 var arena: Arena
 var banner: Banner
@@ -171,6 +172,8 @@ func _build_menu() -> void:
 	var actions := HFlowContainer.new()
 	menu.add_child(actions)
 	_button(actions, "Начать бой", _start, true)
+	if OS.has_feature("web"):
+		_button(actions, "Полный экран", _toggle_fullscreen)
 	_button(actions, "Закрыть лабораторию", quit_requested.emit)
 	enemy_pick.item_selected.connect(_patterns_for)
 	_patterns_for(0)
@@ -278,6 +281,13 @@ func _build_battle() -> void:
 	next = _button(navigation, "Следующий", next_requested.emit)
 	boss_restart_phase = _button(navigation, "Повтор фазы", boss_restart_phase_requested.emit)
 	boss_next_phase = _button(navigation, "Смена фазы", boss_next_phase_requested.emit)
+	if OS.has_feature("web"):
+		var screen := _button(navigation, "", _toggle_fullscreen)
+		screen.custom_minimum_size.x = 48
+		screen.icon = _fullscreen_icon()
+		screen.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		screen.accessibility_name = "Полный экран"
+		screen.tooltip_text = "Полный экран"
 	opponent = _label(battle, "", 17)
 	boss_phase = _label(battle, "", 16)
 	boss_phase.add_theme_color_override("font_color", GOLD)
@@ -549,6 +559,15 @@ func _arrow_icon(direction: Vector2i) -> ImageTexture:
 	return ImageTexture.create_from_image(icon)
 
 
+func _fullscreen_icon() -> ImageTexture:
+	var icon := Image.create_empty(18, 18, false, Image.FORMAT_RGBA8)
+	for x: int in [2, 10]:
+		for y: int in [2, 10]:
+			icon.fill_rect(Rect2i(x, 2 if y == 2 else 14, 6, 2), PALE)
+			icon.fill_rect(Rect2i(2 if x == 2 else 14, y, 2, 6), PALE)
+	return ImageTexture.create_from_image(icon)
+
+
 func direction() -> Vector2:
 	var x := float(_held("right") or Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))
 	x -= float(_held("left") or Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
@@ -572,13 +591,26 @@ func _input(event: InputEvent) -> void:
 	if not touch_controls.is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
-		if _fingers.has(event.index):
-			_fingers.erase(event.index)
-			get_viewport().set_input_as_handled()
-		if event.pressed and _set_finger(event.index, event.position):
-			get_viewport().set_input_as_handled()
+		_handle_direction_press(event.index, event.position, event.pressed)
 	elif event is InputEventScreenDrag and _fingers.has(event.index):
 		_set_finger(event.index, event.position)
+		get_viewport().set_input_as_handled()
+	elif _projected and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_handle_direction_press(MOUSE_POINTER, event.position, event.pressed)
+		elif event is InputEventMouseMotion and _fingers.has(MOUSE_POINTER):
+			if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				_set_finger(MOUSE_POINTER, event.position)
+			else:
+				_fingers.erase(MOUSE_POINTER)
+			get_viewport().set_input_as_handled()
+
+
+func _handle_direction_press(pointer: int, point: Vector2, pressed: bool) -> void:
+	var tracked := _fingers.erase(pointer)
+	if pressed:
+		tracked = _set_finger(pointer, point) or tracked
+	if tracked:
 		get_viewport().set_input_as_handled()
 
 
@@ -594,7 +626,7 @@ func _set_finger(index: int, point: Vector2) -> bool:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		_fingers.clear()
 
 
@@ -607,12 +639,17 @@ func _reflow() -> void:
 
 
 func _fit_boss_stage() -> void:
-	_fingers.clear()
 	_boss_stage.fit(size, size.y > size.x)
 	for key: String in BossStage.PAD:
 		_boss_stage.place_touch(key, _inputs[key])
 	for button: Button in letters.get_children():
 		button.custom_minimum_size = _boss_stage.choice_size()
+
+
+func _toggle_fullscreen() -> void:
+	var browser := JavaScriptBridge.get_interface("window")
+	if browser != null and browser.battleLabToggleFullscreen != null:
+		browser.battleLabToggleFullscreen()
 
 
 func _label(parent: Control, text: String, font_size: int) -> Label:

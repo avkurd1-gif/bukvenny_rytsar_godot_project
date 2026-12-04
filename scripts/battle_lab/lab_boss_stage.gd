@@ -2,7 +2,9 @@ extends Control
 
 const VIEW := Vector2i(1024, 576)
 const PLAY_AREA := Rect2(90, 171, 844, 312)
+const PORTRAIT_HEIGHT := 920.0
 const PORTRAIT_CONTROLS_HEIGHT := 146.0
+const HUD_HEIGHT := 92.0
 const WordTiles := preload("res://scripts/battle_lab/lab_word_tiles.gd")
 const PAD := ["left", "up", "down", "right"]
 
@@ -20,6 +22,13 @@ var correction: Label
 var word_card: PanelContainer
 var word_text: VBoxContainer
 var word_actions: VBoxContainer
+var play_area := PLAY_AREA
+var boss_feet := Vector2(538, 266)
+var boss_height := 151.0
+var _header: ColorRect
+var _header_rule: ColorRect
+var _footer: ColorRect
+var _footer_rule: ColorRect
 var _word_scroll: ScrollContainer
 var _portrait := false
 
@@ -72,10 +81,10 @@ func build() -> void:
 
 
 func _draw_chrome() -> void:
-	_bar(Rect2(0, 0, VIEW.x, 70), Color("#0b1220e9"))
-	_bar(Rect2(0, 70, VIEW.x, 1), Color("#70849a90"))
-	_bar(Rect2(0, PLAY_AREA.end.y + 1, VIEW.x, VIEW.y - PLAY_AREA.end.y - 1), Color("#0b1220e9"))
-	_bar(Rect2(0, PLAY_AREA.end.y + 1, VIEW.x, 1), Color("#70849a90"))
+	_header = _bar(Color("#0b1220e9"))
+	_header_rule = _bar(Color("#70849a90"))
+	_footer = _bar(Color("#0b1220e9"))
+	_footer_rule = _bar(Color("#70849a90"))
 
 
 func show_result() -> void:
@@ -87,9 +96,35 @@ func show_result() -> void:
 
 func fit(viewport_size: Vector2, portrait: bool) -> void:
 	_portrait = portrait
-	var extra_height := PORTRAIT_CONTROLS_HEIGHT if portrait else 0.0
-	position = ((viewport_size - Vector2(VIEW.x, VIEW.y + extra_height)) * .5).max(Vector2.ZERO).round()
-	var answers := Rect2(248, VIEW.y + 14, 528, 118) if portrait else WordTiles.ANSWERS
+	var dock := PORTRAIT_CONTROLS_HEIGHT if portrait else 0.0
+	var height := minf(PORTRAIT_HEIGHT, viewport_size.y - dock) if portrait else viewport_size.y
+	size = Vector2(viewport_size.x, height)
+	position = Vector2(0, roundf(maxf(0.0, (viewport_size.y - height - dock) * .5)))
+	var extra_width := size.x - VIEW.x
+	var extra_height := height - VIEW.y
+	var play_top := PLAY_AREA.position.y + extra_height * .40
+	var gutter := 48.0 if portrait else PLAY_AREA.position.x
+	var footer_y := height - HUD_HEIGHT
+	play_area = Rect2(gutter, play_top, size.x - gutter * 2.0, footer_y - play_top - 1.0)
+	boss_feet = Vector2(size.x * .5 + 26.0, 266.0 + extra_height * .40)
+	boss_height = 176.0 if portrait else 151.0
+	navigation.position.x = 443 + extra_width
+	word_tiles.position.x = (size.x - word_tiles.size.x) * .5
+	status_slot.position = Vector2(385 + extra_width, height - 48)
+	debug_slot.position = Vector2(385 + extra_width, height - 21)
+	vitals.position = Vector2(385 + extra_width, height - 79)
+	word_card.position = Vector2((size.x - word_card.size.x) * .5, height - 292)
+	_header.size = Vector2(size.x, 70)
+	_header_rule.position.y = 70
+	_header_rule.size = Vector2(size.x, 1)
+	_footer.position.y = footer_y
+	_footer.size = Vector2(size.x, HUD_HEIGHT)
+	_footer_rule.position.y = footer_y
+	_footer_rule.size = Vector2(size.x, 1)
+	var answers := WordTiles.ANSWERS
+	answers.position.x += extra_width
+	if portrait:
+		answers = Rect2((size.x - 528.0) * .5, height + 14, 528, 118)
 	answers_slot.position = answers.position
 	answers_slot.size = answers.size
 	correction.position = answers.position + Vector2(0, 5)
@@ -103,7 +138,9 @@ func choice_size() -> Vector2:
 
 func place_touch(key: String, button: Button) -> void:
 	var index := PAD.find(key)
-	var rect := Rect2(184 + index * 168, VIEW.y + 14, 152, 118) if _portrait else Rect2(24 + index * 84, 493, 76, 72)
+	var rect := Rect2(24 + index * 84, size.y - 83, 76, 72)
+	if _portrait:
+		rect = Rect2((size.x - 656) * .5 + index * 168, size.y + 14, 152, 118)
 	button.custom_minimum_size = rect.size
 	button.position = rect.position
 	button.size = rect.size
@@ -122,11 +159,13 @@ func _place(control: Control, rect: Rect2) -> void:
 	add_child(control)
 
 
-func _bar(rect: Rect2, tint: Color) -> void:
+func _bar(tint: Color) -> ColorRect:
 	var bar := ColorRect.new()
 	bar.color = tint
-	_place(bar, rect)
+	bar.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(bar)
 	move_child(bar, 0)
+	return bar
 
 
 func _plate() -> StyleBoxFlat:

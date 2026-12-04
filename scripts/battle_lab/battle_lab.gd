@@ -137,8 +137,6 @@ func _fit_window() -> void:
 	var aspect := Window.CONTENT_SCALE_ASPECT_EXPAND
 	if boss != null:
 		logical = BossStage.VIEW
-		if window.size.x >= window.size.y:
-			aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	elif is_instance_valid(inkling):
 		logical = Inkling.VIEW_SIZE
 		aspect = Window.CONTENT_SCALE_ASPECT_KEEP

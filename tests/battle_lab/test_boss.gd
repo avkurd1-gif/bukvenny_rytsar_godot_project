@@ -32,7 +32,7 @@ func _run() -> void:
 	_check(lab.view.arena.is_visible_in_tree() and lab.view.arena.projection == lab.view.banner
 		and root.content_scale_size == Vector2i(1024, 576), "landscape arena stays visible during the question")
 	var stage := lab.view._boss_stage
-	_check(stage.word_tiles.is_visible_in_tree() and stage.word_tiles.get_rect().end.y < Stage.PLAY_AREA.position.y,
+	_check(stage.word_tiles.is_visible_in_tree() and stage.word_tiles.get_rect().end.y < stage.play_area.position.y,
 		"the word is above the arena")
 	_check(lab.words.pool.size() == lab.config["words"]["pool"].size(), "all curated words are unambiguous records in the project dictionary")
 	var word: String = lab.question["fullWord"]
@@ -53,7 +53,7 @@ func _run() -> void:
 		"boss layout only shows four movement buttons")
 	for key: String in Stage.PAD:
 		var button: Button = lab.view._inputs[key]
-		_check(button.get_global_rect().position.y >= stage.position.y + Stage.PLAY_AREA.end.y,
+		_check(button.get_global_rect().position.y >= stage.position.y + stage.play_area.end.y,
 			"landscape movement buttons are below the play area")
 	_touch("left", 0, true)
 	guard.set_pressed_no_signal(true)
@@ -89,6 +89,7 @@ func _run() -> void:
 	_check(lab.boss.last_clean >= 0 and lab.boss.flooded.size() == count - 1, "gold impact reclaims a strip before next defense")
 	_check(lab.boss.stats["cleaned"] == 1 and lab.view.arena.is_visible_in_tree()
 		and not lab.view.arena.reclaimed_tile.is_empty(), "cleanup counted and drawn directly on the arena")
+	_check(lab.view.arena.scale == Vector2.ONE, "strikes keep the arena framed at the same scale")
 	var saw_outro := false
 	for turn: int in range(12):
 		if lab.phase in [Phase.VICTORY, Phase.DEFEAT]:
@@ -150,6 +151,7 @@ func _wait_for(expected: int) -> void:
 
 
 func _check_portrait(stage: Stage) -> void:
+	_touch("right", 1, true)
 	root.size = Vector2i(390, 844)
 	for frame: int in range(3):
 		await process_frame
@@ -157,6 +159,9 @@ func _check_portrait(stage: Stage) -> void:
 	_check(root.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_EXPAND and stage._portrait
 		and root.get_visible_rect().encloses(right.get_global_rect()) and right.size.y >= 110.0,
 		"portrait adds a larger touch row fully inside the window")
+	_check(lab.view.direction().is_equal_approx(Vector2.RIGHT), "resizing preserves held input until release")
+	_touch("right", 1, false, true)
+	_check(lab.view.direction().is_zero_approx(), "resized input can release its original touch")
 	var start := lab.view.arena.knight.position
 	_touch("right", 1, true, true)
 	_touch("up", 2, true, true)
@@ -169,8 +174,8 @@ func _check_portrait(stage: Stage) -> void:
 	root.size = Vector2i(844, 390)
 	for frame: int in range(3):
 		await process_frame
-	_check(not stage._portrait and root.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_KEEP
-		and lab.view.direction().is_zero_approx(), "rotation restores the full landscape frame without stuck steering")
+	_check(not stage._portrait and stage.size.is_equal_approx(root.get_visible_rect().size)
+		and lab.view.direction().is_zero_approx(), "rotation fills the wide window without stuck steering")
 
 
 func _touch(control: String, finger: int, pressed: bool, use_window_coords := false) -> void:

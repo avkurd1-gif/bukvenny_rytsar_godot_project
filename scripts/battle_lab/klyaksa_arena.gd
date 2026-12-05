@@ -26,24 +26,30 @@ func _enemy_spell_target() -> Vector2:
 
 
 func _lock_cue(cue: Dictionary) -> void:
+	cue["locked_target"] = knight.position
 	if cue["swing"] != "lane":
 		super._lock_cue(cue)
 		return
 	var position := (knight.position - bounds.position) / bounds.size
-	var width := float(cue["width"])
-	if cue["axis"] == "v":
-		width /= bounds.size.x
-		cue["box"] = [clampf(position.x - width * .5, 0.0, 1.0 - width), 0.0, width, 1.0]
-	else:
-		width /= bounds.size.y
-		cue["box"] = [0.0, clampf(position.y - width * .5, 0.0, 1.0 - width), 1.0, width]
+	var vertical: bool = cue["axis"] == "v"
+	var axis := 0 if vertical else 1
+	var half_width := float(cue["width"]) * .5 / bounds.size[axis]
+	var start := maxf(0.0, position[axis] - half_width)
+	var end := minf(1.0, position[axis] + half_width)
+	cue["box"] = [start, 0.0, end - start, 1.0] if vertical else [0.0, start, 1.0, end - start]
 
 
-func _draw_enemy(_cue: Dictionary) -> void:
+func _draw_enemy(cue: Dictionary) -> void:
 	if boss == null:
 		return
+	var feet := _enemy_feet()
 	_actor.stage = boss.stage
-	_actor.draw_actor(self, _enemy_feet(), BOSS_HEIGHT, transition, flare, defeat_progress, _clock)
+	if transition < 0.0 and defeat_progress <= 0.0:
+		var attack := hazards.areas.back() as Dictionary if not hazards.areas.is_empty() else cue
+		if not attack.is_empty():
+			var age := elapsed - float(attack.get("start", attack["at"]))
+			_actor.draw_attack(self, feet, attack["locked_target"], age)
+	_actor.draw_actor(self, feet, BOSS_HEIGHT, transition, flare, defeat_progress, _clock)
 
 
 func _draw_floor_hazards() -> void:

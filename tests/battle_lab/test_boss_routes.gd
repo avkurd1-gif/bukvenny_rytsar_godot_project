@@ -31,7 +31,7 @@ func _run() -> void:
 			for rate: float in [.65, .80, 1.0, 1.15, 1.40]:
 				_find_route(attack, rate)
 			_check_warning_and_impact(attack, stage, variant)
-	print("PASS: %d unshielded Klyaksa routes, locked water cues, impacts and splash counts" % paths if not failures else "FAILURES %d" % failures)
+	print("PASS: %d unshielded Klyaksa routes, fresh target per strike, edge locks and splashes" % paths if not failures else "FAILURES %d" % failures)
 	quit(failures)
 
 
@@ -60,11 +60,16 @@ func _find_route(attack: Dictionary, tempo: float) -> void:
 func _check_warning_and_impact(attack: Dictionary, stage: int, variant: int) -> void:
 	_start(attack, 1.0)
 	var first := arena.cues[0]
-	var aim_at := float(first["at"]) - arena._warning_time(first)
-	while arena.elapsed < aim_at + .04:
-		arena.advance(DT, Vector2.ZERO, false)
+	var spawn := arena.knight.position
+	while not first.get("announced", false) and arena.active:
+		arena.advance(DT, Vector2.LEFT, false)
+	var recorded := arena.knight.position
 	_check(first.get("announced", false) and arena.hazards.areas.is_empty() and arena.hit_count == 0,
 		"water or shadow warning comes before damage")
+	_check(first["locked_target"] == recorded and recorded != spawn,
+		"the warning and body tell use the position at the start of the warning, including movement that frame")
+	if first["swing"] != "lane":
+		_check(first["center"] == recorded, "the circular warning is centered on the last position")
 	var locked: Variant = first.get("box", []).duplicate() if first["swing"] == "lane" else first["center"]
 	var axis := Vector2.UP if first.get("axis", "") == "h" else Vector2.RIGHT
 	for tick: int in 40:
@@ -73,10 +78,25 @@ func _check_warning_and_impact(attack: Dictionary, stage: int, variant: int) -> 
 	while arena.elapsed < float(first["at"]) + .02:
 		arena.advance(DT, Vector2.ZERO, false)
 	_check(arena.hazards.areas.size() == 1 and arena.hit_count == 0, "a move off the warning avoids the strike")
+	_check(arena.hazards.areas[0]["locked_target"] == recorded and arena.knight.position != recorded,
+		"impact and the body follow-through keep the warned target after the knight moves")
 	var expected_splash := 4 + variant if stage == 1 else 0
 	_check(arena.bullets.size() == expected_splash, "damage droplets appear with the overhead impact in phase II")
 	if stage == 2:
 		_check(first["axis"] == ("v" if variant == 0 else "h"), "phase III reverses the order of axes")
+	if arena.cues.is_empty():
+		return
+	var second := arena.cues[0]
+	# Check that a later strike takes a new target even next to the arena edge.
+	arena.knight.position = Vector2.ONE * (arena.knight.radius + 3.0)
+	while not second.get("announced", false) and arena.active:
+		arena.advance(DT, Vector2.ZERO, false)
+	_check(second["locked_target"] == arena.knight.position and second["locked_target"] != recorded,
+		"each strike locks the new position at its own warning")
+	if second["swing"] == "lane":
+		var rect := Lake.Hazards.box(second["box"], arena.bounds)
+		_check(arena.bounds.encloses(rect) and rect.has_point(arena.knight.position),
+			"an edge warning covers the last position and stays inside the arena")
 
 
 func _check(ok: bool, subject: String) -> void:

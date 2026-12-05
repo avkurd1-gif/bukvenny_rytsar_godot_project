@@ -4,6 +4,7 @@ const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const ATLAS := preload("res://assets/battle_lab/fighters/klaksa/front.png")
 const IDLE_HEIGHT := 116.0
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
+const Tentacle := preload("res://scripts/battle_lab/lab_ink_tentacle.gd")
 const InkCollapse := preload("res://scripts/battle_lab/lab_ink_collapse.gd")
 const GOLD := Color("#ffd487")
 const VIOLET := Color("#db8dfe")
@@ -16,6 +17,27 @@ var stage := 0
 
 static func core_offset(height: float) -> Vector2:
 	return (CORE_ANCHOR - Sprites.FEET) * (height * .91 / IDLE_HEIGHT)
+
+
+func draw_attack(canvas: CanvasItem, feet: Vector2, target: Vector2, age: float) -> void:
+	# Silhouette motion only. The arena draws the separate impact and owns its hitbox.
+	var lead := -1.0 if target.x < feet.x else 1.0
+	for index: int in range(2):
+		var side := lead if index == 1 else -lead
+		var time := age - (.075 if index == 0 else 0.0)
+		var coil := smoothstep(-.58, -.20, time) * (1.0 - smoothstep(-.20, .04, time))
+		var whip := smoothstep(-.21, .045, time) * (1.0 - smoothstep(.10, .46, time))
+		var strength := maxf(coil, whip)
+		if strength < .025:
+			continue
+		var root := feet + Vector2(67.0 * side, -6.0 - index * 6.0)
+		var toward := root.direction_to(target)
+		var distance := clampf(root.distance_to(target) * .52, 40.0, 100.0)
+		var spread := toward.orthogonal() * side * 16.0
+		var tip := root + Vector2(48.0 * side, -15.0) * coil + (toward * distance + spread) * whip
+		Tentacle.draw(canvas, root, tip, (22.0 + index * 6.0) * strength,
+			side * (30.0 * coil - 23.0 * whip), 24.0 * coil + 12.0 * whip, strength,
+			27.0 * coil + 4.0 * whip, .82)
 
 
 func draw_actor(canvas: CanvasItem, feet: Vector2, height: float, transition: float,

@@ -17,7 +17,7 @@ static func warning(canvas: CanvasItem, cue: Dictionary, bounds: Rect2, elapsed:
 			var center: Vector2 = cue["center"]
 			var radius := float(cue["area_radius"])
 			var root := _shore(bounds, float(cue.get("side", -1.0)))
-			_landing_shadow(canvas, center, radius, strength)
+			_landing_shadow(canvas, center, radius, strength, clock)
 			var extent := smoothstep(.18, .90, progress)
 			if extent > .02:
 				var fall := smoothstep(.78, 1.0, progress)
@@ -46,7 +46,7 @@ static func impact(canvas: CanvasItem, cue: Dictionary, bounds: Rect2, elapsed: 
 			var radius := float(cue["area_radius"])
 			var root := _shore(bounds, float(cue.get("side", -1.0)))
 			var withdrawal := smoothstep(.19, .94, progress)
-			_landing_shadow(canvas, center, radius, fade * .88)
+			_landing_shadow(canvas, center, radius, .88, clock, fade)
 			Water.splash(canvas, center, root.direction_to(center), radius * .91, progress)
 			Tentacle.draw(canvas, root, center.lerp(root, withdrawal * .90), 33.0, 27.0,
 				lerpf(43.0, 76.0, withdrawal), fade, 54.0 * withdrawal)
@@ -84,6 +84,13 @@ static func _lane_bubbles(canvas: CanvasItem, lane: Rect2, axis: Vector2, clock:
 		Water.bubbles(canvas, point, width * .38, clock + index * .157, strength)
 
 
-static func _landing_shadow(canvas: CanvasItem, center: Vector2, radius: float, strength: float) -> void:
-	canvas.draw_circle(center, radius, Color("#080710", strength * .47), true, -1.0, true)
-	canvas.draw_circle(center + Vector2(0, 2), radius * .79, Color("#0c0718", strength * .76), true, -1.0, true)
+static func _landing_shadow(canvas: CanvasItem, center: Vector2, radius: float, strength: float,
+		clock: float, opacity := 1.0) -> void:
+	canvas.draw_circle(center, radius, Color("#21122b", (.50 + .39 * strength) * opacity))
+	canvas.draw_circle(center, radius * .84, Color("#080610", (.53 + .40 * strength) * opacity))
+	# Broken reflections at the edge of the shadow stand out even on dark water.
+	for index: int in range(4):
+		var start := .30 + index * 1.61
+		var glint := sin(clock * 10.0 + index * 1.8) * .13
+		canvas.draw_arc(center, radius * (.94 + glint * .09), start, start + .30 + glint, 6,
+			Color("#cf9ede", strength * (.72 + glint) * opacity), 2.4, true)

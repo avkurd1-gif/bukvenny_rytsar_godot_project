@@ -9,7 +9,7 @@
     {"name": "I · Точечные удары", "floor": 0.66666667, "duration": 4.35,
       "hint": "Уйди от пузырьков", "patterns": ["rise", "overhead"]},
     {"name": "II · Удар с брызгами", "floor": 0.33333333, "duration": 4.05,
-      "hint": "Тень, затем брызги", "patterns": ["splash_left", "splash_right"]},
+      "hint": "Выйди из тени", "patterns": ["splash_left", "splash_right"]},
     {"name": "III · Вдоль и поперёк", "floor": 0, "duration": 4.85,
       "hint": "Шаг поперёк пузырьков", "patterns": ["vertical_first", "horizontal_first"]}
   ],

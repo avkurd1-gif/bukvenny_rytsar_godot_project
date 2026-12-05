@@ -12,7 +12,6 @@ const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
 const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
 const Slovozhor := preload("res://scripts/battle_lab/slovozhor_art.gd")
 const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
-const Tentacle := preload("res://scripts/battle_lab/lab_ink_tentacle.gd")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
 const KNIGHT_SHIELD := [
 	Vector2(104, 84), Vector2(134, 82), Vector2(153, 76), Vector2(103, 87),
@@ -130,14 +129,6 @@ func _draw() -> void:
 	var shield := hero_feet + (shield_tip - Sprites.FEET) * hero_scale
 	var impact := shield
 	match place:
-		Place.LAKE:
-			var lake_feet := Vector2(float(scene["enemy_x"]), floor_y)
-			_draw_fighter(KLYAKSA.get_frame_texture(&"idle", 0), lake_feet, Vector2.ONE, .50, Color.WHITE)
-			var reach := smoothstep(.16, .43, attack_age) * (1.0 - smoothstep(.48, .85, attack_age))
-			var anchor := lake_feet + Vector2(-33, -1)
-			var end := Vector2(shield.x, floor_y)
-			Tentacle.draw(self, anchor, anchor.lerp(end, reach), 17.0 * reach,
-				-21.0, 24.0 * reach, reach, (end.y - shield.y) * reach)
 		Place.LIBRARY:
 			_draw_spider(enemy_feet, shield, hit_age)
 		Place.CELLAR:

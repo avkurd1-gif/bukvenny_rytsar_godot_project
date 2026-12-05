@@ -3,97 +3,66 @@ extends RefCounted
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const ATLAS := preload("res://assets/battle_lab/fighters/klaksa/front.png")
 const IDLE_HEIGHT := 116.0
+const SWING_TIME := .20
+const RECOVERY_TIME := .44
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
 const InkCollapse := preload("res://scripts/battle_lab/lab_ink_collapse.gd")
 const GOLD := Color("#ffd487")
 const VIOLET := Color("#db8dfe")
-const BODY_GRID := Vector2i(12, 12)
-const CORE_ANCHOR := Vector2(95, 114)
+const CORE_ANCHORS := [Vector2(95, 114), Vector2(96, 114), Vector2(96, 111), Vector2(95, 116)]
 const CORE_SHAPE := [Vector2(-7, 1), Vector2(-4, -2), Vector2(-1, -3), Vector2(2, -2),
 	Vector2(5, -2), Vector2(7, 1), Vector2(3, 3), Vector2(-3, 3)]
-
-static var _mesh_indices := _build_indices()
-static var _mesh_uv := _build_uv()
 
 var stage := 0
 
 
 static func core_offset(height: float) -> Vector2:
-	return (CORE_ANCHOR - Sprites.FEET) * (height * .91 / IDLE_HEIGHT)
+	return (CORE_ANCHORS[Sprites.Pose.IDLE] - Sprites.FEET) * (height * .91 / IDLE_HEIGHT)
 
 
 func draw_actor(canvas: CanvasItem, feet: Vector2, height: float, transition: float,
-		hit: float, defeat: float, clock: float, attack_age: float, aim: Vector2) -> void:
+		hit: float, defeat: float, clock: float, attack_age: float) -> void:
 	if defeat > 0.0:
 		_sink_below_water(canvas, feet, height, defeat, clock)
 		return
-	var tint := Color.WHITE.lerp(Color("#ffd487"), hit * .65)
-	var scale := Vector2.ONE * (height * .91 / IDLE_HEIGHT)
+	var center := feet
+	var frame := Sprites.Pose.IDLE
+	var motion := Vector2.ZERO
+	var size_scale := 1.0 if transition >= 0.0 else 1.0 + .022 * sin(clock * 5.2)
+	var tint := Color.WHITE
+	if stage == 1:
+		size_scale *= .91
+		tint = Color("#c4a8e7")
 	if transition >= 0.0:
 		var wave := sin(transition * PI)
 		_ripples(canvas, feet + Vector2(0, 5), transition, Color(VIOLET, wave))
-	var pose := _attack_pose(attack_age)
-	var body := Sprites.destination(feet, scale)
-	if pose.is_zero_approx():
-		canvas.draw_texture_rect_region(ATLAS, body, Sprites.region(Sprites.Pose.IDLE), tint)
-	else:
-		_draw_body(canvas, body, tint, pose, aim)
+	elif hit > 0.0:
+		frame = Sprites.Pose.RECOVERY
+		var impact := 1.0 - smoothstep(.45, 1.0, 1.0 - hit)
+		center.x += sin(clock * 44.0) * impact * 6.0
+		tint = tint.lerp(GOLD, impact * .65)
+	elif attack_age < 0.0:
+		frame = Sprites.Pose.WINDUP
+		motion.x = 1.0 - smoothstep(0.0, .66, -attack_age)
+	elif attack_age < SWING_TIME:
+		frame = Sprites.Pose.SWING
+		motion.y = sin(attack_age / SWING_TIME * PI)
+	elif attack_age < RECOVERY_TIME:
+		frame = Sprites.Pose.RECOVERY
+	var scale := Vector2(1.0 - .065 * motion.x + .14 * motion.y, 1.0 + .16 * motion.x - .10 * motion.y)
+	scale *= height * .91 * size_scale / IDLE_HEIGHT
+	center.y += height * (.059 * motion.y - .024 * motion.x)
+	if motion.length_squared() > .001:
+		var water := feet + Vector2(sin(clock * 7.0) * 23.0, 4.0)
+		Water.bubbles(canvas, water, 52.0, clock, motion.x * .58 + motion.y * .92)
+	var body := Sprites.destination(center, scale)
+	canvas.draw_texture_rect_region(ATLAS, body, Sprites.region(frame), tint)
 	if stage == 2:
 		var reveal := smoothstep(.25, .92, transition) if transition >= 0.0 else 1.0
-		var pulse := .86 + .13 * sin(clock * 8.0)
-		var anchor := body.position + _bend(CORE_ANCHOR / Sprites.TILE, pose, aim) * body.size
-		_draw_core(canvas, anchor, scale * pulse, GOLD if hit > 0.0 else VIOLET, reveal)
-
-
-static func _attack_pose(age: float) -> Vector2:
-	var gather := smoothstep(-.54, -.21, age) * (1.0 - smoothstep(-.21, .025, age))
-	var lunge := smoothstep(-.17, .045, age) * (1.0 - smoothstep(.09, .49, age))
-	return Vector2(gather, lunge)
-
-
-static func _bend(uv: Vector2, pose: Vector2, aim: Vector2) -> Vector2:
-	# The ink at the surface shifts less than the head and the upper coils.
-	var upper := clampf(1.0 - uv.y / (Sprites.FEET.y / Sprites.TILE.y), 0.0, 1.0)
-	var reach := upper * (.65 + .35 * upper)
-	var sides := uv.x - .5
-	var backward := .055 + .19 * reach
-	var forward := .165 + .28 * reach
-	var offset := aim * (forward * pose.y - backward * pose.x)
-	offset.x += sides * ((.24 - upper * .11) * pose.x + (.12 + upper * .10) * pose.y)
-	offset.y += upper * (.20 * pose.x - .14 * pose.y)
-	offset.y += sides * aim.x * (.13 * pose.y - .055 * pose.x)
-	return uv + offset
-
-
-static func _draw_body(canvas: CanvasItem, body: Rect2, tint: Color, pose: Vector2, aim: Vector2) -> void:
-	var vertices := PackedVector2Array()
-	for row: int in range(BODY_GRID.y + 1):
-		for column: int in range(BODY_GRID.x + 1):
-			var uv := Vector2(column, row) / Vector2(BODY_GRID)
-			vertices.append(body.position + _bend(uv, pose, aim) * body.size)
-	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), _mesh_indices, vertices,
-		PackedColorArray([tint]), _mesh_uv, PackedInt32Array(), PackedFloat32Array(), ATLAS.get_rid())
-
-
-static func _build_uv() -> PackedVector2Array:
-	var uvs := PackedVector2Array()
-	var frame := Sprites.region(Sprites.Pose.IDLE)
-	for row: int in range(BODY_GRID.y + 1):
-		for column: int in range(BODY_GRID.x + 1):
-			var uv := Vector2(column, row) / Vector2(BODY_GRID)
-			uvs.append((frame.position + uv * frame.size) / ATLAS.get_size())
-	return uvs
-
-
-static func _build_indices() -> PackedInt32Array:
-	var indices := PackedInt32Array()
-	var stride := BODY_GRID.x + 1
-	for row: int in range(BODY_GRID.y):
-		for column: int in range(BODY_GRID.x):
-			var top := row * stride + column
-			var bottom := top + stride
-			indices.append_array(PackedInt32Array([top, top + 1, bottom, top + 1, bottom + 1, bottom]))
-	return indices
+		var pulse := .86 + .13 * sin(clock * 8.0) + motion.dot(Vector2(.20, .24))
+		var texel := body.size / Sprites.TILE
+		var core: Vector2 = body.position + CORE_ANCHORS[frame] * texel
+		_draw_core(canvas, core, texel * pulse, GOLD if hit > 0.0 else VIOLET, reveal)
 
 
 func _draw_core(canvas: CanvasItem, point: Vector2, texel: Vector2, color: Color, opacity: float) -> void:
@@ -125,7 +94,8 @@ func _sink_below_water(canvas: CanvasItem, feet: Vector2, height: float, progres
 	_draw_above_surface(canvas, body, Sprites.region(frame), surface.y, clock, depth, palette)
 	if stage == 2 and progress < .24:
 		var fade := 1.0 - smoothstep(.035, .24, progress)
-		_draw_core(canvas, body.position + CORE_ANCHOR * scale, scale * lerpf(.45, 1.0, fade), GOLD, fade)
+		var anchor: Vector2 = CORE_ANCHORS[frame]
+		_draw_core(canvas, body.position + anchor * scale, scale * lerpf(.45, 1.0, fade), GOLD, fade)
 	var churn := smoothstep(.09, .29, progress) * (1.0 - smoothstep(.67, .99, progress))
 	if churn > .01:
 		Water.bubbles(canvas, surface + Vector2(-height * .24, 1), height * .47, clock, churn * .84)

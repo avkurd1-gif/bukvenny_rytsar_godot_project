@@ -28,10 +28,12 @@ func _run() -> void:
 		for variant: int in 2:
 			var attack := boss.attack(variant)
 			_check(attack == boss.attack(variant + 2), "waves alternate")
-			for rate: float in [.65, .80, 1.0, 1.15, 1.40]:
+			for rate: float in [.65, .80, 1.0, 1.15, 1.43]:
 				_find_route(attack, rate)
 			_check_warning_and_impact(attack, stage, variant)
-	print("PASS: %d unshielded Klyaksa routes, fresh target per strike, edge locks and splashes" % paths if not failures else "FAILURES %d" % failures)
+			if stage >= 1:
+				_check_splash_sequence(attack, stage, variant)
+	print("PASS: %d unshielded Klyaksa routes, edge locks, alternating lanes and retargeted splash strikes" % paths if not failures else "FAILURES %d" % failures)
 	quit(failures)
 
 
@@ -97,6 +99,40 @@ func _check_warning_and_impact(attack: Dictionary, stage: int, variant: int) -> 
 		var rect := Lake.Hazards.box(second["box"], arena.bounds)
 		_check(arena.bounds.encloses(rect) and rect.has_point(arena.knight.position),
 			"an edge warning covers the last position and stays inside the arena")
+
+
+func _check_splash_sequence(attack: Dictionary, stage: int, variant: int) -> void:
+	_start(attack, 1.43)
+	var expected := ["overhead", "overhead"]
+	if stage == 2:
+		expected = ["v", "h", "overhead"] if variant == 0 else ["h", "v", "overhead"]
+	_check(arena.cues.size() == expected.size(), "the wave schedules all required strikes")
+	if arena.cues.size() != expected.size():
+		return
+	var last_target := Vector2.INF
+	for shape: String in expected:
+		var cue := arena.cues.front() as Dictionary
+		_check(cue.get("axis", cue["swing"]) == shape, "strikes follow the configured order")
+		while not cue.get("announced", false) and arena.active:
+			arena.advance(DT, Vector2.ZERO, false)
+		var target := arena.knight.position
+		_check(cue.get("locked_target", Vector2.INF) == target and target != last_target,
+			"the next warning locks the position reached by dodging the previous strike")
+		_check(arena.hazards.areas.is_empty(), "the previous impact has ended when the next warning appears")
+		var middle := arena.bounds.get_center()
+		var direction := Vector2.RIGHT if target.x < middle.x else Vector2.LEFT
+		if shape == "h":
+			direction = Vector2.DOWN if target.y < middle.y else Vector2.UP
+		while arena.elapsed < float(cue["at"]) and arena.active:
+			arena.advance(DT, direction, false)
+		_check(not arena.hazards.areas.is_empty() and arena.hazards.areas.back().get("locked_target") == target
+			and arena.knight.position.distance_to(target) > 60.0, "the warned strike lands after the knight has moved away")
+		if shape == "overhead":
+			_check(cue.get("center", Vector2.INF) == target, "the splash strike lands at the fixed shadow")
+			var new_drops := arena.bullets.filter(func(drop: Dictionary) -> bool:
+				return target.distance_to(drop["position"]) < 4.0)
+			_check(new_drops.size() == 4 + variant, "every splash strike spawns its own droplets at impact")
+		last_target = target
 
 
 func _check(ok: bool, subject: String) -> void:

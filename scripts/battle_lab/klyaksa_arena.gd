@@ -44,12 +44,17 @@ func _draw_enemy(cue: Dictionary) -> void:
 		return
 	var feet := _enemy_feet()
 	_actor.stage = boss.stage
+	var age := INF
+	var aim := Vector2.DOWN
 	if transition < 0.0 and defeat_progress <= 0.0:
 		var attack := hazards.areas.back() as Dictionary if not hazards.areas.is_empty() else cue
 		if not attack.is_empty():
-			var age := elapsed - float(attack.get("start", attack["at"]))
-			_actor.draw_attack(self, feet, attack["locked_target"], age)
-	_actor.draw_actor(self, feet, BOSS_HEIGHT, transition, flare, defeat_progress, _clock)
+			age = elapsed - float(attack.get("start", attack["at"]))
+			var target: Vector2 = attack["locked_target"]
+			var forward := target - (feet - Vector2(0.0, 34.0))
+			if forward.length_squared() > 1.0:
+				aim = forward.normalized()
+	_actor.draw_actor(self, feet, BOSS_HEIGHT, transition, flare, defeat_progress, _clock, age, aim)
 
 
 func _draw_floor_hazards() -> void:

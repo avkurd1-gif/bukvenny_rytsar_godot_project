@@ -10,7 +10,7 @@ static var _triangles := _strip_indices()
 
 
 static func draw(canvas: CanvasItem, root: Vector2, tip: Vector2, width: float,
-		curl: float, lift: float, opacity: float, tip_lift := 0.0, gloss := 0.0) -> void:
+		curl: float, lift: float, opacity: float, tip_lift := 0.0) -> void:
 	var reach := tip - root
 	if reach.length_squared() < 4.0 or width < .5 or opacity <= .01:
 		return
@@ -29,8 +29,8 @@ static func draw(canvas: CanvasItem, root: Vector2, tip: Vector2, width: float,
 	_ribbon(canvas, shadow, width * .91, Vector2(-.52, .52) * tilt, Color(OUTLINE, opacity * .67))
 	_ribbon(canvas, centers, width, Vector2(-.53, .53) * tilt, Color(OUTLINE, opacity))
 	_ribbon(canvas, centers, width, Vector2(-.43, .43) * tilt, Color(BODY, opacity))
-	_ribbon(canvas, centers, width, Vector2(-.37, .07) * tilt, Color(LIT_INK.lerp(Color("#942aaa"), gloss), opacity))
-	_shine(canvas, centers, width, tilt, opacity, REFLECTION.lerp(Color("#ee70f5"), gloss))
+	_ribbon(canvas, centers, width, Vector2(-.37, .07) * tilt, Color(LIT_INK, opacity))
+	_shine(canvas, centers, width, tilt, opacity)
 
 
 static func _ribbon(canvas: CanvasItem, spine: PackedVector2Array, width: float,
@@ -52,21 +52,20 @@ static func _strip_indices() -> PackedInt32Array:
 	return indices
 
 
-static func _shine(canvas: CanvasItem, spine: PackedVector2Array, width: float, tilt: float,
-		opacity: float, reflection: Color) -> void:
+static func _shine(canvas: CanvasItem, spine: PackedVector2Array, width: float, tilt: float, opacity: float) -> void:
 	var points := PackedVector2Array()
 	for joint: int in range(2, 13):
 		var offset := _normal(spine, joint) * _thickness(width, joint) * .22 * tilt
 		points.append((spine[joint] - offset).snapped(Vector2.ONE * .5))
-	canvas.draw_polyline(points.slice(0, 5), Color(reflection, opacity * .88), maxf(.72, width * .075))
-	canvas.draw_polyline(points.slice(6, 10), Color(reflection, opacity * .67), maxf(.68, width * .05))
+	canvas.draw_polyline(points.slice(0, 5), Color(REFLECTION, opacity * .88), maxf(.72, width * .075))
+	canvas.draw_polyline(points.slice(6, 10), Color(REFLECTION, opacity * .67), maxf(.68, width * .05))
 	if width >= 8.0:
 		canvas.draw_polyline(points.slice(1, 3), Color(GLINT, opacity * .72), 1.1)
 		canvas.draw_rect(Rect2(points[8], Vector2(1.2, .8)), Color(GLINT, opacity * .53))
 		for joint: int in [4, 6, 9]:
 			var offset := _normal(spine, joint) * _thickness(width, joint) * .10 * tilt
 			canvas.draw_rect(Rect2((spine[joint] + offset).snapped(Vector2.ONE * .5), Vector2(1.0, .8)),
-				Color(reflection, opacity * .47))
+				Color(REFLECTION, opacity * .47))
 
 
 static func _normal(spine: PackedVector2Array, joint: int) -> Vector2:

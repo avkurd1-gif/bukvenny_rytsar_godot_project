@@ -8,7 +8,7 @@ enum BrodCheckpoint { INTRO, ENTRANCE, FORK, TAVERN, TAVERN_COMIC, BATTLE, DEPAR
 
 const BROD_EXPLORATION := "res://scenes/exploration/TikhiyBrodWalk.tscn"
 const BROD_COMIC := "res://scenes/story/TikhiyBrodComic.tscn"
-const BATTLE_SCENE := "res://scenes/battle/Battle.tscn"
+const BROD_BATTLE := "res://scenes/battle/TikhiyBrodDuel.tscn"
 const WORLD_MAP := "res://scenes/map/WorldMap.tscn"
 const SAVE_PATH := "user://story_progress.cfg"
 
@@ -66,7 +66,7 @@ func open_tikhiy_brod() -> void:
 		BrodCheckpoint.ENTRANCE, BrodCheckpoint.FORK, BrodCheckpoint.TAVERN:
 			get_tree().change_scene_to_file(BROD_EXPLORATION)
 		BrodCheckpoint.BATTLE:
-			get_tree().change_scene_to_file(BATTLE_SCENE)
+			get_tree().change_scene_to_file(BROD_BATTLE)
 		BrodCheckpoint.COMPLETE:
 			brod_replay = false
 			get_tree().change_scene_to_file(WORLD_MAP)

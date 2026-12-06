@@ -1,6 +1,6 @@
 extends Control
 
-const COUNT := 126
+const COUNT := 105
 
 var _drops := PackedVector3Array()
 var _clock := 0.0
@@ -20,7 +20,9 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	var gust := .90 + .34 * sin(_clock * .79)
 	for drop: Vector3 in _drops:
 		var point := Vector2(fposmod(drop.x - _clock * .038, 1.0), fposmod(drop.y + _clock * .62 * drop.z, 1.0)) * size
-		var streak := Vector2(-size.x * .0027, size.y * .015) * drop.z
-		draw_line(point, point + streak, Color(.68, .76, .89, .17), 1.0, true)
+		var streak := Vector2(-size.y * .0041 * gust, size.y * .014) * drop.z
+		var opacity := lerpf(.035, .12, clampf((drop.z - .68) / .64, 0.0, 1.0))
+		draw_line(point, point + streak, Color(.57, .73, .84, opacity), 1.0, true)

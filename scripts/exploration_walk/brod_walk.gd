@@ -19,6 +19,7 @@ const INTRO_HINT := "WASD / стрелки или экранные кнопки 
 @onready var camera: Camera3D = $Camera
 @onready var hud: HUD = $Interface
 @onready var lantern: OmniLight3D = $TavernLantern
+@onready var atmosphere: ShaderMaterial = $Camera/DepthAtmosphere.material_override
 @onready var reflection_view: SubViewport = $Reflection
 @onready var reflection_camera: Camera3D = $Reflection/Camera
 var _action: Control
@@ -33,6 +34,7 @@ var _clock := 0.0
 func _ready() -> void:
 	_prepare_village()
 	_prepare_reflection()
+	atmosphere.set_shader_parameter("lantern_position", lantern.global_position)
 	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	for wall: Array in layout["obstacles"]:
 		_wall(Vector2(wall[0], wall[1]), Vector2(wall[2], wall[3]), $Collisions)
@@ -75,7 +77,9 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	_follow(1.0 - exp(-delta * 4.0))
 	_clock += delta
-	lantern.light_energy = 2.15 + .10 * sin(_clock * 7.4) + .045 * sin(_clock * 13.2)
+	var flicker := 1.0 + .035 * sin(_clock * 7.4) + .018 * sin(_clock * 13.2)
+	lantern.light_energy = 2.85 * flicker
+	atmosphere.set_shader_parameter("lantern_strength", flicker)
 	for puddle: Dictionary in _waters:
 		var age: float = puddle["age"]
 		if age < 1.0:
@@ -91,6 +95,7 @@ func _follow(weight: float) -> void:
 	var pitch := deg_to_rad(camera_pitch)
 	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * camera_distance
 	camera.look_at_from_position(_target + offset, _target)
+	atmosphere.set_shader_parameter("focus_position", hero.global_position)
 	var mirror := Vector3(1, -1, 1)
 	reflection_camera.look_at_from_position(camera.global_position * mirror, _target * mirror, -camera.global_basis.y * mirror)
 
@@ -98,9 +103,10 @@ func _follow(weight: float) -> void:
 func _size_cameras() -> void:
 	var size := get_viewport().get_visible_rect().size
 	var ratio := size.x / maxf(size.y, 1.0)
-	var fov := maxf(camera_fov, rad_to_deg(2.0 * atan(tan(deg_to_rad(camera_fov * .5)) * .80 / ratio)))
+	var fov := maxf(camera_fov, rad_to_deg(2.0 * atan(tan(deg_to_rad(camera_fov * .5)) * .62 / ratio)))
 	camera.fov = fov
 	reflection_camera.fov = fov
+	atmosphere.set_shader_parameter("blur_scale", clampf(size.y / 720.0, .75, 1.25))
 	var fitted := get_viewport().get_texture().get_size()
 	var scale := minf(.5, 540.0 / maxf(fitted.x, fitted.y))
 	reflection_view.size = (fitted * scale).max(Vector2.ONE * 64)
@@ -145,6 +151,7 @@ func _make_puddle(entry: Array) -> void:
 	var material := ShaderMaterial.new()
 	material.shader = WATER
 	material.set_shader_parameter("reflection_view", reflection_view.get_texture())
+	material.set_shader_parameter("lantern_position", lantern.global_position)
 	material.set_shader_parameter("ink", entry[4])
 	material.set_shader_parameter("seed", _waters.size() * 2.39)
 	puddle.material_override = material

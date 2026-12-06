@@ -7,20 +7,27 @@
 [ext_resource type="Script" path="res://scripts/exploration_walk/brod_walk_rain.gd" id="5"]
 
 [ext_resource type="Shader" path="res://scripts/exploration_walk/brod_walk_grade.gdshader" id="6"]
+[ext_resource type="Shader" path="res://scripts/exploration_walk/brod_walk_depth.gdshader" id="7"]
+[ext_resource type="Script" path="res://scripts/exploration_walk/brod_walk_leaves.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/exploration_walk/brod_walk_reeds.gd" id="9"]
 
 [sub_resource type="ShaderMaterial" id="FocusAndGlow"]
 shader = ExtResource("6")
 
 [sub_resource type="Environment" id="Twilight"]
 background_mode = 1
-background_color = Color(0.099, 0.13, 0.21, 1)
+background_color = Color(0.16, 0.23, 0.29, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.41, 0.46, 0.62, 1)
-ambient_light_energy = 0.56
-fog_enabled = true
-fog_light_color = Color(0.12, 0.15, 0.23, 1)
-fog_density = 0.016
-fog_sky_affect = 0.0
+ambient_light_color = Color(0.37, 0.45, 0.53, 1)
+ambient_light_energy = 0.54
+
+[sub_resource type="QuadMesh" id="DepthQuad"]
+size = Vector2(2, 2)
+
+[sub_resource type="ShaderMaterial" id="DepthMaterial"]
+resource_local_to_scene = true
+render_priority = -100
+shader = ExtResource("7")
 
 [sub_resource type="CapsuleShape3D" id="KnightBody"]
 radius = 0.27
@@ -36,9 +43,9 @@ script = ExtResource("1")
 environment = SubResource("Twilight")
 
 [node name="Moon" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-35, 43, 0)
-light_color = Color(0.68, 0.78, 1, 1)
-light_energy = 0.76
+rotation_degrees = Vector3(-30, 51, 0)
+light_color = Color(0.64, 0.82, 0.99, 1)
+light_energy = 0.85
 shadow_enabled = true
 directional_shadow_mode = 1
 directional_shadow_max_distance = 53.0
@@ -46,13 +53,22 @@ directional_shadow_max_distance = 53.0
 [node name="TavernLantern" type="OmniLight3D" parent="."]
 position = Vector3(-3.70, 2.45, -6.65)
 light_color = Color(1, 0.59, 0.27, 1)
-light_energy = 2.15
-omni_range = 8.8
-omni_attenuation = 1.7
+light_energy = 2.85
+omni_range = 10.0
+omni_attenuation = 1.55
 
 [node name="Village" parent="." instance=ExtResource("2")]
 
 [node name="Puddles" type="Node3D" parent="."]
+
+[node name="WindblownLeaves" type="MultiMeshInstance3D" parent="."]
+cast_shadow = 0
+script = ExtResource("8")
+
+[node name="RoadsideReeds" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+extra_cull_margin = 0.24
+script = ExtResource("9")
 
 [node name="StreetSign" type="Label3D" parent="."]
 position = Vector3(-3.961, 2.7, -5.82)
@@ -61,6 +77,7 @@ modulate = Color(0.90, 0.79, 0.58, 1)
 text = "Т_ВЕРНА"
 font_size = 52
 outline_size = 3
+alpha_cut = 1
 
 [node name="Collisions" type="Node3D" parent="."]
 
@@ -98,6 +115,12 @@ fov = 19.0
 near = 0.2
 far = 110.0
 cull_mask = 1
+
+[node name="DepthAtmosphere" type="MeshInstance3D" parent="Camera"]
+material_override = SubResource("DepthMaterial")
+cast_shadow = 0
+extra_cull_margin = 110.0
+mesh = SubResource("DepthQuad")
 
 [node name="Reflection" type="SubViewport" parent="."]
 transparent_bg = true

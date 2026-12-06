@@ -6,7 +6,7 @@ extends Node
 
 enum BrodCheckpoint { INTRO, ENTRANCE, FORK, TAVERN, TAVERN_COMIC, BATTLE, DEPARTURE, COMPLETE }
 
-const BROD_EXPLORATION := "res://scenes/exploration/TikhiyBrodExploration.tscn"
+const BROD_EXPLORATION := "res://scenes/exploration/TikhiyBrodWalk.tscn"
 const BROD_COMIC := "res://scenes/story/TikhiyBrodComic.tscn"
 const BATTLE_SCENE := "res://scenes/battle/Battle.tscn"
 const WORLD_MAP := "res://scenes/map/WorldMap.tscn"

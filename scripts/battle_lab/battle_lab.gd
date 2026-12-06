@@ -4,6 +4,17 @@ enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY,
 
 const View := preload("res://scripts/battle_lab/lab_view.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
+const Boss := preload("res://scripts/battle_lab/lab_boss.gd")
+const Inkling := preload("res://scripts/battle_lab/inkling_duel.gd")
+const Slovozhor := preload("res://scripts/battle_lab/slovozhor_duel.gd")
+const Klyaksa := preload("res://scripts/battle_lab/klyaksa_duel.gd")
+const Forest := preload("res://scripts/experiments/forest/forest_trail.gd")
+const FOREST_TRAIL := preload("res://scenes/experiments/ForestTrail.tscn")
+const KLYAKSA_DUEL := preload("res://scenes/experiments/KlyaksaDuel.tscn")
+const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
+const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
+const PUTANIK_DUEL := preload("res://scenes/experiments/PutanikDuel.tscn")
+const SLOVOZHOR_DUEL := preload("res://scenes/experiments/SlovozhorDuel.tscn")
 const DictionarySource := preload("res://scripts/word_manager.gd")
 const BALANCE := "res://data/battle_lab/balance.json"
 const SFX := {
@@ -18,6 +29,9 @@ const SFX := {
 
 var config: Dictionary
 var words := Words.new()
+var forest: Forest
+var inkling: Inkling
+var slovozhor: Slovozhor
 var question: Dictionary = {}
 var phase := Phase.MENU
 var enemy_index := 0
@@ -48,15 +62,34 @@ var _round_miss := ""
 
 func _ready() -> void:
 	config = JSON.parse_string(FileAccess.get_file_as_string(BALANCE)) as Dictionary
+	config["boss"] = JSON.parse_string(FileAccess.get_file_as_string(Boss.DATA)) as Dictionary
+	config["slovozhor"] = JSON.parse_string(FileAccess.get_file_as_string(Slovozhor.DATA)) as Dictionary
 	var source := DictionarySource.new()
 	if not source.load_database():
 		push_error("Battle Lab: не удалось загрузить базу слов.")
 	var empty: Array[String] = []
 	words.setup(config["words"], source.get_words_for_letters(empty))
-	view.build(config)
-	if OS.get_cmdline_user_args().has("--battle-lab-mode=b"):
+	var args := OS.get_cmdline_user_args()
+	view.build(config, args.has("--battle-lab-legacy") or args.has("--battle-lab-mode=b"))
+	if args.has("--battle-lab-boss=klyaksa"):
+		view.select_boss()
+	elif args.has("--battle-lab-boss=slovozhor"):
+		view.select_slovozhor()
+	elif args.has("--battle-lab-mode=b"):
 		view.mode_pick.select(1)
+	elif args.has("--battle-lab-inkling"):
+		view.select_encounter(View.INKLING_INDEX)
+	elif args.has("--battle-lab-webweaver"):
+		view.select_encounter(View.WEBWEAVER_INDEX)
+	elif args.has("--battle-lab-putanik"):
+		view.select_encounter(View.PUTANIK_INDEX)
 	view.start_requested.connect(start_run)
+	view.inkling_requested.connect(start_inkling)
+	view.webweaver_requested.connect(start_webweaver)
+	view.putanik_requested.connect(start_putanik)
+	view.slovozhor_requested.connect(start_slovozhor)
+	view.boss_requested.connect(start_boss)
+	view.forest_requested.connect(start_forest)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
 	view.restart_requested.connect(restart_enemy)
@@ -72,16 +105,71 @@ func _ready() -> void:
 	view.arena.rune_collected.connect(answer)
 	get_window().size_changed.connect(_fit_window)
 	_fit_window()
+	if args.has("--battle-lab-forest"):
+		view.select_boss()
+		start_forest()
 
 
 func _fit_window() -> void:
 	var window := get_window()
 	var logical := Vector2i(480, 720) if window.size.x < window.size.y else Vector2i(960, 650)
+	var aspect := Window.CONTENT_SCALE_ASPECT_EXPAND
+	if is_instance_valid(forest):
+		logical = Forest.VIEW_SIZE
+		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	elif is_instance_valid(inkling):
+		logical = Inkling.VIEW_SIZE
+		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	elif is_instance_valid(slovozhor):
+		logical = Slovozhor.VIEW_SIZE
+		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	if window.content_scale_aspect != aspect:
+		window.content_scale_aspect = aspect
 	if window.content_scale_size != logical:
 		window.content_scale_size = logical
 
 
+func start_inkling() -> void:
+	_open_duel(INKLING_DUEL)
+
+
+func start_webweaver() -> void:
+	_open_duel(WEBWEAVER_DUEL)
+
+
+func start_putanik() -> void:
+	_open_duel(PUTANIK_DUEL)
+
+
+func start_slovozhor(stage := -1) -> void:
+	open_menu()
+	view.hide()
+	slovozhor = SLOVOZHOR_DUEL.instantiate()
+	slovozhor.practice_phase = stage
+	slovozhor.immortal = view.immortal_toggle.button_pressed
+	slovozhor.lab_requested.connect(open_menu)
+	add_child(slovozhor)
+	slovozhor.arena.tempo = view.battle_tempo()
+	_fit_window()
+
+
+func _open_duel(scene: PackedScene, stage := -1) -> void:
+	open_menu()
+	view.hide()
+	inkling = scene.instantiate()
+	if inkling is Klyaksa:
+		inkling.practice_phase = stage
+		inkling.battle_tempo = view.battle_tempo()
+	inkling.immortal = view.immortal_toggle.button_pressed
+	inkling.lab_requested.connect(open_menu)
+	add_child(inkling)
+	inkling.arena.tempo = view.battle_tempo()
+	_fit_window()
+
+
 func start_run(index: int, difficulty: int, forced: String, sequential: bool, immortal: bool, hitboxes: bool, debug: bool, mode := 0) -> void:
+	open_menu()
+	_fit_window()
 	_difficulty = config["difficulties"][difficulty]
 	_force_pattern = forced
 	_sequential = sequential
@@ -127,6 +215,21 @@ func restart_enemy() -> void:
 	_refresh()
 
 
+func start_boss(stage := -1) -> void:
+	_open_duel(KLYAKSA_DUEL, stage)
+
+
+func start_forest() -> void:
+	open_menu()
+	view.hide()
+	forest = FOREST_TRAIL.instantiate()
+	forest.tempo = view.battle_tempo()
+	forest.immortal = view.immortal_toggle.button_pressed
+	forest.lab_requested.connect(open_menu)
+	add_child(forest)
+	_fit_window()
+
+
 func next_enemy() -> void:
 	if phase == Phase.MENU or not _has_next() or (_sequential and phase != Phase.VICTORY):
 		return
@@ -138,10 +241,24 @@ func next_enemy() -> void:
 
 
 func open_menu() -> void:
+	if is_instance_valid(forest):
+		remove_child(forest)
+		forest.queue_free()
+		forest = null
+	if is_instance_valid(inkling):
+		remove_child(inkling)
+		inkling.queue_free()
+		inkling = null
+	if is_instance_valid(slovozhor):
+		remove_child(slovozhor)
+		slovozhor.queue_free()
+		slovozhor = null
 	view.arena.stop()
 	audio.stop()
 	_enter(Phase.MENU)
+	_fit_window()
 	view.show_menu()
+	view.show()
 
 
 func _show_word() -> void:
@@ -181,7 +298,7 @@ func answer(letter: String) -> void:
 		words.remember(question)
 		_powered_strike = false
 		_enter(Phase.REVEAL)
-	view.reveal(question["fullWord"], correct, _powered_strike)
+	view.reveal(question, correct, _powered_strike)
 	_refresh()
 
 
@@ -190,23 +307,25 @@ func _begin_arena(letters: Array = []) -> void:
 	pattern = _force_pattern if available.has(_force_pattern) else available[_pattern_index % available.size()]
 	_pattern_index += 1
 	var definition: Dictionary = config["patterns"][pattern]
+	var duration := float(_enemy()["duration"])
 	_enter(Phase.DEFENSE if letters.is_empty() else Phase.HUNT)
 	view.banner.set_animation("defense", 0.0)
 	if letters.is_empty():
 		view.defense(definition["name"])
 	else:
 		view.hunt_question(question)
-	view.arena.start(config, definition, _difficulty, float(_enemy()["duration"]), _hitboxes, letters)
+	view.arena.tempo = view.battle_tempo()
+	view.arena.start(config, definition, _difficulty, duration, _hitboxes, letters, _pattern_index == 1)
 	_cue("ink")
 	_refresh()
 
 
-func _hit() -> void:
+func _hit(damage: int) -> void:
 	if phase not in [Phase.DEFENSE, Phase.HUNT]:
 		return
 	control_errors += 1
 	if not _immortal:
-		hero_hp = maxi(0, hero_hp - int(config["arena"]["projectile_damage"]))
+		hero_hp = maxi(0, hero_hp - damage)
 	if hero_hp == 0:
 		view.arena.stop()
 		_enter(Phase.DEFEAT)
@@ -288,9 +407,10 @@ func _physics_process(delta: float) -> void:
 			if phase in [Phase.DEFENSE, Phase.HUNT]:
 				view.banner.defense_time = view.arena.elapsed
 			if phase == Phase.DEFENSE:
-				var remaining := maxf(0.0, view.arena.duration - view.arena.elapsed)
+				var remaining := view.arena.time_left()
 				var feedback := (" · " + _round_miss) if not _round_miss.is_empty() and _elapsed < 2.0 else ""
-				view.status.text = "%s · %.1f с%s" % [config["patterns"][pattern]["name"], remaining, feedback]
+				var patterns: Dictionary = config["patterns"]
+				view.status.text = "%s · %.1f с%s" % [patterns[pattern]["name"], remaining, feedback]
 			_refresh_debug()
 		Phase.BETWEEN:
 			if _elapsed >= float(timing["between"]):
@@ -307,9 +427,10 @@ func _refresh() -> void:
 func _refresh_debug() -> void:
 	if not _debug:
 		return
-	view.debug_text.text = "%s · %s · %s снарядов · %s луж\nОрфография %s · попадания %s · блоки %s · чистые фазы %s · к повтору %s" % [
+	var block_stats := " · блоки %s" % blocks
+	view.debug_text.text = "%s · %s · %s снарядов · %s луж\nОрфография %s · попадания %s%s · чистые фазы %s · к повтору %s" % [
 		Phase.keys()[phase], pattern if not pattern.is_empty() else "—", view.arena.bullets.size(), view.arena.puddles.size(),
-		errors, control_errors, blocks, perfects, words.reviews.size(),
+		errors, control_errors, block_stats, perfects, words.reviews.size(),
 	]
 
 

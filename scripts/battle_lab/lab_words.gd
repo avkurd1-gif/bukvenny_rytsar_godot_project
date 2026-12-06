@@ -33,9 +33,9 @@ func reset() -> void:
 	deck.shuffle()
 
 
-func next() -> Dictionary:
+func next(force_opening := false) -> Dictionary:
 	shown += 1
-	if shown == 1:
+	if shown == 1 or force_opening:
 		return _prepare(settings["opening"])
 	for key: String in reviews.keys():
 		var review: Dictionary = reviews[key]

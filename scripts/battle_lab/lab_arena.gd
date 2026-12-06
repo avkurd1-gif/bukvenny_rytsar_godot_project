@@ -1,6 +1,6 @@
 extends Control
 
-signal hit
+signal hit(damage: int)
 signal blocked
 signal completed(perfect: bool)
 signal volley_warned(fire_at: float)
@@ -9,11 +9,14 @@ signal rune_collected(letter: String)
 
 const Knight := preload("res://scripts/battle_lab/lab_knight.gd")
 const Patterns := preload("res://scripts/battle_lab/lab_patterns.gd")
+const Hazards := preload("res://scripts/battle_lab/lab_hazards.gd")
+const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const HERO := preload("res://assets/battle_lab/fighters/knight/idle.png")
 const GOLD := Color("#ffd98c")
 const PURPLE := Color("#b17cec")
 
 var knight := Knight.new()
+var hazards := Hazards.new()
 var bounds := Rect2()
 var settings: Dictionary
 var cues: Array[Dictionary] = []
@@ -22,6 +25,7 @@ var puddles: Array[Dictionary] = []
 var runes: Array[Dictionary] = []
 var elapsed := 0.0
 var duration := 0.0
+var tempo := 1.0
 var active := false
 var hitboxes := false
 var hit_count := 0
@@ -32,9 +36,11 @@ var _hunt_difficulty: Dictionary = {}
 var _hunt_timing: Dictionary = {}
 var _wave_end := 0.0
 var _wave_hits := 0
+var _preview_at := -1.0
 
 
-func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, seconds: float, debug_hitboxes: bool, letters: Array = []) -> void:
+func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, seconds: float, debug_hitboxes: bool,
+		letters: Array = [], teach_first_attack := false) -> void:
 	settings = config["arena"]
 	bounds = Rect2(Vector2.ZERO, Vector2(float(settings["width"]), float(settings["height"])))
 	duration = seconds
@@ -44,6 +50,7 @@ func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, s
 	_block_flash = 0.0
 	bullets.clear()
 	puddles.clear()
+	hazards.areas.clear()
 	runes.clear()
 	_wave_end = duration
 	_wave_hits = 0
@@ -57,6 +64,12 @@ func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, s
 		timing = _hunt_timing
 		_place_runes(letters)
 	cues = Patterns.schedule(definition, difficulty, timing, duration)
+	_preview_at = -1.0
+	if teach_first_attack:
+		for cue: Dictionary in cues:
+			var fire_at := float(cue["at"])
+			if fire_at > 0.0 and _warning_time(cue) > 0.0 and (_preview_at < 0.0 or fire_at < _preview_at):
+				_preview_at = fire_at
 	knight.setup(config["hero"], config["shield"], Patterns.point(settings["spawn"], bounds))
 	active = true
 	queue_redraw()
@@ -64,32 +77,46 @@ func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, s
 
 func stop() -> void:
 	active = false
+	_preview_at = -1.0
 	cues.clear()
 	bullets.clear()
 	puddles.clear()
+	hazards.areas.clear()
 	runes.clear()
 	queue_redraw()
 
 
-func advance(delta: float, axis: Vector2, shield_held: bool) -> void:
+func has_preview(cue: Dictionary) -> bool:
+	return _preview_at >= 0.0 and is_equal_approx(float(cue["at"]), _preview_at)
+
+
+func advance(real_delta: float, axis: Vector2, shield_held: bool) -> void:
 	if not active:
 		return
+	var delta := real_delta * tempo
 	elapsed += delta
-	_block_flash = maxf(0.0, _block_flash - delta)
-	knight.move(delta, axis, shield_held, bounds)
+	_block_flash = maxf(0.0, _block_flash - real_delta)
+	knight.move(real_delta, axis, shield_held, bounds)
 	for index: int in range(cues.size() - 1, -1, -1):
 		var cue := cues[index]
-		if elapsed < float(cue["at"]) - float(settings["warning"]):
+		if elapsed < float(cue["at"]) - _warning_time(cue):
 			continue
 		if not cue.get("announced", false):
 			cue["announced"] = true
-			if cue["kind"] == "aim":
-				cue["target"] = knight.position
-			volley_warned.emit(float(cue["at"]))
+			_lock_cue(cue)
+			if cue["kind"] != "flood":
+				volley_warned.emit(float(cue["at"]))
 		if elapsed >= float(cue["at"]):
 			cues.remove_at(index)
 			_launch(cue)
-			volley_fired.emit(elapsed)
+			if cue["kind"] != "flood":
+				volley_fired.emit(elapsed)
+	hazards.expired(elapsed)
+	for area: Dictionary in hazards.areas:
+		if _hazard_hits(area):
+			_contact(false, int(area["damage"]))
+			if not active:
+				return
 	_tick_bullets(delta)
 	if not active:
 		return
@@ -109,6 +136,10 @@ func advance(delta: float, axis: Vector2, shield_held: bool) -> void:
 			completed.emit(hit_count == 0)
 		else:
 			_repeat_wave()
+
+
+func time_left() -> float:
+	return maxf(0.0, _wave_end - elapsed) / tempo
 
 
 func _place_runes(letters: Array) -> void:
@@ -132,32 +163,56 @@ func _repeat_wave() -> void:
 	completed.emit(perfect)
 
 
+func _lock_cue(cue: Dictionary) -> void:
+	if cue["kind"] == "aim":
+		cue["target"] = knight.position
+	elif Hazards.accepts(cue["kind"]):
+		Hazards.lock(cue, bounds, knight.position)
+
+
+func _hazard_hits(area: Dictionary) -> bool:
+	return Hazards.contains(area, bounds, elapsed, knight.position, knight.radius)
+
+
 func _launch(cue: Dictionary) -> void:
 	var radius := _radius(cue)
 	var speed := float(settings["projectile_speed"]) * float(cue["speed"])
+	if Hazards.accepts(cue["kind"]):
+		var center := hazards.add(cue, bounds, elapsed)
+		if cue.has("splash"):
+			_radial(center, speed, radius * .77, true, int(cue["splash"]), .27, [], _damage({}))
+		return
 	var origins := Patterns.sources(cue, bounds, radius)
 	var direction_sign := -1.0 if cue.get("reverse", false) else 1.0
 	var source := origins[0]
+	var damage := _damage(cue)
+	var blockable: bool = cue["blockable"]
 	match String(cue["kind"]):
 		"v", "h":
 			var axis := Vector2.DOWN if cue["kind"] == "v" else Vector2.RIGHT
 			for origin: Vector2 in origins:
-				_add_bullet(origin, axis * speed * direction_sign, radius, cue["blockable"])
+				_add_bullet(origin, axis * speed * direction_sign, radius, blockable, damage)
 		"aim":
 			var target: Vector2 = cue["target"]
-			_add_bullet(source, source.direction_to(target) * speed, radius, cue["blockable"])
+			_add_bullet(source, source.direction_to(target) * speed, radius, blockable, damage)
 		"ring":
-			for ray: int in int(cue["rays"]):
-				var angle := TAU * ray / int(cue["rays"]) + float(cue["angle"])
-				_add_bullet(source, Vector2.from_angle(angle) * speed, radius, cue["blockable"])
+			_radial(source, speed, radius, blockable, int(cue["rays"]), float(cue["angle"]), cue.get("skip", []), damage)
 		"pool":
 			var fall := source + Vector2.UP * minf(source.y + radius, 84.0)
 			var travel := float(settings["drop_travel"])
-			_add_bullet(fall, (source - fall) / travel, radius, false, travel)
+			_add_bullet(fall, (source - fall) / travel, radius, false, damage, travel)
 
 
-func _add_bullet(origin: Vector2, velocity: Vector2, radius: float, blockable: bool, landing := -1.0) -> void:
-	bullets.append({"position": origin, "velocity": velocity, "radius": radius, "blockable": blockable, "landing": landing})
+func _radial(origin: Vector2, speed: float, radius: float, blockable: bool, count: int, rotation: float, skip: Array, damage: int) -> void:
+	for ray: int in count:
+		if not skip.has(ray):
+			var angle := TAU * ray / count + rotation
+			_add_bullet(origin, Vector2.from_angle(angle) * speed, radius, blockable, damage)
+
+
+func _add_bullet(origin: Vector2, velocity: Vector2, radius: float, blockable: bool, damage: int, landing := -1.0) -> void:
+	bullets.append({"position": origin, "velocity": velocity, "radius": radius, "blockable": blockable,
+		"damage": damage, "landing": landing})
 
 
 func _tick_bullets(delta: float) -> void:
@@ -170,7 +225,7 @@ func _tick_bullets(delta: float) -> void:
 		bullet["position"] = position
 		var nearest := Geometry2D.get_closest_point_to_segment(knight.position, before, position)
 		if nearest.distance_squared_to(knight.position) <= pow(float(bullet["radius"]) + knight.radius, 2):
-			var collision := _contact(bullet["blockable"])
+			var collision := _contact(bullet["blockable"], _damage(bullet))
 			if not active:
 				return
 			if collision and landing < 0.0:
@@ -181,8 +236,12 @@ func _tick_bullets(delta: float) -> void:
 			if bullet["landing"] <= 0.0001:
 				puddles.append({"position": position, "time": float(settings["puddle_duration"])})
 				bullets.remove_at(index)
-		elif not bounds.grow(float(bullet["radius"]) + 4.0).has_point(position):
+		elif not _projectile_bounds(float(bullet["radius"])).has_point(position):
 			bullets.remove_at(index)
+
+
+func _projectile_bounds(radius: float) -> Rect2:
+	return bounds.grow(radius + 4.0)
 
 
 func _tick_puddles(delta: float) -> void:
@@ -192,12 +251,12 @@ func _tick_puddles(delta: float) -> void:
 		if pool["time"] <= 0.0:
 			puddles.remove_at(index)
 		elif knight.position.distance_squared_to(pool["position"]) <= pow(float(settings["puddle_radius"]) + knight.radius, 2):
-			_contact(false)
+			_contact(false, _damage(pool))
 			if not active:
 				return
 
 
-func _contact(blockable: bool) -> bool:
+func _contact(blockable: bool, damage: int) -> bool:
 	match knight.contact(blockable):
 		Knight.Contact.BLOCK:
 			_block_flash = .18
@@ -205,9 +264,17 @@ func _contact(blockable: bool) -> bool:
 			return true
 		Knight.Contact.HIT:
 			hit_count += 1
-			hit.emit()
+			hit.emit(damage)
 			return true
 	return false
+
+
+func _damage(item: Dictionary) -> int:
+	return int(item.get("damage", settings["projectile_damage"]))
+
+
+func _warning_time(cue: Dictionary) -> float:
+	return float(cue.get("warning", settings["warning"]))
 
 
 func _radius(cue: Dictionary) -> float:
@@ -226,23 +293,7 @@ func _draw() -> void:
 		draw_line(Vector2(x, 0), Vector2(x, bounds.size.y), Color("#1c213b"), 1)
 	for y: int in range(24, int(bounds.size.y), 24):
 		draw_line(Vector2(0, y), Vector2(bounds.size.x, y), Color("#1c213b"), 1)
-	for cue: Dictionary in cues:
-		if elapsed >= float(cue["at"]) - float(settings["warning"]):
-			_draw_warning(cue)
-	for pool: Dictionary in puddles:
-		var radius := float(settings["puddle_radius"])
-		draw_circle(pool["position"], radius, Color("#3d154c"))
-		draw_arc(pool["position"], radius - 1.0, 0, TAU, 22, Color("#be63e7"), 2)
-		if hitboxes:
-			draw_arc(pool["position"], radius, 0, TAU, 22, Color.RED, 1)
-	for bullet: Dictionary in bullets:
-		var at: Vector2 = bullet["position"]
-		var radius := float(bullet["radius"])
-		draw_circle(at, radius, Color("#241230"))
-		draw_arc(at, radius - 1, .1, PI * 1.72, 13, PURPLE, 2)
-		draw_rect(Rect2(at - Vector2(radius * .42, radius * .48), Vector2(3, 3)), Color("#e2b9ff"))
-		if hitboxes:
-			draw_arc(at, radius, 0, TAU, 18, Color.CORAL if bullet["blockable"] else Color.RED, 1)
+	_draw_attacks()
 	for rune: Dictionary in runes:
 		_draw_rune(rune)
 	if knight.invulnerability <= 0.0 or floori(knight.invulnerability * 15) % 2 == 0:
@@ -252,6 +303,56 @@ func _draw() -> void:
 	if hitboxes:
 		draw_arc(knight.position, knight.radius, 0, TAU, 20, Color.GREEN_YELLOW, 1)
 	draw_rect(bounds, Color("#d6b7ef"), false, 2)
+
+
+func _draw_attacks() -> void:
+	for area: Dictionary in hazards.areas:
+		_draw_hazard(area)
+	for cue: Dictionary in cues:
+		if cue.get("announced", false):
+			_draw_warning(cue)
+	for pool: Dictionary in puddles:
+		_draw_puddle(pool)
+	_draw_projectile_shadows()
+	for bullet: Dictionary in bullets:
+		_draw_bullet(bullet)
+
+
+func _draw_projectile_shadows() -> void:
+	for bullet: Dictionary in bullets:
+		var point: Vector2 = bullet["position"]
+		var radius := float(bullet["radius"])
+		var landing := float(bullet["landing"])
+		if landing >= 0.0:
+			var velocity: Vector2 = bullet["velocity"]
+			var height := absf(velocity.y * landing)
+			var nearness := 1.0 - smoothstep(0.0, 88.0, height)
+			AttackShadows.shadow(self, point + velocity * landing + Vector2(2, 2),
+				radius * lerpf(1.28, 1.0, nearness), lerpf(.36, .72, nearness))
+		else:
+			AttackShadows.shadow(self, point + Vector2(3, 12.0 + radius * .94), radius)
+
+
+func _draw_hazard(area: Dictionary) -> void:
+	Hazards.draw(self, area, bounds, elapsed, false, hitboxes)
+
+
+func _draw_puddle(pool: Dictionary) -> void:
+	var radius := float(settings["puddle_radius"])
+	draw_circle(pool["position"], radius, Color("#3d154c"))
+	draw_arc(pool["position"], radius - 1.0, 0, TAU, 22, Color("#be63e7"), 2)
+	if hitboxes:
+		draw_arc(pool["position"], radius, 0, TAU, 22, Color.RED, 1)
+
+
+func _draw_bullet(bullet: Dictionary) -> void:
+	var at: Vector2 = bullet["position"]
+	var radius := float(bullet["radius"])
+	draw_circle(at, radius, Color("#241230"))
+	draw_arc(at, radius - 1, .1, PI * 1.72, 13, PURPLE, 2)
+	draw_rect(Rect2(at - Vector2(radius * .42, radius * .48), Vector2(3, 3)), Color("#e2b9ff"))
+	if hitboxes:
+		draw_arc(at, radius, 0, TAU, 18, Color.CORAL if bullet["blockable"] else Color.RED, 1)
 
 
 func _draw_rune(rune: Dictionary) -> void:
@@ -270,6 +371,11 @@ func _draw_rune(rune: Dictionary) -> void:
 
 
 func _draw_warning(cue: Dictionary) -> void:
+	if not has_preview(cue) and not hitboxes:
+		return
+	if Hazards.accepts(cue["kind"]):
+		Hazards.draw(self, cue, bounds, elapsed, true, hitboxes)
+		return
 	var radius := _radius(cue)
 	var tint := Color(0.72, 0.43, 0.93, .26)
 	for at: Vector2 in Patterns.sources(cue, bounds, radius):
@@ -287,3 +393,12 @@ func _draw_warning(cue: Dictionary) -> void:
 					draw_rect(Rect2(at.x - radius, at.y - drop, radius * 2.0, drop), tint)
 				draw_circle(at, circle, tint)
 				draw_arc(at, circle, 0, TAU, 20, Color("#d69be7"), 2)
+				if cue["kind"] == "ring" and cue.has("skip"):
+					_draw_ring_directions(at, cue, circle)
+
+
+func _draw_ring_directions(at: Vector2, cue: Dictionary, radius: float) -> void:
+	for ray: int in int(cue["rays"]):
+		if not cue["skip"].has(ray):
+			var vector := Vector2.from_angle(TAU * ray / int(cue["rays"]) + float(cue["angle"]))
+			draw_line(at + vector * radius, at + vector * (radius + 9), Color("#d69be7"), 1)

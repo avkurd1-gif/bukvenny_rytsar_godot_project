@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/experiments/forest/forest_trail.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/experiments/forest/forest_world.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/experiments/forest/forest_hud.gd" id="3"]
+
+[node name="ForestTrail" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="ViewportBox" type="SubViewportContainer" parent="."]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+stretch_shrink = 2
+
+[node name="Viewport" type="SubViewport" parent="ViewportBox"]
+handle_input_locally = false
+own_world_3d = true
+size = Vector2i(512, 288)
+render_target_update_mode = 2
+
+[node name="Forest" type="Node3D" parent="ViewportBox/Viewport"]
+script = ExtResource("2")
+
+[node name="HUD" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("3")

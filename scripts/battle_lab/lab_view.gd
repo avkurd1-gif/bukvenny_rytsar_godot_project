@@ -1,26 +1,42 @@
 extends Control
 
 signal start_requested(enemy: int, difficulty: int, pattern: String, sequence: bool, immortal: bool, hitboxes: bool, debug: bool, mode: int)
+signal inkling_requested
+signal webweaver_requested
+signal putanik_requested
+signal slovozhor_requested(stage: int)
 signal answered(letter: String)
 signal power_changed(enabled: bool)
 signal action_requested
 signal restart_requested
 signal next_requested
+signal boss_requested(stage: int)
+signal forest_requested
 signal menu_requested
 signal quit_requested
 
 const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
 const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
+const WordLine := preload("res://scripts/battle_lab/lab_word_line.gd")
 const GOLD := Color("#ffd487")
 const PALE := Color("#d1d9ed")
 const RED := Color("#f3a5b1")
+const INKLING_INDEX := 0
+const WEBWEAVER_INDEX := 2
+const PUTANIK_INDEX := 3
+const SLOVOZHOR_INDEX := 4
+const BATTLE_TEMPOS := [.65, .80, 1.0, 1.15, 1.30]
 
 var arena: Arena
 var banner: Banner
 var menu: VBoxContainer
 var battle: VBoxContainer
 var enemy_pick: OptionButton
+var tempo_pick: OptionButton
 var mode_pick: OptionButton
+var boss_phase_pick: OptionButton
+var _boss_phase_label: Label
+var slovozhor_phase_pick: OptionButton
 var pattern_pick: OptionButton
 var difficulty_pick: OptionButton
 var immortal_toggle: CheckButton
@@ -31,7 +47,7 @@ var opponent: Label
 var hp: Label
 var light: Label
 var debug_text: Label
-var prompt: Label
+var prompt: WordLine
 var letters: HFlowContainer
 var feedback: Label
 var word_box: VBoxContainer
@@ -42,14 +58,24 @@ var advance: Button
 var next: Button
 var _config: Dictionary
 var _menu_guide: Label
+var _forest_button: Button
 var _inputs: Dictionary = {}
 var _fingers: Dictionary = {}
 var _center: CenterContainer
 var _veil: ColorRect
+var _mode_label: Label
+var _pattern_label: Label
+var _difficulty_label: Label
+var _slovozhor_phase_label: Label
+var _cheats: HFlowContainer
+var _show_archive := false
+var _middle: Control
+var _arena_height := 192.0
 
 
-func build(config: Dictionary) -> void:
+func build(config: Dictionary, show_archive: bool) -> void:
 	_config = config
+	_show_archive = show_archive
 	theme = _theme()
 	var background := ColorRect.new()
 	background.color = Color("#101321")
@@ -95,47 +121,136 @@ func _build_menu() -> void:
 	var title := _label(menu, "Battle Lab", 27)
 	title.add_theme_color_override("font_color", GOLD)
 	_label(menu, "Буквенный рыцарь · испытание боевой системы", 16)
-	enemy_pick = _picker(menu, "Противник", ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку"])
+	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"], "Чернилоплёт — библиотека",
+		"Путаник — подземная мастерская", _config["slovozhor"]["name"]]
+	if _show_archive:
+		encounters = ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]]
+	enemy_pick = _picker(menu, "Противник", encounters)
+	var tempo_labels: Array[String] = []
+	for speed: float in BATTLE_TEMPOS:
+		tempo_labels.append("%d%%" % roundi(speed * 100.0))
+	tempo_pick = _picker(menu, "Скорость боя", tempo_labels)
+	tempo_pick.select(BATTLE_TEMPOS.find(1.0))
+	immortal_toggle = _check(menu, "Режим бога")
 	mode_pick = _picker(menu, "Режим", ["A · Классический бой", "B · Охота за буквами", "C · Тактическое слово (позже)"])
+	_mode_label = menu.get_child(mode_pick.get_index() - 1)
 	mode_pick.set_item_disabled(2, true)
+	boss_phase_pick = _phase_picker(_config["boss"]["phases"])
+	_boss_phase_label = menu.get_child(boss_phase_pick.get_index() - 1)
+	slovozhor_phase_pick = _phase_picker(_config["slovozhor"]["phases"])
+	_slovozhor_phase_label = menu.get_child(slovozhor_phase_pick.get_index() - 1)
 	pattern_pick = _picker(menu, "Паттерн", [])
+	_pattern_label = menu.get_child(pattern_pick.get_index() - 1)
 	var difficulty_names: Array[String] = []
 	for difficulty: Dictionary in _config["difficulties"]:
 		difficulty_names.append(difficulty["name"])
 	difficulty_pick = _picker(menu, "Сложность", difficulty_names)
+	_difficulty_label = menu.get_child(difficulty_pick.get_index() - 1)
 	difficulty_pick.select(1)
-	var cheats := HFlowContainer.new()
-	menu.add_child(cheats)
-	immortal_toggle = _check(cheats, "Бессмертие")
-	hitbox_toggle = _check(cheats, "Хитбоксы")
-	debug_toggle = _check(cheats, "Отладка")
+	_cheats = HFlowContainer.new()
+	menu.add_child(_cheats)
+	hitbox_toggle = _check(_cheats, "Хитбоксы")
+	debug_toggle = _check(_cheats, "Отладка")
 	_menu_guide = _label(menu, "", 14)
 	var actions := HFlowContainer.new()
 	menu.add_child(actions)
 	_button(actions, "Начать бой", _start, true)
+	_forest_button = _button(actions, "Тёмный лес", forest_requested.emit)
+	if OS.has_feature("web"):
+		_button(actions, "Полный экран", _toggle_fullscreen)
 	_button(actions, "Закрыть лабораторию", quit_requested.emit)
 	enemy_pick.item_selected.connect(_patterns_for)
 	_patterns_for(0)
+
+
+func _phase_picker(phases: Array) -> OptionButton:
+	var choices: Array[String] = ["Полный бой"]
+	for phase: Dictionary in phases:
+		choices.append(phase["name"])
+	return _picker(menu, "Этап сражения", choices)
+
+
+func battle_tempo() -> float:
+	return BATTLE_TEMPOS[tempo_pick.selected]
 
 
 func _patterns_for(index: int) -> void:
 	pattern_pick.clear()
 	pattern_pick.add_item("По очереди")
 	pattern_pick.set_item_metadata(0, "")
-	var sequential: bool = index == _config["enemies"].size()
+	var boss := index == _boss_index()
+	_forest_button.visible = boss
+	var slovozhor := not _show_archive and index == SLOVOZHOR_INDEX
+	var sequential: bool = _show_archive and index == _config["enemies"].size()
+	var options_visible := _show_archive and not boss
+	boss_phase_pick.visible = boss
+	_boss_phase_label.visible = boss
+	slovozhor_phase_pick.visible = slovozhor
+	_slovozhor_phase_label.visible = slovozhor
+	mode_pick.visible = _show_archive and not boss
+	_mode_label.visible = mode_pick.visible
+	for control: Control in [pattern_pick, _pattern_label, difficulty_pick, _difficulty_label, _cheats]:
+		control.visible = options_visible
 	pattern_pick.disabled = sequential
-	if not sequential:
+	if options_visible and not sequential:
 		for key: String in _config["enemies"][index]["patterns"]:
-			pattern_pick.add_item(_config["patterns"][key]["name"])
-			pattern_pick.set_item_metadata(pattern_pick.item_count - 1, key)
+			_add_pattern(key, _config["patterns"][key]["name"])
 	pattern_pick.select(0)
-	_menu_guide.text = "От №1 к №3. Каждый противник использует свои атаки." if sequential else _config["enemies"][index]["role"]
+	if boss:
+		_menu_guide.text = "Следи за пузырьками и тенью щупальца."
+	elif _show_archive:
+		_menu_guide.text = "От №1 к №3. Каждый противник использует свои атаки." if sequential else _config["enemies"][index]["role"]
+	elif index == WEBWEAVER_INDEX:
+		_menu_guide.text = "Уклоняйся от светящихся нитей и бей в глаз золотым клинком."
+	elif index == PUTANIK_INDEX:
+		_menu_guide.text = "Выходи из печатей и ищи проходы между чернильными строками."
+	elif slovozhor:
+		_menu_guide.text = "Верни буквы, похищенные Словожором."
+	else:
+		_menu_guide.text = "Один Кляксёныш. Три фазы по четыре словарных слова."
+
+
+func _add_pattern(key: String, title: String) -> void:
+	pattern_pick.add_item(title)
+	pattern_pick.set_item_metadata(pattern_pick.item_count - 1, key)
+
+
+func _boss_index() -> int:
+	return enemy_pick.item_count - 1 if _show_archive else 1
+
+
+func select_boss() -> void:
+	select_encounter(_boss_index())
+
+
+func select_slovozhor() -> void:
+	select_encounter(SLOVOZHOR_INDEX)
+
+
+func select_encounter(index: int) -> void:
+	enemy_pick.select(index)
+	_patterns_for(index)
 
 
 func _start() -> void:
+	if not _show_archive and enemy_pick.selected != _boss_index():
+		match enemy_pick.selected:
+			WEBWEAVER_INDEX:
+				webweaver_requested.emit()
+			PUTANIK_INDEX:
+				putanik_requested.emit()
+			SLOVOZHOR_INDEX:
+				slovozhor_requested.emit(slovozhor_phase_pick.selected - 1)
+			_:
+				inkling_requested.emit()
+		return
+	var forced := String(pattern_pick.get_item_metadata(pattern_pick.selected))
+	if enemy_pick.selected == _boss_index():
+		boss_requested.emit(boss_phase_pick.selected - 1)
+		return
 	var sequential: bool = enemy_pick.selected == _config["enemies"].size()
 	start_requested.emit(0 if sequential else enemy_pick.selected, difficulty_pick.selected,
-		String(pattern_pick.get_item_metadata(pattern_pick.selected)), sequential, immortal_toggle.button_pressed,
+		forced, sequential, immortal_toggle.button_pressed,
 		hitbox_toggle.button_pressed, debug_toggle.button_pressed, mode_pick.selected)
 
 
@@ -149,18 +264,21 @@ func _build_battle() -> void:
 	banner = Banner.new()
 	banner.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	banner.custom_minimum_size.y = 142
+	banner.clip_contents = true
 	battle.add_child(banner)
 	status = _label(battle, "", 15)
 	status.custom_minimum_size.y = 22
-	var middle := Control.new()
-	middle.custom_minimum_size.y = maxf(192, float(_config["arena"]["height"]) + 8.0)
-	battle.add_child(middle)
+	_middle = Control.new()
+	_arena_height = maxf(192, float(_config["arena"]["height"]) + 8.0)
+	_middle.custom_minimum_size.y = _arena_height
+	battle.add_child(_middle)
 	word_box = VBoxContainer.new()
 	word_box.add_theme_constant_override("separation", 8)
-	middle.add_child(word_box)
+	_middle.add_child(word_box)
 	word_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	prompt = _label(word_box, "", 31)
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt = WordLine.new()
+	prompt.add_theme_font_size_override("normal_font_size", 31)
+	word_box.add_child(prompt)
 	letters = HFlowContainer.new()
 	letters.alignment = FlowContainer.ALIGNMENT_CENTER
 	word_box.add_child(letters)
@@ -172,7 +290,7 @@ func _build_battle() -> void:
 	arena = Arena.new()
 	arena.clip_contents = true
 	arena.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	middle.add_child(arena)
+	_middle.add_child(arena)
 	arena.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var vitals := HFlowContainer.new()
 	vitals.add_theme_constant_override("h_separation", 16)
@@ -218,6 +336,7 @@ func show_battle(show_debug: bool) -> void:
 	debug_text.visible = show_debug
 	show_word_box()
 	next.hide()
+	_middle.custom_minimum_size.y = _arena_height
 
 
 func show_word_box() -> void:
@@ -234,8 +353,7 @@ func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
 	_veil.hide()
 	show_word_box()
 	status.text = "Восстанови слово"
-	prompt.text = data["word"]
-	prompt.modulate = Color.WHITE
+	prompt.display(data["word"], PALE)
 	feedback.text = "Выбери пропущенную букву."
 	advance.hide()
 	power.show()
@@ -257,14 +375,13 @@ func transition(progress: float) -> void:
 	_veil.modulate.a = sin(clampf(progress, 0.0, 1.0) * PI) * .97
 
 
-func reveal(word: String, correct: bool, powered: bool) -> void:
+func reveal(task: Dictionary, correct: bool, powered: bool) -> void:
 	show_word_box()
 	advance.hide()
 	letters.hide()
 	power.hide()
-	prompt.text = word
-	prompt.modulate = GOLD if correct else RED
-	feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Правильное написание"
+	prompt.restore_word(task)
+	feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Верная буква — %s" % task["answers"][0]
 	status.text = "Удар рыцаря" if correct else "Готовься защищаться"
 
 
@@ -288,8 +405,7 @@ func hunt_question(data: Dictionary) -> void:
 func outcome(title: String, detail: String, can_advance: bool) -> void:
 	show_word_box()
 	status.text = ""
-	prompt.text = title
-	prompt.modulate = GOLD if title == "Победа" else RED
+	prompt.display(title, RED if title == "Поражение" else GOLD)
 	letters.hide()
 	power.hide()
 	feedback.text = detail
@@ -333,22 +449,29 @@ func _held(key: String) -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if controls == null or not controls.is_visible_in_tree():
+	if controls == null:
+		return
+	if not controls.is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
-		if _fingers.has(event.index):
-			_fingers.erase(event.index)
-			get_viewport().set_input_as_handled()
-		if event.pressed and _set_finger(event.index, event.position):
-			get_viewport().set_input_as_handled()
+		_handle_direction_press(event.index, event.position, event.pressed)
 	elif event is InputEventScreenDrag and _fingers.has(event.index):
 		_set_finger(event.index, event.position)
 		get_viewport().set_input_as_handled()
 
 
+func _handle_direction_press(pointer: int, point: Vector2, pressed: bool) -> void:
+	var tracked := _fingers.erase(pointer)
+	if pressed:
+		tracked = _set_finger(pointer, point) or tracked
+	if tracked:
+		get_viewport().set_input_as_handled()
+
+
 func _set_finger(index: int, point: Vector2) -> bool:
 	for key: String in _inputs:
-		if _inputs[key].get_global_rect().has_point(point):
+		var button: Button = _inputs[key]
+		if button.is_visible_in_tree() and button.get_global_rect().has_point(point):
 			_fingers[index] = key
 			return true
 	if _fingers.has(index):
@@ -365,6 +488,12 @@ func _reflow() -> void:
 	var width := minf(610, maxf(340, size.x - 36))
 	menu.custom_minimum_size.x = width
 	battle.custom_minimum_size.x = width
+
+
+func _toggle_fullscreen() -> void:
+	var browser := JavaScriptBridge.get_interface("window")
+	if browser != null and browser.battleLabToggleFullscreen != null:
+		browser.battleLabToggleFullscreen()
 
 
 func _label(parent: Control, text: String, font_size: int) -> Label:

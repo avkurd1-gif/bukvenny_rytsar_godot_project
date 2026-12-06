@@ -11,6 +11,7 @@ const Klyaksa := preload("res://scripts/battle_lab/klyaksa_duel.gd")
 const Forest := preload("res://scripts/experiments/forest/forest_trail.gd")
 const FOREST_TRAIL := preload("res://scenes/experiments/ForestTrail.tscn")
 const KLYAKSA_DUEL := preload("res://scenes/experiments/KlyaksaDuel.tscn")
+const KLYAKSA_DIORAMA := preload("res://scenes/experiments/KlyaksaDiorama.tscn")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
 const PUTANIK_DUEL := preload("res://scenes/experiments/PutanikDuel.tscn")
@@ -89,6 +90,7 @@ func _ready() -> void:
 	view.putanik_requested.connect(start_putanik)
 	view.slovozhor_requested.connect(start_slovozhor)
 	view.boss_requested.connect(start_boss)
+	view.diorama_requested.connect(start_diorama)
 	view.forest_requested.connect(start_forest)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
@@ -108,6 +110,9 @@ func _ready() -> void:
 	if args.has("--battle-lab-forest"):
 		view.select_boss()
 		start_forest()
+	elif args.has("--battle-lab-diorama"):
+		view.select_boss()
+		start_diorama()
 
 
 func _fit_window() -> void:
@@ -217,6 +222,10 @@ func restart_enemy() -> void:
 
 func start_boss(stage := -1) -> void:
 	_open_duel(KLYAKSA_DUEL, stage)
+
+
+func start_diorama(stage := -1) -> void:
+	_open_duel(KLYAKSA_DIORAMA, stage)
 
 
 func start_forest() -> void:

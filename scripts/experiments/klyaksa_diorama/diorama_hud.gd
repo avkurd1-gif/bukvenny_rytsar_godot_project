@@ -1,0 +1,39 @@
+extends "res://scripts/battle_lab/inkling_hud.gd"
+
+var _boss_health: Label
+var _boss_meter: ProgressBar
+
+
+func build() -> void:
+	super.build()
+	_phase.position = Vector2(254, 29)
+	_phase.size = Vector2(438, 27)
+	_phase.add_theme_font_size_override("font_size", 16)
+	_phase.modulate = Color("#d3bd9e")
+	_progress.position = Vector2(675, 38)
+	_progress.size = Vector2(171, 21)
+	_progress.add_theme_font_size_override("font_size", 14)
+	_boss_health = _label("Клякса", 17, PALE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_place(_boss_health, Rect2(672, 6, 174, 23))
+	_boss_meter = ProgressBar.new()
+	_boss_meter.show_percentage = false
+	_boss_meter.add_theme_stylebox_override("background", _plate(Color("#372943"), Color.TRANSPARENT))
+	_boss_meter.add_theme_stylebox_override("fill", _plate(Color("#af63c4"), Color.TRANSPARENT))
+	_place(_boss_meter, Rect2(698, 31, 148, 5))
+
+	var title := _label("ЧЁРНОЕ ОЗЕРО", 20, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	_place(title, Rect2(270, 5, 408, 26))
+	var border := Panel.new()
+	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color.TRANSPARENT
+	frame.border_color = Color("#c398618e")
+	frame.set_border_width_all(1)
+	border.add_theme_stylebox_override("panel", frame)
+	_place(border, Rect2(4, 3, 1016, 570))
+
+
+func show_boss_health(health: int, maximum: int) -> void:
+	_boss_health.text = "Клякса   %d / %d" % [health, maximum]
+	_boss_meter.max_value = maximum
+	_boss_meter.value = health

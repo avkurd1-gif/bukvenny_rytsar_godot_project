@@ -11,6 +11,7 @@ signal action_requested
 signal restart_requested
 signal next_requested
 signal boss_requested(stage: int)
+signal diorama_requested(stage: int)
 signal forest_requested
 signal menu_requested
 signal quit_requested
@@ -59,6 +60,7 @@ var next: Button
 var _config: Dictionary
 var _menu_guide: Label
 var _forest_button: Button
+var _diorama_button: Button
 var _inputs: Dictionary = {}
 var _fingers: Dictionary = {}
 var _center: CenterContainer
@@ -155,6 +157,7 @@ func _build_menu() -> void:
 	var actions := HFlowContainer.new()
 	menu.add_child(actions)
 	_button(actions, "Начать бой", _start, true)
+	_diorama_button = _button(actions, "Бой в диораме", func() -> void: diorama_requested.emit(boss_phase_pick.selected - 1))
 	_forest_button = _button(actions, "Тёмный лес", forest_requested.emit)
 	if OS.has_feature("web"):
 		_button(actions, "Полный экран", _toggle_fullscreen)
@@ -179,6 +182,7 @@ func _patterns_for(index: int) -> void:
 	pattern_pick.add_item("По очереди")
 	pattern_pick.set_item_metadata(0, "")
 	var boss := index == _boss_index()
+	_diorama_button.visible = boss
 	_forest_button.visible = boss
 	var slovozhor := not _show_archive and index == SLOVOZHOR_INDEX
 	var sequential: bool = _show_archive and index == _config["enemies"].size()

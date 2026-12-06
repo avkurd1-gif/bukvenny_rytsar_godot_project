@@ -1,0 +1,74 @@
+extends Node3D
+
+const Arena := preload("res://scripts/battle_lab/klyaksa_arena.gd")
+const ATLAS := preload("res://assets/exploration/brod_walk_v12/knight.png")
+const GROUND_SCALE := .023
+
+@onready var camera: Camera3D = $Camera
+@onready var knight: Sprite3D = $Knight
+@onready var klyaksa: Sprite3D = $Klyaksa
+@onready var actor = $Klyaksa/SpriteViewport/Actor
+@onready var effects = $Effects
+@onready var focus: ShaderMaterial = $Camera/DepthAtmosphere.material_override
+
+var _knight_frame := AtlasTexture.new()
+var _facing := 2
+var _step_time := 0.0
+var _idle_time := 0.0
+
+
+func _ready() -> void:
+	camera.look_at(Vector3(0, 1.2, -1.45))
+	_knight_frame.atlas = ATLAS
+	_knight_frame.filter_clip = true
+	knight.texture = _knight_frame
+	klyaksa.texture = $Klyaksa/SpriteViewport.get_texture()
+
+
+func to_water(point: Vector2, bounds: Rect2) -> Vector3:
+	var centered := (point - bounds.get_center()) * GROUND_SCALE
+	return Vector3(centered.x, 0, centered.y)
+
+
+func sync(arena: Arena, delta: float) -> void:
+	var feet := to_water(arena.knight.position, arena.bounds)
+	knight.position = feet + Vector3.UP * (58.0 * knight.pixel_size)
+	focus.set_shader_parameter("focus_position", feet)
+	_animate_knight(arena, delta)
+	actor.clock = arena._clock
+	actor.stage = arena.boss.stage
+	actor.transition = arena.transition
+	actor.flare = arena.flare
+	actor.defeat = arena.defeat_progress
+	actor.attack_age = INF
+	if not arena.hazards.areas.is_empty():
+		actor.attack_age = arena.elapsed - float(arena.hazards.areas.back()["start"])
+	var warning := arena._next_attack()
+	if actor.attack_age >= Arena.Art.RECOVERY_TIME and not warning.is_empty():
+		actor.attack_age = arena.elapsed - float(warning["at"])
+	actor.queue_redraw()
+	effects.animate(self, arena, feet, warning, GROUND_SCALE)
+
+
+func _animate_knight(arena: Arena, delta: float) -> void:
+	var moving := arena.walk.length_squared() > .01
+	if arena.transition >= 0.0 or arena.spell_progress >= 0.0:
+		_facing = 2
+	elif moving:
+		var direction := arena.walk
+		if absf(direction.x) >= absf(direction.y):
+			_facing = 3 if direction.x > 0 else 1
+		else:
+			_facing = 0 if direction.y > 0 else 2
+	if moving:
+		_step_time += delta
+		_idle_time = 0.0
+	else:
+		_step_time = 0.0
+		_idle_time += delta
+	var frame := floori(_step_time * 17.0 if moving else _idle_time * 5.88) % 13
+	var row := _facing if moving else _facing + 4
+	_knight_frame.region = Rect2(frame * 128, row * 128, 128, 128)
+	var charge := maxf(0.0, sin(arena.spell_progress * PI)) if arena.spell_progress >= 0.0 else 0.0
+	knight.rotation.z = -charge * .09
+	knight.modulate = Color("#dce8ff").lerp(Color("#ffd588"), charge * .67).lerp(Color("#f68abe"), arena.hurt * .76)

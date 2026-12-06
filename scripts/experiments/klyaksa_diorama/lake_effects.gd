@@ -1,0 +1,215 @@
+extends MeshInstance3D
+
+const Arena := preload("res://scripts/battle_lab/klyaksa_arena.gd")
+const Hazards := preload("res://scripts/battle_lab/lab_hazards.gd")
+const INK := Color("#1a0a2a")
+const LILAC := Color("#bd6edf")
+const GOLD := Color("#ffd178")
+const WATER := Color("#8bb8ec")
+const GROUND := .025
+
+var _mesh := ImmediateMesh.new()
+
+
+func _ready() -> void:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://scripts/experiments/klyaksa_diorama/lake_effects.gdshader")
+	material_override = material
+	mesh = _mesh
+
+
+func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_mesh.clear_surfaces()
+	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	_disc(feet, .40, Color("#070f1bc4"))
+	_disc(Vector3(0, 0, -4.1), 1.53, Color("#1b092ecc"), .57)
+
+	var clock := arena._clock
+	var wake := fposmod(clock * 2.7, 1.0)
+	if not arena.walk.is_zero_approx():
+		_ring(feet + Vector3(-arena.walk.x, 0, -arena.walk.y) * wake * .52,
+			.19 + wake * .36, .014, Color(WATER, (1.0 - wake) * .60))
+	if not cue.is_empty():
+		var warning_time := arena._warning_time(cue)
+		var progress := clampf(1.0 - (float(cue["at"]) - arena.elapsed) / warning_time, 0, 1)
+		_attack(world, arena, cue, progress, true, ground_scale)
+	for impact: Dictionary in arena.hazards.areas:
+		var progress := clampf(inverse_lerp(float(impact["start"]), float(impact["end"]), arena.elapsed), 0, 1)
+		_attack(world, arena, impact, progress, false, ground_scale)
+	for drop: Dictionary in arena.bullets:
+		var point: Vector3 = world.to_water(drop["position"], arena.bounds)
+		var velocity: Vector2 = drop["velocity"]
+		var radius := float(drop["radius"]) * ground_scale
+		_disc(point, radius, Color("#10092392"))
+		_droplet(point + Vector3.UP * (.19 + .12 * sin(clock * 7.0 + point.x)), Vector3(velocity.x, .6, velocity.y).normalized(), radius, 1.0)
+	if arena.transition >= 0.0 or arena.defeat_progress > 0.0:
+		var drift := arena.transition if arena.transition >= 0.0 else arena.defeat_progress
+		_ring(Vector3(0, 0, -4.10), 1.0 + drift * 2.2, .034, Color(LILAC, sin(drift * PI) * .67))
+	if arena.spell_progress >= 0.0:
+		_strike(feet, arena.spell_progress)
+	_mesh.surface_end()
+
+
+func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: bool, ground_scale: float) -> void:
+	var clock := arena._clock
+	var potency := lerpf(.53, 1.0, progress) if warning else 1.0 - smoothstep(.46, 1.0, progress)
+	if cue["swing"] == "lane":
+		var lane := Hazards.box(cue["box"], arena.bounds)
+		var vertical: bool = cue["axis"] == "v"
+		var direction := Vector2.DOWN if vertical else Vector2.RIGHT
+		if cue.get("side", -1) == 1:
+			direction = -direction
+		var length := absf(lane.size.dot(direction))
+		var radius := absf(lane.size.dot(direction.orthogonal())) * ground_scale * .50
+		var from: Vector3 = world.to_water(lane.get_center() - direction * length * .48, arena.bounds)
+		var to: Vector3 = world.to_water(lane.get_center() + direction * length * .48, arena.bounds)
+		var count := maxi(3, ceili(length / 69.0))
+		for beat: int in count:
+			_bubbles(from.lerp(to, (beat + .5) / count), radius * .83, clock + beat * .35, potency)
+		if not warning:
+			_tentacle(from, to, radius * .52, sin(progress * PI) * .83 + .15, potency, 1.0 if vertical else -1.0)
+		return
+
+	var point: Vector3 = world.to_water(cue["center"], arena.bounds)
+	var radius := float(cue["area_radius"]) * ground_scale
+	var overhead: bool = cue["swing"] == "overhead"
+	var side := float(cue.get("side", -1.0))
+	if overhead:
+		_disc(point, radius, Color("#130b20", potency * .78))
+		_ring(point, radius * (.91 + .05 * sin(clock * 6.0)), .019, Color(LILAC, potency * .69))
+		var root := Vector3(3.1 * side, 0, -4.35)
+		if warning:
+			var stretch := smoothstep(.23, .95, progress)
+			if stretch > .03:
+				_tentacle(root, root.lerp(point, stretch), .30, (1.2 + stretch * 2.5) * (1.0 - .64 * smoothstep(.84, 1.0, progress)),
+					potency, side, 1.0 - smoothstep(.88, 1.0, progress))
+		else:
+			_tentacle(root, point.lerp(root, smoothstep(.16, 1.0, progress) * .87), .31, .78 + progress * 1.8, potency, side)
+	else:
+		_bubbles(point, radius, clock, potency)
+		if not warning:
+			var reach := smoothstep(.0, .22, progress) * (1.0 - smoothstep(.45, 1.0, progress))
+			_tentacle(point, point + Vector3(.59 * side, reach * 2.38, -.34) * reach, radius * .48, reach * .28, potency, side)
+	if not warning:
+		_splash(point, radius, progress, potency)
+
+
+func _bubbles(at: Vector3, radius: float, clock: float, opacity: float) -> void:
+	for i: int in 5:
+		var fraction := fposmod(clock * (1.39 + .13 * i) + i * .25, 1.0)
+		var angle := i * 2.399 + floorf(clock * 1.39 + i) * .37
+		var point := at + Vector3(cos(angle), 0, sin(angle)) * radius * (.18 + .47 * (i % 3) / 2.0)
+		var bubble := (.045 + fraction * .13) * (1.0 + .30 * sin(i * 1.2))
+		_ring(point, bubble, .026, Color(WATER, (1.0 - fraction) * opacity * .94))
+		if fraction < .42:
+			_droplet(point + Vector3.UP * (.037 + fraction * .29), Vector3.UP, bubble * .73, opacity * .72)
+	_ring(at, radius * (.46 + fposmod(clock * .98, 1.0) * .50), .020, Color(LILAC, opacity * .42))
+
+
+func _splash(at: Vector3, radius: float, age: float, fade: float) -> void:
+	_ring(at, radius * (.25 + age * 1.18), .027, Color(WATER, fade * .70))
+	for i: int in 9:
+		var angle := TAU * i / 9.0 + .28
+		var axis := Vector3(cos(angle), 0, sin(angle))
+		var lift := sin(age * PI) * (.43 + .30 * sin(i * 2.16))
+		var point := at + axis * (age * radius * (1.30 + .36 * sin(i))) + Vector3.UP * lift
+		_droplet(point, (axis * .67 + Vector3.UP).normalized(), maxf(.04, radius * .13 * fade), fade)
+
+
+func _tentacle(from: Vector3, to: Vector3, width: float, crest: float, fade: float, side: float, raised_tip := 0.0) -> void:
+	if fade < .015 or (from.distance_squared_to(to) < .001 and crest < .02):
+		return
+	var previous := PackedVector3Array()
+	for section: int in range(19):
+		var t := section / 18.0
+		var angle := PI * t
+		var point := from.lerp(to, t) + Vector3.UP * (pow(sin(angle), .85) * crest + raised_tip * t * 1.25)
+		point.x += sin(angle * 1.42) * side * .48
+		var tangent := (to - from + Vector3.UP * (crest * cos(angle) * PI + raised_tip)).normalized()
+		var right := tangent.cross(Vector3.FORWARD if absf(tangent.y) > .89 else Vector3.UP).normalized()
+		var up := tangent.cross(right)
+		var radius := width * maxf(.06, pow(1.0 - t, .72))
+		var rim := PackedVector3Array()
+		for edge: int in 7:
+			var rotation := TAU * edge / 7.0
+			rim.append(point + (right * cos(rotation) + up * sin(rotation)) * radius)
+		if not previous.is_empty():
+			for edge: int in 7:
+				var next := (edge + 1) % 7
+				var sheen := pow(maxf(0.0, sin(TAU * edge / 7.0 + .62)), 3.5)
+				var tint := INK.lerp(LILAC, .12 + sheen * .69)
+				tint.a = fade
+				_triangle(previous[edge], rim[edge], rim[next], tint)
+				_triangle(previous[edge], rim[next], previous[next], tint)
+		previous = rim
+
+
+func _strike(at: Vector3, age: float) -> void:
+	var target := Vector3(0, 1.08, -4.10)
+	var from := at + Vector3(.45, .98, -.12)
+	if age < .33:
+		var wave := age / .33
+		var forward := from.direction_to(target)
+		for i: int in 14:
+			var beat := i / 13.0
+			var rotation := -.7 + beat * (1.2 + wave * 2.8)
+			var edge := from + forward.rotated(Vector3.UP, rotation) * (.44 + wave * .98)
+			_droplet(edge + Vector3.UP * sin(rotation) * .29, forward, .05 + wave * .058, wave)
+		return
+	if age < .74:
+		var travel := inverse_lerp(.33, .74, age)
+		var point := from.lerp(target, ease(travel, .83)) + Vector3.UP * sin(travel * PI) * .52
+		var axis := from.direction_to(target)
+		for i: int in 7:
+			_droplet(point - axis * i * .18, axis, .21 * (1.0 - i * .115), 1.0 - i * .12, GOLD)
+		return
+	var spread := clampf(inverse_lerp(.74, 1.0, age), 0.0, 1.0)
+	_ring(Vector3(0, 0, -4.1), .30 + spread * 2.4, .036, Color(GOLD, 1.0 - spread))
+	for i: int in 12:
+		var axis := Vector3(cos(i * 2.399), .34 + .50 * sin(i * 5.0), sin(i * 2.399)).normalized()
+		_droplet(target + axis * (.15 + spread * 1.40), axis, .11, 1.0 - spread, GOLD)
+
+
+func _droplet(at: Vector3, axis: Vector3, radius: float, opacity: float, color := LILAC) -> void:
+	var side := axis.cross(Vector3.BACK).normalized() * radius
+	if side.is_zero_approx():
+		side = Vector3.RIGHT * radius
+	var up := axis.cross(side).normalized() * radius
+	var nose := at + axis * radius * .69
+	var tail := at - axis * radius * 1.94
+	var middle := [at + side, at + up, at - side, at - up]
+	for index: int in 4:
+		var next := (index + 1) % 4
+		var tint := Color(INK.lerp(color, .44 if index > 1 else .87), opacity)
+		_triangle(nose, middle[index], middle[next], tint)
+		_triangle(tail, middle[next], middle[index], tint.darkened(.38))
+
+
+func _ring(at: Vector3, radius: float, width: float, color: Color) -> void:
+	for step: int in 32:
+		var a := _floor_vector(TAU * step / 32.0)
+		var b := _floor_vector(TAU * (step + 1) / 32.0)
+		var center := at + Vector3.UP * (GROUND + .015)
+		_triangle(center + a * radius, center + b * radius, center + a * (radius + width), color)
+		_triangle(center + a * (radius + width), center + b * radius, center + b * (radius + width), color)
+
+
+func _disc(at: Vector3, radius: float, color: Color, squash := 1.0) -> void:
+	var center := at + Vector3.UP * GROUND
+	for step: int in 24:
+		var a := _floor_vector(TAU * step / 24.0) * Vector3(radius, 0, radius * squash)
+		var b := _floor_vector(TAU * (step + 1) / 24.0) * Vector3(radius, 0, radius * squash)
+		_triangle(center, center + a, center + b, color)
+
+
+func _floor_vector(angle: float) -> Vector3:
+	return Vector3(cos(angle), 0, sin(angle))
+
+
+func _triangle(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+	_mesh.surface_set_color(color)
+	_mesh.surface_add_vertex(a)
+	_mesh.surface_add_vertex(b)
+	_mesh.surface_add_vertex(c)

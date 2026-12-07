@@ -1,5 +1,7 @@
 extends "res://scripts/battle_lab/inkling_hud.gd"
 
+signal camera_requested
+
 var _boss_health: Label
 var _boss_meter: ProgressBar
 
@@ -31,6 +33,9 @@ func build() -> void:
 	frame.set_border_width_all(1)
 	border.add_theme_stylebox_override("panel", frame)
 	_place(border, Rect2(4, 3, 1016, 570))
+	var camera_button := _button("Камера", 16)
+	_place(camera_button, Rect2(245, 10, 112, 43))
+	camera_button.pressed.connect(camera_requested.emit)
 
 
 func show_boss_health(health: int, maximum: int) -> void:

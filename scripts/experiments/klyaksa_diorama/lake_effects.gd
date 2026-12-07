@@ -2,8 +2,8 @@ extends MeshInstance3D
 
 const Arena := preload("res://scripts/battle_lab/klyaksa_arena.gd")
 const Hazards := preload("res://scripts/battle_lab/lab_hazards.gd")
-const INK := Color("#1a0a2a")
-const LILAC := Color("#bd6edf")
+const INK := Color("#1a172a")
+const LILAC := Color("#a28bb8")
 const GOLD := Color("#ffd178")
 const WATER := Color("#8bb8ec")
 const GROUND := .025
@@ -24,7 +24,7 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 	_mesh.clear_surfaces()
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	_disc(feet, .40, Color("#070f1bc4"))
-	_disc(Vector3(0, 0, -4.1), 1.53, Color("#1b092ecc"), .57)
+	_disc(Vector3(0, 0, -4.1), 1.48, Color("#0a0b1bb0"), .49)
 
 	var clock := arena._clock
 	var wake := fposmod(clock * 2.7, 1.0)

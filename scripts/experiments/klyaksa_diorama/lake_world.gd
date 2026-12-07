@@ -3,6 +3,8 @@ extends Node3D
 const Arena := preload("res://scripts/battle_lab/klyaksa_arena.gd")
 const ATLAS := preload("res://assets/exploration/brod_walk_v12/knight.png")
 const GROUND_SCALE := .023
+const BASE_FOV := 42.0
+const CAMERA_RUN := 18.05
 
 @onready var camera: Camera3D = $Camera
 @onready var knight: Sprite3D = $Knight
@@ -28,6 +30,23 @@ func _ready() -> void:
 func to_water(point: Vector2, bounds: Rect2) -> Vector3:
 	var centered := (point - bounds.get_center()) * GROUND_SCALE
 	return Vector3(centered.x, 0, centered.y)
+
+
+func set_framing(pitch: float, zoom: float, height: float, bounds: Rect2, margin: float) -> void:
+	var anchor := Vector3(0, height, -1.45)
+	var rise := tan(deg_to_rad(pitch)) * CAMERA_RUN
+	camera.look_at_from_position(anchor + Vector3(0, rise, CAMERA_RUN), anchor)
+	var aperture := tan(deg_to_rad(BASE_FOV * .5)) * 100.0 / zoom
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var field := bounds.grow(-margin)
+	for x: float in [field.position.x, field.end.x]:
+		for z: float in [field.position.y, field.end.y]:
+			var feet := to_water(Vector2(x, z), bounds)
+			var edge := camera.to_local(feet)
+			var limit := absf(edge.x) + .54
+			aperture = maxf(aperture, limit / (-edge.z * aspect * .985))
+			aperture = maxf(aperture, absf(edge.y) / (-edge.z * .88))
+	camera.fov = rad_to_deg(2.0 * atan(aperture))
 
 
 func sync(arena: Arena, delta: float) -> void:

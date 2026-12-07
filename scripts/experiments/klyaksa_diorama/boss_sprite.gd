@@ -1,6 +1,7 @@
 extends Control
 
 const Art := preload("res://scripts/battle_lab/lab_boss_art.gd")
+const PALETTE := preload("res://scripts/experiments/klyaksa_diorama/ink_sprite_palette.gdshader")
 
 var stage := 0
 var transition := -1.0
@@ -9,6 +10,12 @@ var defeat := 0.0
 var clock := 0.0
 var attack_age := INF
 var _art := Art.new()
+
+
+func _ready() -> void:
+	var pigment := ShaderMaterial.new()
+	pigment.shader = PALETTE
+	material = pigment
 
 
 func _draw() -> void:

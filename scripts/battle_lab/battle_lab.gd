@@ -8,6 +8,7 @@ const Boss := preload("res://scripts/battle_lab/lab_boss.gd")
 const Inkling := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Slovozhor := preload("res://scripts/battle_lab/slovozhor_duel.gd")
 const Klyaksa := preload("res://scripts/battle_lab/klyaksa_duel.gd")
+const Diorama := preload("res://scripts/experiments/klyaksa_diorama/diorama_duel.gd")
 const Forest := preload("res://scripts/experiments/forest/forest_trail.gd")
 const FOREST_TRAIL := preload("res://scenes/experiments/ForestTrail.tscn")
 const KLYAKSA_DUEL := preload("res://scenes/experiments/KlyaksaDuel.tscn")
@@ -91,6 +92,7 @@ func _ready() -> void:
 	view.slovozhor_requested.connect(start_slovozhor)
 	view.boss_requested.connect(start_boss)
 	view.diorama_requested.connect(start_diorama)
+	view.diorama_camera_requested.connect(start_diorama_camera)
 	view.forest_requested.connect(start_forest)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
@@ -112,7 +114,7 @@ func _ready() -> void:
 		start_forest()
 	elif args.has("--battle-lab-diorama"):
 		view.select_boss()
-		start_diorama()
+		start_diorama_camera()
 
 
 func _fit_window() -> void:
@@ -158,13 +160,15 @@ func start_slovozhor(stage := -1) -> void:
 	_fit_window()
 
 
-func _open_duel(scene: PackedScene, stage := -1) -> void:
+func _open_duel(scene: PackedScene, stage := -1, open_camera := false) -> void:
 	open_menu()
 	view.hide()
 	inkling = scene.instantiate()
 	if inkling is Klyaksa:
 		inkling.practice_phase = stage
 		inkling.battle_tempo = view.battle_tempo()
+	if inkling is Diorama:
+		inkling.open_camera_first = open_camera
 	inkling.immortal = view.immortal_toggle.button_pressed
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)
@@ -226,6 +230,10 @@ func start_boss(stage := -1) -> void:
 
 func start_diorama(stage := -1) -> void:
 	_open_duel(KLYAKSA_DIORAMA, stage)
+
+
+func start_diorama_camera(stage := -1) -> void:
+	_open_duel(KLYAKSA_DIORAMA, stage, true)
 
 
 func start_forest() -> void:

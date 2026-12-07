@@ -27,6 +27,10 @@ func _draw() -> void:
 	pass
 
 
+func set_camera(pitch: float, zoom: float, height: float) -> void:
+	lake.set_framing(pitch, zoom, height, bounds, knight.radius)
+
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	scale = Vector2.ONE

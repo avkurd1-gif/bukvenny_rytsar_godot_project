@@ -1,5 +1,6 @@
 extends Node3D
 
+const SwordPose := preload("res://scripts/experiments/diorama/sword_pose.gd")
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
 const Arena := preload("res://scripts/battle_lab/klyaksa_arena.gd")
 const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
@@ -18,6 +19,7 @@ const INK_CONTACT := preload("res://scripts/experiments/klyaksa_diorama/ink_cont
 @onready var water: ShaderMaterial = $Water.material_override
 
 var _knight_frame := AtlasTexture.new()
+var _sword := SwordPose.new()
 var _facing := 2
 var _step_time := 0.0
 var _idle_time := 0.0
@@ -69,7 +71,7 @@ func apply_view_settings(settings: Dictionary, bounds: Rect2, margin: float) -> 
 
 func sync(arena: Arena, delta: float) -> void:
 	var feet := to_water(arena.knight.position, arena.bounds)
-	knight.position = feet + Vector3.UP * ((KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * knight.pixel_size)
+	knight.position = feet + Vector3.UP * ((KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * .046)
 	focus.set_shader_parameter("focus_position", feet)
 	_animate_knight(arena, delta)
 	actor.clock = arena._clock
@@ -87,6 +89,10 @@ func sync(arena: Arena, delta: float) -> void:
 		actor.attack_age = arena.elapsed - float(warning["at"])
 	actor.queue_redraw()
 	effects.animate(self, arena, feet, warning, GROUND_SCALE)
+
+
+func sword_release_at(feet: Vector3) -> Vector3:
+	return _sword.tip_at(feet, camera, .046, SwordPose.RELEASE)
 
 
 func _animate_knight(arena: Arena, delta: float) -> void:
@@ -109,5 +115,5 @@ func _animate_knight(arena: Arena, delta: float) -> void:
 	var row := _facing if moving else _facing + 4
 	_knight_frame.region = Rect2(frame * KNIGHT_FRAME, row * KNIGHT_FRAME, KNIGHT_FRAME, KNIGHT_FRAME)
 	var charge := maxf(0.0, sin(arena.spell_progress * PI)) if arena.spell_progress >= 0.0 else 0.0
-	knight.rotation.z = -charge * .09
+	_sword.apply(knight, _knight_frame, .046, (KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * .046, arena.spell_progress)
 	knight.modulate = Color("#dce8ff").lerp(Color("#ffd588"), charge * .67).lerp(Color("#f68abe"), arena.hurt * .76)

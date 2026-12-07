@@ -1,11 +1,18 @@
 extends "res://scripts/battle_lab/inkling_arena.gd"
 
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
+const SwordPose := preload("res://scripts/experiments/diorama/sword_pose.gd")
+const Scenery := preload("res://scripts/experiments/brod_exit/exit_scenery.gd")
+const FOCUS := preload("res://scripts/experiments/diorama/tilt_shift.gdshader")
+const GRADE := preload("res://scripts/experiments/diorama/diorama_grade.gdshader")
 const Walk := preload("res://scripts/exploration_walk/brod_walk.gd")
 const VILLAGE := preload("res://scenes/exploration/TikhiyBrodWalk.tscn")
 const VIEW_SIZE := Vector2i(1024, 576)
-const WORLD_SCALE := 1.82
-const GROUND_SCALE := Vector2(.011, .024)
+const WORLD_SCALE := 1.30
+const GROUND_HEIGHT := .16
+const KNIGHT_PIXEL := .030
+const KNIGHT_HEIGHT := .840
+const GROUND_SCALE := Vector2(.011, .021)
 const CREATURE_FEET := Vector2(128, 143)
 const GROUND_CENTER := Vector3(.28, 0, Walk.EXIT_Z)
 
@@ -18,6 +25,9 @@ var _air: Node2D
 var _creature: Sprite3D
 var _creature_art: Node2D
 var _camera: Camera3D
+var _scenery: Scenery
+var _sword := SwordPose.new()
+var _walk_atlas: Texture2D
 var _walk_time := 0.0
 var _idle_time := 0.0
 
@@ -34,13 +44,24 @@ func _ready() -> void:
 	village.scale = Vector3.ONE * WORLD_SCALE
 	_world_view.add_child(village)
 	_camera = village.camera
-	village.atmosphere.set_shader_parameter("horizon_haze", .43)
-	village.atmosphere.set_shader_parameter("blur_scale", .80)
+	village.atmosphere.shader = FOCUS
+	village.grade.shader = GRADE
+	_scenery = Scenery.new()
+	village.add_child(_scenery)
+	_scenery.build(village)
+	village._make_puddle([.45, -21.9, 3.2, 1.85, false])
+	village._make_puddle([-2.8, -20.3, 2.8, 1.65, false])
+	for puddle: Node3D in village.get_node("Puddles").get_children():
+		if absf(puddle.position.z - GROUND_CENTER.z) < 6.0:
+			puddle.position.y = .138
+	_walk_atlas = village.hero.visual.texture
+	village.hero.visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	village.hero.visual.shaded = false
 	village.hero.visual.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 
 	var display := TextureRect.new()
 	display.texture = _world_view.get_texture()
+	display.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(display)
@@ -63,7 +84,7 @@ func _build_ground() -> void:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_field = MeshInstance3D.new()
 	_field.mesh = PlaneMesh.new()
-	_field.position = GROUND_CENTER + Vector3.UP * .105
+	_field.position = GROUND_CENTER + Vector3.UP * GROUND_HEIGHT
 	_field.material_override = material
 	_field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	village.add_child(_field)
@@ -79,7 +100,8 @@ func _build_creature() -> void:
 	_creature.texture = portrait.get_texture()
 	_creature.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	_creature.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	_creature.pixel_size = .0125
+	_creature.pixel_size = .016
+	_creature.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
 	village.add_child(_creature)
 
 
@@ -104,29 +126,70 @@ func reset_view(config: Dictionary) -> void:
 	_creature.position = _local_at(_enemy_feet()) + Vector3.UP * ((CREATURE_FEET.y - 96.0) * _creature.pixel_size)
 
 
-func set_intro_backdrop(on: bool) -> void:
-	village.hero.visual.visible = not on
-	_creature.visible = not on
-	_field.visible = not on
-
-
-func intro_backdrop() -> Texture2D:
-	return _world_view.get_texture()
-
-
 func apply_view_settings(values: Dictionary) -> float:
-	village.atmosphere.set_shader_parameter("fog_density", values["fog"] * .01)
-	village.grade.set_shader_parameter("brightness", values["brightness"] * .01)
+	var quality := int(values["quality"])
+	var density: float = [.69, .86, 1.0, 1.12][quality] * (float(values["render_scale"]) * .01)
+	_world_view.size = Vector2i(VIEW_SIZE * density)
+	_world_view.positional_shadow_atlas_size = [512, 1024, 2048][int(values["shadows"])]
+	village.reflection_view.size = Vector2i(448, 252) if quality > 1 else Vector2i(320, 180)
+	var focus := village.atmosphere
+	focus.set_shader_parameter("dof", values["dof"])
+	focus.set_shader_parameter("auto_focus", values["auto_focus"])
+	focus.set_shader_parameter("strength", values["dof_strength"] * .01)
+	focus.set_shader_parameter("focus_width", values["focus_width"])
+	focus.set_shader_parameter("near_blur", values["near_blur"] * .01)
+	focus.set_shader_parameter("far_blur", values["far_blur"] * .01)
+	focus.set_shader_parameter("falloff", values["focus_falloff"])
+	focus.set_shader_parameter("focus_tilt", deg_to_rad(values["focus_tilt"]))
+	focus.set_shader_parameter("fog_density", values["fog"] * .01)
+	focus.set_shader_parameter("ao", values["ao"] * .01)
+	focus.set_shader_parameter("taps", [4, 6, 8, 12][quality])
+	focus.set_shader_parameter("lantern_position", _scenery.lantern.global_position)
+	focus.set_shader_parameter("lantern_strength", values["warm"] * .01)
+	village.grade.set_shader_parameter("exposure", values["brightness"] * .01)
 	village.grade.set_shader_parameter("saturation", values["saturation"] * .01)
-	var anchor := village.to_global(GROUND_CENTER) + Vector3(0, values["height"], -.8)
-	var field := bounds.grow(-knight.radius)
+	village.grade.set_shader_parameter("image_contrast", values["contrast"] * .01)
+	village.grade.set_shader_parameter("bloom", values["bloom"] * .01)
+	_scenery.configure(values)
+	for puddle: Dictionary in village._waters:
+		var material: ShaderMaterial = puddle["material"]
+		material.set_shader_parameter("lantern_position", _scenery.lantern.global_position)
+		material.set_shader_parameter("reflection_strength", values["reflections"] * .01)
+		material.set_shader_parameter("lantern_energy", values["warm"] * .01)
+	return apply_camera_pose(values)
+
+
+func apply_camera_pose(values: Dictionary) -> float:
+	var center := village.to_global(GROUND_CENTER)
+	var anchor := center + Vector3(0, values["height"], -.20)
 	var corners := PackedVector3Array()
-	for x: float in [field.position.x, field.end.x]:
-		for z: float in [field.position.y, field.end.y]:
+	var full_field := bounds.grow(-knight.radius)
+	for x: float in [full_field.position.x, full_field.end.x]:
+		for z: float in [full_field.position.y, full_field.end.y]:
 			corners.append(village.to_global(_local_at(Vector2(x, z))))
 	var fov := Framing.apply(_camera, values, anchor, corners)
+	_configure_focus(center, corners)
 	village.align_water_reflection(anchor)
 	return fov
+
+
+func _configure_focus(center: Vector3, corners: PackedVector3Array) -> void:
+	var min_y := 1.0
+	var max_y := 0.0
+	var view_y := float(_world_view.size.y)
+	var toward_eye := _camera.global_position - center
+	toward_eye.y = 0.0
+	toward_eye = toward_eye.normalized()
+	var reach := 0.0
+	for corner: Vector3 in corners:
+		reach = maxf(reach, absf((corner - center).dot(toward_eye)))
+		for height: float in [0.0, 2.45]:
+			var screen_y := 1.0 - _camera.unproject_position(corner + Vector3.UP * height).y / view_y
+			min_y = minf(min_y, screen_y)
+			max_y = maxf(max_y, screen_y)
+	village.atmosphere.set_shader_parameter("focus_center", center + Vector3.UP * .84)
+	village.atmosphere.set_shader_parameter("field_reach", reach)
+	village.atmosphere.set_shader_parameter("focus_band", Vector2(min_y - .018, max_y + .018))
 
 
 func _process(delta: float) -> void:
@@ -135,6 +198,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or settings.is_empty():
 		return
 	_animate_knight(delta)
+	_scenery.animate(_local_at(_enemy_feet()), _clock, 1.0 - smoothstep(.10, .72, defeat_progress))
 	_creature_art.queue_redraw()
 	_ground.queue_redraw()
 	_air.queue_redraw()
@@ -147,7 +211,6 @@ func _draw() -> void:
 func _animate_knight(delta: float) -> void:
 	var hero := village.hero
 	hero.position = _local_at(knight.position)
-	village.atmosphere.set_shader_parameter("focus_position", hero.global_position)
 	var moving := walk.length_squared() > .01
 	if spell_progress >= 0.0:
 		hero.facing = 2
@@ -160,7 +223,7 @@ func _animate_knight(delta: float) -> void:
 	_idle_time = 0.0 if moving else _idle_time + delta
 	hero._set_frame(moving, floori(_walk_time * 17.0 if moving else _idle_time * 5.88) % hero.COLUMNS)
 	var charge := maxf(0.0, sin(spell_progress * PI)) if spell_progress >= 0.0 else 0.0
-	hero.visual.rotation.z = -charge * .09
+	_sword.apply(hero.visual, _walk_atlas, KNIGHT_PIXEL, KNIGHT_HEIGHT, spell_progress)
 	var pigment := Color.WHITE.lerp(Color("#ffd588"), charge * .67).lerp(Color("#f68abe"), hurt * .76)
 	if knight.invulnerability > 0.0 and floori(knight.invulnerability * 16.0) % 2 == 0:
 		pigment.a = .56
@@ -176,6 +239,8 @@ func _paint_ground() -> void:
 			_paint_ink_cue(_ground, cue)
 	_paint_projectile_shadows(_ground)
 	_paint_shadow(_ground, knight.position, Vector2(29, 18), Color("#070d19ce"))
+	var enemy_opacity := 1.0 - smoothstep(.1, .7, defeat_progress)
+	_paint_shadow(_ground, _enemy_feet(), Vector2(51, 24), Color(.068, .025, .09, .69 * enemy_opacity))
 
 
 func _paint_creature() -> void:
@@ -192,7 +257,7 @@ func _paint_air() -> void:
 		var point: Vector2 = bullet["position"]
 		var velocity: Vector2 = bullet["velocity"]
 		var world := village.to_global(_local_at(point) + Vector3.UP * .32)
-		var screen := _camera.unproject_position(world)
+		var screen := _project_world(world)
 		var direction := Vector2.DOWN if velocity.is_zero_approx() else velocity.normalized()
 		var projected := screen.direction_to(_project(point + direction * 25.0, .32))
 		var size_per_pixel := _screen_scale(world)
@@ -202,10 +267,12 @@ func _paint_air() -> void:
 		_paint_ink(_air, bullet)
 	if spell_progress >= 0.0:
 		var size_per_pixel := _screen_scale(village.hero.global_position)
-		var tip := _project(knight.position + Vector2(24, -13), .88)
+		var feet := village.hero.global_position
+		var tip := _project_world(_sword.tip_at(feet, _camera, KNIGHT_PIXEL * WORLD_SCALE, spell_progress))
+		var source := _project_world(_sword.tip_at(feet, _camera, KNIGHT_PIXEL * WORLD_SCALE, SwordPose.RELEASE))
 		var target := _project(_enemy_feet(), .67)
 		_air.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * size_per_pixel)
-		_paint_spell(_air, tip / size_per_pixel, target / size_per_pixel, tip / size_per_pixel,
+		_paint_spell(_air, source / size_per_pixel, target / size_per_pixel, tip / size_per_pixel,
 			_project(knight.position, 0) / size_per_pixel, _project(_enemy_feet(), 0) / size_per_pixel)
 
 
@@ -215,9 +282,13 @@ func _local_at(point: Vector2) -> Vector3:
 
 
 func _project(point: Vector2, height: float) -> Vector2:
-	return _camera.unproject_position(village.to_global(_local_at(point) + Vector3.UP * height))
+	return _project_world(village.to_global(_local_at(point) + Vector3.UP * height))
+
+
+func _project_world(point: Vector3) -> Vector2:
+	return _camera.unproject_position(point) * Vector2(VIEW_SIZE) / Vector2(_world_view.size)
 
 
 func _screen_scale(world: Vector3) -> float:
 	var shift := _camera.global_basis.x.normalized() * GROUND_SCALE.x * WORLD_SCALE * 24.0
-	return maxf(.2, _camera.unproject_position(world).distance_to(_camera.unproject_position(world + shift)) / 24.0)
+	return maxf(.2, _project_world(world).distance_to(_project_world(world + shift)) / 24.0)

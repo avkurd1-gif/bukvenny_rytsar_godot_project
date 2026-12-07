@@ -5,6 +5,7 @@ signal accepted
 signal cancelled
 signal left_lab
 
+const DioramaProfile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const LAKE_SAVE := "user://black_lake_camera.cfg"
 const WALK_SAVE := "user://tikhiy_brod_camera.cfg"
 const LAKE_PITCH := 24.0
@@ -17,6 +18,7 @@ const EDGE := Color("#9d7d5b")
 const PALE := Color("#f0e5d7")
 
 var is_walk := false
+var extended_diorama := false
 var battle_save_path := LAKE_SAVE
 var battle_title := "Чёрное озеро"
 var walk_camera_defaults: Dictionary
@@ -24,6 +26,9 @@ var values: Dictionary
 var _sliders: Dictionary[String, HSlider]
 var _readouts: Dictionary[String, Label]
 var _formats: Dictionary[String, String]
+var _toggles: Dictionary[String, CheckButton]
+var _options: Dictionary[String, OptionButton]
+var _image_scroll: ScrollContainer
 var _panel: PanelContainer
 var _camera_fields: VBoxContainer
 var _image_fields: VBoxContainer
@@ -57,9 +62,20 @@ func _ready() -> void:
 	stack.add_child(_camera_fields)
 	_image_fields = VBoxContainer.new()
 	_image_fields.add_theme_constant_override("separation", 3)
-	stack.add_child(_image_fields)
+	if extended_diorama:
+		_image_scroll = ScrollContainer.new()
+		_image_scroll.custom_minimum_size.y = 323
+		_image_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_image_scroll.scroll_deadzone = 12
+		stack.add_child(_image_scroll)
+		_image_fields.size_flags_horizontal = SIZE_EXPAND_FILL
+		_image_scroll.add_child(_image_fields)
+	else:
+		stack.add_child(_image_fields)
 
-	if not is_walk:
+	if extended_diorama:
+		_add_button(_camera_fields, "Диорама", _reset)
+	elif not is_walk:
 		var presets := HBoxContainer.new()
 		_camera_fields.add_child(presets)
 		_add_button(presets, "Низко", _apply_lake_preset.bind(17.0, 103.0, 1.55))
@@ -77,9 +93,17 @@ func _ready() -> void:
 		_add_slider(_camera_fields, "height", "Высота кадра", "%.2f м", Vector3(.40, 2.15, .05))
 	_fitted_fov = _label("", 13, PALE)
 	_camera_fields.add_child(_fitted_fov)
-	_add_slider(_image_fields, "fog", "Плотность тумана", "%d%%", Vector3(0, 180, 5))
-	_add_slider(_image_fields, "brightness", "Яркость", "%d%%", Vector3(55, 155, 5))
-	_add_slider(_image_fields, "saturation", "Насыщенность", "%d%%", Vector3(0, 160, 5))
+	if extended_diorama:
+		_add_image_option("quality", "Качество графики", ["Низкое", "Среднее", "Высокое", "Максимальное"])
+		_add_image_option("shadows", "Качество теней", ["Контактные", "Мягкие", "Чёткие"])
+		_add_image_toggle("dof", "Глубина резкости")
+		_add_image_toggle("auto_focus", "Автофокус по арене")
+		for item: Array in DioramaProfile.IMAGE_SLIDERS:
+			_add_slider(_image_fields, item[0], item[1], item[2], item[3])
+	else:
+		_add_slider(_image_fields, "fog", "Плотность тумана", "%d%%", Vector3(0, 180, 5))
+		_add_slider(_image_fields, "brightness", "Яркость", "%d%%", Vector3(55, 155, 5))
+		_add_slider(_image_fields, "saturation", "Насыщенность", "%d%%", Vector3(0, 160, 5))
 
 	var actions := HBoxContainer.new()
 	stack.add_child(actions)
@@ -116,6 +140,8 @@ func _save_path() -> String:
 
 
 func _defaults() -> Dictionary:
+	if extended_diorama:
+		return DioramaProfile.defaults()
 	var settings := GRADE_DEFAULTS.duplicate()
 	if not is_walk:
 		settings.merge(_lake_preset(LAKE_PITCH, 100.0, 1.2))
@@ -136,7 +162,7 @@ func _apply_lake_preset(pitch: float, zoom: float, height: float) -> void:
 
 func _load_settings() -> Dictionary:
 	var file := ConfigFile.new()
-	if file.load(_save_path()) != OK and (is_walk or file.load(LAKE_SAVE) != OK):
+	if file.load(_save_path()) != OK and (is_walk or extended_diorama or file.load(LAKE_SAVE) != OK):
 		return _defaults()
 	var saved: Variant = file.get_value("camera", "values", {})
 	if saved is Dictionary:
@@ -149,6 +175,8 @@ func _load_settings() -> Dictionary:
 func _show_tab(camera: bool) -> void:
 	_camera_fields.visible = camera
 	_image_fields.visible = not camera
+	if is_instance_valid(_image_scroll):
+		_image_scroll.visible = not camera
 	_camera_tab.set_pressed_no_signal(camera)
 	_image_tab.set_pressed_no_signal(not camera)
 
@@ -191,6 +219,36 @@ func _add_slider(stack: Control, key: String, title: String, format: String, lim
 	_formats[key] = format
 
 
+func _add_image_option(key: String, title: String, choices: Array[String]) -> void:
+	_image_fields.add_child(_label(title, 16, PALE))
+	var option := OptionButton.new()
+	option.custom_minimum_size.y = 37
+	for choice: String in choices:
+		option.add_item(choice)
+	option.item_selected.connect(_option_changed.bind(key))
+	_image_fields.add_child(option)
+	_options[key] = option
+
+
+func _add_image_toggle(key: String, title: String) -> void:
+	var toggle := CheckButton.new()
+	toggle.text = title
+	toggle.custom_minimum_size.y = 34
+	toggle.toggled.connect(_toggle_changed.bind(key))
+	_image_fields.add_child(toggle)
+	_toggles[key] = toggle
+
+
+func _option_changed(item: int, key: String) -> void:
+	values[key] = item
+	changed.emit(values)
+
+
+func _toggle_changed(on: bool, key: String) -> void:
+	values[key] = on
+	changed.emit(values)
+
+
 func _apply(settings: Dictionary) -> void:
 	values = _defaults()
 	for key: String in _sliders:
@@ -200,6 +258,16 @@ func _apply(settings: Dictionary) -> void:
 			values[key] = clampf(float(saved), slider.min_value, slider.max_value)
 		slider.set_value_no_signal(values[key])
 		_readouts[key].text = _formats[key] % values[key]
+	for key: String in _options:
+		var option: OptionButton = _options[key]
+		var saved: Variant = settings.get(key)
+		if saved is int:
+			values[key] = clampi(saved, 0, option.item_count - 1)
+		option.select(values[key])
+	for key: String in _toggles:
+		if settings.get(key) is bool:
+			values[key] = settings[key]
+		_toggles[key].set_pressed_no_signal(values[key])
 	changed.emit(values)
 
 

@@ -3,6 +3,8 @@ render_mode unshaded, cull_disabled, depth_draw_opaque;
 
 uniform sampler2D reflection_view : source_color, filter_linear;
 uniform vec3 lantern_position;
+uniform float reflection_strength = 1.0;
+uniform float lantern_energy = 1.0;
 uniform bool ink = false;
 uniform vec2 step_uv = vec2(-1.0);
 uniform float step_age = 1.0;
@@ -37,13 +39,13 @@ void fragment() {
 		vec2 mirrored = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y);
 		vec4 reflection = texture(reflection_view, mirrored + (vec2(chop, fine) - .5) * .009);
 		vec3 frontage = reflection.rgb * vec3(.74, .89, 1.14) + vec3(.012, .022, .046);
-		base = mix(base, frontage, reflection.a * (.23 + .30 * fresnel));
+		base = mix(base, frontage, reflection.a * (.23 + .30 * fresnel) * reflection_strength);
 	}
 	vec3 to_lamp = lantern_position - world;
 	float specular = max(dot(reflect(-normalize(to_lamp), normal), to_eye), 0.0);
 	float lamp = pow(specular, 18.0) * .56 + pow(specular, 97.0) * .82;
 	float bands = lake_noise(pixel * vec2(22.0, 3.6) + vec2(TIME * .85, seed));
-	base += vec3(1.0, .61, .26) * lamp * (.38 + bands * .62) / (1.0 + .044 * dot(to_lamp, to_lamp));
+	base += vec3(1.0, .61, .26) * lamp * lantern_energy * reflection_strength * (.38 + bands * .62) / (1.0 + .044 * dot(to_lamp, to_lamp));
 	vec2 landing = vec2(.28 * sin(seed + TIME * .37), .23 * cos(seed + TIME * .29));
 	float spread = fract(TIME * .64 + seed);
 	float rain = 1.0 - smoothstep(.016, .045, abs(length(shore - landing) - spread * .39));

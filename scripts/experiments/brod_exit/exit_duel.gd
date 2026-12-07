@@ -2,18 +2,20 @@ extends "res://scripts/battle_lab/inkling_duel.gd"
 
 const ExitArena := preload("res://scripts/experiments/brod_exit/exit_arena.gd")
 const DioramaHUD := preload("res://scripts/experiments/klyaksa_diorama/diorama_hud.gd")
+const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 
 var open_camera_first := false
 var _camera_lab: CameraLab
+var _arrival: Tween
 
 
 func _ready() -> void:
 	super._ready()
-	intro.backdrop_override = (arena as ExitArena).intro_backdrop()
 	(hud as DioramaHUD).camera_requested.connect(_open_camera)
 	_camera_lab = CameraLab.new()
-	_camera_lab.battle_save_path = "user://brod_exit_camera.cfg"
+	_camera_lab.battle_save_path = "user://brod_exit_diorama.cfg"
+	_camera_lab.extended_diorama = true
 	_camera_lab.battle_title = "Выход из Тихого Брода"
 	_camera_lab.changed.connect(_apply_view_settings)
 	_camera_lab.accepted.connect(_close_camera)
@@ -22,20 +24,38 @@ func _ready() -> void:
 	add_child(_camera_lab)
 	_camera_lab.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if open_camera_first:
-		intro.cancel()
-		_reveal_arena()
 		_open_camera()
+	else:
+		_animate_arrival()
 
 
 func restart() -> void:
 	super.restart()
-	if is_node_ready():
-		(arena as ExitArena).set_intro_backdrop(true)
+	if not is_node_ready():
+		return
+	intro.cancel()
+	_reveal_arena()
+	if is_instance_valid(_camera_lab):
+		_animate_arrival()
 
 
-func _reveal_arena() -> void:
-	super._reveal_arena()
-	(arena as ExitArena).set_intro_backdrop(false)
+func _animate_arrival() -> void:
+	if _arrival and _arrival.is_valid():
+		_arrival.kill()
+	hud.hide()
+	_apply_arrival(0.0)
+	_arrival = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	_arrival.tween_method(_apply_arrival, 0.0, 1.0, 1.25)
+	_arrival.tween_callback(_start_words)
+
+
+func _apply_arrival(progress: float) -> void:
+	(arena as ExitArena).apply_camera_pose(Profile.arrival(progress, _camera_lab.values))
+
+
+func _start_words() -> void:
+	hud.show()
+	_show_next_word()
 
 
 func _apply_view_settings(values: Dictionary) -> void:

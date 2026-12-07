@@ -15,7 +15,6 @@ signal diorama_requested(stage: int)
 signal diorama_camera_requested(stage: int)
 signal comic_requested
 signal walk_requested
-signal route_battle_requested
 signal forest_requested
 signal menu_requested
 signal quit_requested
@@ -40,7 +39,6 @@ var enemy_pick: OptionButton
 var tempo_pick: OptionButton
 var mode_pick: OptionButton
 var boss_phase_pick: OptionButton
-var _boss_phase_label: Label
 var slovozhor_phase_pick: OptionButton
 var pattern_pick: OptionButton
 var difficulty_pick: OptionButton
@@ -64,8 +62,6 @@ var next: Button
 var _config: Dictionary
 var _menu_guide: Label
 var _forest_button: Button
-var _diorama_button: Button
-var _diorama_camera_button: Button
 var _inputs: Dictionary = {}
 var _fingers: Dictionary = {}
 var _center: CenterContainer
@@ -128,22 +124,30 @@ func _build_menu() -> void:
 	var title := _label(menu, "Battle Lab", 27)
 	title.add_theme_color_override("font_color", GOLD)
 	_label(menu, "Буквенный рыцарь · испытание боевой системы", 16)
-	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"], "Чернилоплёт — библиотека",
-		"Путаник — подземная мастерская", _config["slovozhor"]["name"]]
-	if _show_archive:
-		encounters = ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]]
-	enemy_pick = _picker(menu, "Противник", encounters)
+	_label(menu, "Маршрут", 16)
+	var stages := HFlowContainer.new()
+	menu.add_child(stages)
+	_button(stages, "Пустой комикс", comic_requested.emit)
+	_button(stages, "Ходилка", walk_requested.emit)
+	_button(stages, "Бой с Кляксой",
+		func() -> void: diorama_requested.emit(boss_phase_pick.selected - 1))
+	_button(stages, "Камера диорамы",
+		func() -> void: diorama_camera_requested.emit(boss_phase_pick.selected - 1))
+	boss_phase_pick = _phase_picker(_config["boss"]["phases"], "Фаза Кляксы")
 	var tempo_labels: Array[String] = []
 	for speed: float in BATTLE_TEMPOS:
 		tempo_labels.append("%d%%" % roundi(speed * 100.0))
 	tempo_pick = _picker(menu, "Скорость боя", tempo_labels)
 	tempo_pick.select(BATTLE_TEMPOS.find(1.0))
 	immortal_toggle = _check(menu, "Режим бога")
+	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"], "Чернилоплёт — библиотека",
+		"Путаник — подземная мастерская", _config["slovozhor"]["name"]]
+	if _show_archive:
+		encounters = ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]]
+	enemy_pick = _picker(menu, "Противник", encounters)
 	mode_pick = _picker(menu, "Режим", ["A · Классический бой", "B · Охота за буквами", "C · Тактическое слово (позже)"])
 	_mode_label = menu.get_child(mode_pick.get_index() - 1)
 	mode_pick.set_item_disabled(2, true)
-	boss_phase_pick = _phase_picker(_config["boss"]["phases"])
-	_boss_phase_label = menu.get_child(boss_phase_pick.get_index() - 1)
 	slovozhor_phase_pick = _phase_picker(_config["slovozhor"]["phases"])
 	_slovozhor_phase_label = menu.get_child(slovozhor_phase_pick.get_index() - 1)
 	pattern_pick = _picker(menu, "Паттерн", [])
@@ -162,26 +166,18 @@ func _build_menu() -> void:
 	var actions := HFlowContainer.new()
 	menu.add_child(actions)
 	_button(actions, "Начать бой", _start, true)
-	_diorama_button = _button(actions, "Бой в диораме", func() -> void: diorama_requested.emit(boss_phase_pick.selected - 1))
-	_diorama_camera_button = _button(actions, "Камера диорамы", func() -> void: diorama_camera_requested.emit(boss_phase_pick.selected - 1))
 	_forest_button = _button(actions, "Тёмный лес", forest_requested.emit)
 	_button(actions, "Полный экран", _toggle_fullscreen)
 	_button(actions, "Закрыть лабораторию", quit_requested.emit)
-	_label(menu, "Маршрут", 16)
-	var stages := HFlowContainer.new()
-	menu.add_child(stages)
-	_button(stages, "Пустой комикс", comic_requested.emit)
-	_button(stages, "Ходилка", walk_requested.emit)
-	_button(stages, "Бой с Кляксой", route_battle_requested.emit)
 	enemy_pick.item_selected.connect(_patterns_for)
 	_patterns_for(0)
 
 
-func _phase_picker(phases: Array) -> OptionButton:
+func _phase_picker(phases: Array, title := "Этап сражения") -> OptionButton:
 	var choices: Array[String] = ["Полный бой"]
 	for phase: Dictionary in phases:
 		choices.append(phase["name"])
-	return _picker(menu, "Этап сражения", choices)
+	return _picker(menu, title, choices)
 
 
 func battle_tempo() -> float:
@@ -193,14 +189,10 @@ func _patterns_for(index: int) -> void:
 	pattern_pick.add_item("По очереди")
 	pattern_pick.set_item_metadata(0, "")
 	var boss := index == _boss_index()
-	_diorama_button.visible = boss
-	_diorama_camera_button.visible = boss
 	_forest_button.visible = boss
 	var slovozhor := not _show_archive and index == SLOVOZHOR_INDEX
 	var sequential: bool = _show_archive and index == _config["enemies"].size()
 	var options_visible := _show_archive and not boss
-	boss_phase_pick.visible = boss
-	_boss_phase_label.visible = boss
 	slovozhor_phase_pick.visible = slovozhor
 	_slovozhor_phase_label.visible = slovozhor
 	mode_pick.visible = _show_archive and not boss

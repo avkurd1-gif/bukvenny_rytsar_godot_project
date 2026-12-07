@@ -2,8 +2,7 @@ extends Node3D
 
 const Walk := preload("res://scripts/exploration_walk/brod_walk.gd")
 const STONE := preload("res://scripts/experiments/brod_exit/wet_stone.gdshader")
-const ForestEdge := preload("res://scripts/experiments/brod_exit/forest_edge.gd")
-const Roadside := preload("res://scripts/experiments/brod_exit/roadside.gd")
+const WATER := preload("res://scripts/experiments/klyaksa_diorama/lake_water.gdshader")
 
 var stone_material := ShaderMaterial.new()
 var moon: DirectionalLight3D
@@ -14,7 +13,8 @@ var _ambient: Environment
 
 func build(village: Walk) -> void:
 	stone_material.shader = STONE
-	var ground := [[], [], []]
+	var stone := _beveled_block()
+	var ground: Array[Dictionary] = []
 	var ruins: Array[Dictionary] = []
 	var random := RandomNumberGenerator.new()
 	random.seed = 31878
@@ -28,48 +28,36 @@ func build(village: Walk) -> void:
 			var at := Vector3(side + random.randf_range(-.034, .034),
 				random.randf_range(.089, .111), depth + random.randf_range(-.035, .035))
 			var extent := Vector3(random.randf_range(.45, .52), random.randf_range(.046, .089), random.randf_range(.36, .44))
-			var shape := posmod(row * 17 + column * 13, ground.size())
-			_add_stone(ground[shape], at, extent, random.randf_range(-.11, .11), random.randf_range(.62, 1.0))
+			_add_stone(ground, at, extent, random.randf_range(-.11, .11), random.randf_range(.62, 1.0))
 	for bank: float in [-1, 1]:
 		for i: int in 18:
 			var at := Vector3(bank * random.randf_range(4.62, 5.34), .18, random.randf_range(-27.0, -16.0))
 			_add_stone(ruins, at, Vector3(.38, random.randf_range(.13, .42), .35), random.randf_range(-.5, .5), .55)
 
-	for variant: int in ground.size():
-		_add_batch(_beveled_block(variant), ground[variant], false)
-	for row: int in 4:
-		for column: int in 9 - row:
-			if row > 1 and column > 3 and column % 2 == 0:
-				continue
-			var at := Vector3(5.17 + random.randf_range(-.08, .08), .29 + row * .235,
-				-21.85 + column * .49 + (row % 2) * .22)
-			_add_stone(ruins, at, Vector3(.56, .26, random.randf_range(.47, .54)),
-				random.randf_range(-.14, .14), random.randf_range(.58, .92))
-	_add_batch(_beveled_block(1), ruins, true)
-	add_child(ForestEdge.new())
-	add_child(Roadside.new())
+	_build_bridge(ruins, random)
+	_add_batch(stone, ground, false)
+	_add_batch(stone, ruins, true)
+	_build_backwater()
 
 	moon = village.get_node("Moon")
-	moon.light_color = Color("#d0d5e8")
-	moon.rotation_degrees = Vector3(-46, -23, 0)
+	moon.light_color = Color("#99b1e6")
+	moon.rotation_degrees = Vector3(-55, -29, 0)
 	moon.directional_shadow_max_distance = 31.0
 	moon.shadow_blur = 1.6
 	var world := village.get_node("Twilight") as WorldEnvironment
 	world.environment = world.environment.duplicate()
 	_ambient = world.environment
-	_ambient.background_color = Color("#202735")
-	_ambient.ambient_light_color = Color("#92869d")
-	_ambient.ambient_light_energy = .54
+	_ambient.background_color = Color("#242b47")
+	_ambient.ambient_light_color = Color("#667ea9")
+	_ambient.ambient_light_energy = .66
 
-	lantern = _lantern(Vector3(-4.9, 0, -21.7), 5.5, 11.4)
-	_lantern(Vector3(4.65, 0, -25.7), 1.24, 5.8)
-	_lantern(Vector3(-2.95, 0, -28.42), .71, 3.5, .92)
-	_lantern(Vector3(2.38, 0, -31.24), .67, 3.5, .88)
-	_lantern(Vector3(-2.10, 0, -35.6), .54, 2.8, .78)
+	lantern = _lantern(Vector3(-4.9, 0, -21.7), 3.25, 9.2)
+	_lantern(Vector3(-3.15, 0, -27.15), .64, 4.2)
+	_lantern(Vector3(3.2, 0, -27.15), .65, 4.2)
 	ink = OmniLight3D.new()
-	ink.light_color = Color("#ea49bc")
-	ink.omni_range = 4.6
-	ink.omni_attenuation = 1.58
+	ink.light_color = Color("#d526b9")
+	ink.omni_range = 4.1
+	ink.omni_attenuation = 1.75
 	add_child(ink)
 
 
@@ -77,32 +65,61 @@ func configure(values: Dictionary) -> void:
 	var cold := float(values["cold"]) * .01
 	var warm := float(values["warm"]) * .01
 	var quality := int(values["shadows"])
-	moon.light_energy = .88 * cold
+	moon.light_energy = .92 * cold
 	moon.shadow_enabled = quality > 0
 	moon.shadow_blur = 1.65 if quality == 1 else .8
-	_ambient.ambient_light_energy = .24 + cold * .30
+	_ambient.ambient_light_energy = .32 + cold * .39
 	for lamp: Node in get_children():
 		if lamp is OmniLight3D and lamp != ink:
 			lamp.light_energy = float(lamp.get_meta("base_energy")) * warm
 			lamp.shadow_enabled = quality > 1 and lamp == lantern
-			var glass: StandardMaterial3D = lamp.get_meta("glass")
-			glass.emission_energy_multiplier = .38 + warm * 1.12
 	var reflections := float(values["reflections"]) * .01
 	stone_material.set_shader_parameter("warmth", warm)
-	stone_material.set_shader_parameter("moonlight", cold)
 	stone_material.set_shader_parameter("reflection_strength", reflections)
 	stone_material.set_shader_parameter("ambient_contact", values["ao"] * .01)
 
 
 func animate(at: Vector3, clock: float, presence: float) -> void:
 	ink.position = at + Vector3.UP * .44
-	ink.light_energy = (1.36 + sin(clock * 5.1) * .11) * presence
+	ink.light_energy = (.91 + sin(clock * 5.1) * .09) * presence
 	stone_material.set_shader_parameter("lantern_position", lantern.global_position)
 	stone_material.set_shader_parameter("ink_position", ink.global_position)
 	stone_material.set_shader_parameter("magic", presence)
 
 
-func _lantern(at: Vector3, energy: float, reach: float, size := 1.0) -> OmniLight3D:
+func _build_bridge(blocks: Array[Dictionary], random: RandomNumberGenerator) -> void:
+	for pillar: float in [-6.0, -3.0, 0.0, 3.0, 6.0]:
+		for level: int in 7:
+			_add_stone(blocks, Vector3(pillar + random.randf_range(-.045, .045), .17 + level * .33, -28.35),
+				Vector3(.67, .352, 1.02), random.randf_range(-.035, .035), random.randf_range(.36, .76))
+	for span: float in [-4.5, -1.5, 1.5, 4.5]:
+		for piece: int in 11:
+			var angle := PI * piece / 10.0
+			var at := Vector3(span + cos(angle) * 1.47, 2.02 + sin(angle) * 1.39, -28.35)
+			var transform := Transform3D(Basis(Vector3.BACK, angle - PI * .5).scaled_local(Vector3(.46, .40, .98)), at)
+			blocks.append({"transform": transform, "tone": random.randf_range(.39, .74)})
+	for block: int in 23:
+		if block in [1, 7, 18]:
+			continue
+		var at := Vector3((block - 11.0) * .56, 3.60 + random.randf_range(-.070, .075), -28.35)
+		_add_stone(blocks, at, Vector3(.57, .33, 1.16), random.randf_range(-.025, .025), .53)
+
+
+func _build_backwater() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(18, 11)
+	var material := ShaderMaterial.new()
+	material.shader = WATER
+	material.set_shader_parameter("ink_presence", 0.0)
+	var surface := MeshInstance3D.new()
+	surface.mesh = plane
+	surface.position = Vector3(0, .132, -34.2)
+	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	surface.material_override = material
+	add_child(surface)
+
+
+func _lantern(at: Vector3, energy: float, reach: float) -> OmniLight3D:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color("#332523")
 	wood.roughness = .86
@@ -112,23 +129,22 @@ func _lantern(at: Vector3, energy: float, reach: float, size := 1.0) -> OmniLigh
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color("#ffc46b")
 	glass.emission_enabled = true
-	glass.emission = Color("#ffb85b")
+	glass.emission = Color("#ffe1ad")
 	glass.emission_energy_multiplier = 1.15
-	_box(at + Vector3(-.26, .98, 0) * size, Vector3(.15, 2.0, .17) * size, wood)
-	_box(at + Vector3(-.01, 1.93, 0) * size, Vector3(.71, .12, .16) * size, wood)
-	_box(at + Vector3(.24, 1.62, 0) * size, Vector3(.19, .29, .19) * size, glass)
-	_box(at + Vector3(.24, 1.81, 0) * size, Vector3(.31, .092, .31) * size, iron)
-	_box(at + Vector3(.24, 1.43, 0) * size, Vector3(.25, .075, .25) * size, iron)
+	_box(at + Vector3(-.26, .98, 0), Vector3(.15, 2.0, .17), wood)
+	_box(at + Vector3(-.01, 1.93, 0), Vector3(.71, .12, .16), wood)
+	_box(at + Vector3(.24, 1.62, 0), Vector3(.15, .26, .15), glass)
+	_box(at + Vector3(.24, 1.78, 0), Vector3(.28, .079, .28), iron)
+	_box(at + Vector3(.24, 1.46, 0), Vector3(.24, .068, .24), iron)
 	for x: float in [-.092, .092]:
 		for z: float in [-.092, .092]:
-			_box(at + Vector3(.24 + x, 1.62, z) * size, Vector3(.028, .36, .028) * size, iron)
+			_box(at + Vector3(.24 + x, 1.62, z), Vector3(.028, .32, .028), iron)
 	var light := OmniLight3D.new()
-	light.position = at + Vector3(.31, 1.59, .10) * size
-	light.light_color = Color("#ffba67")
+	light.position = at + Vector3(.31, 1.59, .10)
+	light.light_color = Color("#ffc46b")
 	light.omni_range = reach
 	light.omni_attenuation = 1.56
 	light.set_meta("base_energy", energy)
-	light.set_meta("glass", glass)
 	add_child(light)
 	return light
 
@@ -140,18 +156,14 @@ func _box(at: Vector3, extent: Vector3, material: Material) -> void:
 	node.mesh = mesh
 	node.position = at
 	node.material_override = material
-	node.layers = 3
 	add_child(node)
 
 
-func _add_stone(list: Array, at: Vector3, extent: Vector3, yaw: float, tone: float) -> void:
-	var grain := fposmod(sin(at.x * 91.2 + at.z * 41.3) * 437.2, 1.0)
-	var damp := fposmod(sin(at.x * 17.6 - at.z * 57.1) * 83.3, 1.0)
-	list.append({"transform": Transform3D(Basis(Vector3.UP, yaw).scaled_local(extent), at),
-		"color": Color(tone, grain, damp)})
+func _add_stone(list: Array[Dictionary], at: Vector3, extent: Vector3, yaw: float, tone: float) -> void:
+	list.append({"transform": Transform3D(Basis(Vector3.UP, yaw).scaled_local(extent), at), "tone": tone})
 
 
-func _add_batch(mesh: Mesh, blocks: Array, cast_shadow: bool) -> void:
+func _add_batch(mesh: Mesh, blocks: Array[Dictionary], cast_shadow: bool) -> void:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.use_colors = true
@@ -159,38 +171,32 @@ func _add_batch(mesh: Mesh, blocks: Array, cast_shadow: bool) -> void:
 	batch.instance_count = blocks.size()
 	for i: int in blocks.size():
 		batch.set_instance_transform(i, blocks[i]["transform"])
-		batch.set_instance_color(i, blocks[i]["color"])
+		var tone: float = blocks[i]["tone"]
+		batch.set_instance_color(i, Color(tone, tone, lerpf(tone, 1.0, .17)))
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = batch
 	visual.material_override = stone_material
-	visual.layers = 3 if cast_shadow else 1
 	if not cast_shadow:
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(visual)
 
 
-func _beveled_block(variant: int) -> ArrayMesh:
+func _beveled_block() -> ArrayMesh:
 	var edge := PackedVector2Array([Vector2(-.37, -.5), Vector2(.37, -.5), Vector2(.5, -.37),
 		Vector2(.5, .37), Vector2(.37, .5), Vector2(-.37, .5), Vector2(-.5, .37), Vector2(-.5, -.37)])
-	for i: int in edge.size():
-		edge[i] += Vector2(sin(i * 3.8 + variant * 2.2), cos(i * 5.0 + variant * 2.9)) * .097
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i: int in edge.size():
 		var a := edge[i]
 		var b := edge[(i + 1) % edge.size()]
-		var tilt := Vector2(sin(variant * 3.83), cos(variant * 2.31)) * .18
-		var a_high := .5 + a.dot(tilt)
-		var b_high := .5 + b.dot(tilt)
-		var top_normal := Vector3(-tilt.x, 1.0, -tilt.y).normalized()
-		_triangle(tool, Vector3.UP * .51, _corner(a, .86, a_high), _corner(b, .86, b_high), top_normal)
+		_triangle(tool, Vector3.ZERO + Vector3.UP * .5, _corner(a, .89, .5), _corner(b, .89, .5), Vector3.UP)
 		for level: int in 3:
 			var ys := [-.5, -.35, .29, .5]
-			var widths := [.83, 1.0, 1.0, .86]
-			var lower_a := _corner(a, widths[level], ys[level] + (a_high - .5) * level / 3.0)
-			var lower_b := _corner(b, widths[level], ys[level] + (b_high - .5) * level / 3.0)
-			var upper_a := _corner(a, widths[level + 1], ys[level + 1] + (a_high - .5) * (level + 1) / 3.0)
-			var upper_b := _corner(b, widths[level + 1], ys[level + 1] + (b_high - .5) * (level + 1) / 3.0)
+			var widths := [.83, 1.0, 1.0, .89]
+			var lower_a := _corner(a, widths[level], ys[level])
+			var lower_b := _corner(b, widths[level], ys[level])
+			var upper_a := _corner(a, widths[level + 1], ys[level + 1])
+			var upper_b := _corner(b, widths[level + 1], ys[level + 1])
 			var outward := (upper_a - lower_a).cross(lower_b - lower_a).normalized()
 			if outward.dot(Vector3(a.x + b.x, 0, a.y + b.y)) < 0:
 				outward = -outward

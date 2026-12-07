@@ -146,7 +146,6 @@ func _defaults() -> Dictionary:
 	if extended_diorama:
 		var profile := DioramaProfile.defaults()
 		if living_diorama:
-			profile.merge(DioramaProfile.LIVING_IMAGE, true)
 			profile["fov"] = DioramaProfile.LIVING_FOV
 		return profile
 	var settings := GRADE_DEFAULTS.duplicate()

@@ -51,7 +51,6 @@ func _ready() -> void:
 	_scenery = Scenery.new()
 	village.add_child(_scenery)
 	_scenery.build(village)
-	village.get_node("Village/Buildings").hide()
 	var leaves := village.get_node("WindblownLeaves") as MultiMeshInstance3D
 	leaves.hide()
 	leaves.set_process(false)
@@ -64,9 +63,6 @@ func _ready() -> void:
 	_drizzle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	village._make_puddle([.45, -21.9, 3.2, 1.85, false])
 	village._make_puddle([-2.8, -20.3, 2.8, 1.65, false])
-	village._make_puddle([2.57, -18.1, 1.64, 1.29, false])
-	village._make_puddle([-3.64, -22.75, 1.13, 1.43, false])
-	village._make_puddle([1.66, -25.45, 1.65, 1.25, false])
 	for puddle: Node3D in village.get_node("Puddles").get_children():
 		if absf(puddle.position.z - GROUND_CENTER.z) < 6.0:
 			puddle.position.y = .138
@@ -140,8 +136,6 @@ func reset_view(config: Dictionary) -> void:
 	_idle_time = 0.0
 	village.hero.facing = 2
 	_creature.position = _local_at(_enemy_feet()) + Vector3.UP * ((CREATURE_FEET.y - 96.0) * _creature.pixel_size)
-	for puddle: Dictionary in village._waters:
-		puddle["material"].set_shader_parameter("ink_energy", 1.0)
 
 
 func apply_view_settings(values: Dictionary) -> float:
@@ -175,9 +169,6 @@ func apply_view_settings(values: Dictionary) -> float:
 		material.set_shader_parameter("lantern_position", _scenery.lantern.global_position)
 		material.set_shader_parameter("reflection_strength", values["reflections"] * .01)
 		material.set_shader_parameter("lantern_energy", values["warm"] * .01)
-		material.set_shader_parameter("diorama_water", true)
-		material.set_shader_parameter("moon_energy", values["cold"] * .01)
-		material.set_shader_parameter("ink_position", village.to_global(_local_at(_enemy_feet()) + Vector3.UP * .44))
 	return apply_camera_pose(values)
 
 
@@ -219,11 +210,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or settings.is_empty():
 		return
 	_animate_knight(delta)
-	var enemy_presence := 1.0 - smoothstep(.10, .72, defeat_progress)
-	_scenery.animate(_local_at(_enemy_feet()), _clock, enemy_presence)
-	if defeat_progress > .10:
-		for puddle: Dictionary in village._waters:
-			puddle["material"].set_shader_parameter("ink_energy", enemy_presence)
+	_scenery.animate(_local_at(_enemy_feet()), _clock, 1.0 - smoothstep(.10, .72, defeat_progress))
 	_creature_art.queue_redraw()
 	_ground.queue_redraw()
 	_air.queue_redraw()

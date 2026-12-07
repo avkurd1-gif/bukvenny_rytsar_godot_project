@@ -13,6 +13,8 @@ const Forest := preload("res://scripts/experiments/forest/forest_trail.gd")
 const FOREST_TRAIL := preload("res://scenes/experiments/ForestTrail.tscn")
 const KLYAKSA_DUEL := preload("res://scenes/experiments/KlyaksaDuel.tscn")
 const KLYAKSA_DIORAMA := preload("res://scenes/experiments/KlyaksaDiorama.tscn")
+const BROD_WALK := preload("res://scenes/exploration/TikhiyBrodWalk.tscn")
+const BlankComic := preload("res://scripts/battle_lab/blank_comic.gd")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
 const PUTANIK_DUEL := preload("res://scenes/experiments/PutanikDuel.tscn")
@@ -34,6 +36,8 @@ var words := Words.new()
 var forest: Forest
 var inkling: Inkling
 var slovozhor: Slovozhor
+var walk_preview: Node3D
+var comic_preview: BlankComic
 var question: Dictionary = {}
 var phase := Phase.MENU
 var enemy_index := 0
@@ -93,6 +97,9 @@ func _ready() -> void:
 	view.boss_requested.connect(start_boss)
 	view.diorama_requested.connect(start_diorama)
 	view.diorama_camera_requested.connect(start_diorama_camera)
+	view.comic_requested.connect(start_route_comic)
+	view.walk_requested.connect(start_route_walk)
+	view.route_battle_requested.connect(start_diorama)
 	view.forest_requested.connect(start_forest)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
@@ -121,7 +128,9 @@ func _fit_window() -> void:
 	var window := get_window()
 	var logical := Vector2i(480, 720) if window.size.x < window.size.y else Vector2i(960, 650)
 	var aspect := Window.CONTENT_SCALE_ASPECT_EXPAND
-	if is_instance_valid(forest):
+	if is_instance_valid(walk_preview):
+		logical = Vector2i(1920, 1080)
+	elif is_instance_valid(forest):
 		logical = Forest.VIEW_SIZE
 		aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	elif is_instance_valid(inkling):
@@ -236,6 +245,27 @@ func start_diorama_camera(stage := -1) -> void:
 	_open_duel(KLYAKSA_DIORAMA, stage, true)
 
 
+func start_route_comic() -> void:
+	open_menu()
+	view.hide()
+	comic_preview = BlankComic.new()
+	comic_preview.continued.connect(start_route_walk, CONNECT_DEFERRED)
+	comic_preview.lab_requested.connect(open_menu, CONNECT_DEFERRED)
+	comic_preview.fullscreen_requested.connect(view._toggle_fullscreen)
+	add_child(comic_preview)
+
+
+func start_route_walk() -> void:
+	open_menu()
+	view.hide()
+	walk_preview = BROD_WALK.instantiate()
+	walk_preview.tavern_reached.connect(start_diorama, CONNECT_DEFERRED)
+	walk_preview.lab_requested.connect(open_menu, CONNECT_DEFERRED)
+	walk_preview.fullscreen_requested.connect(view._toggle_fullscreen)
+	_fit_window()
+	add_child(walk_preview)
+
+
 func start_forest() -> void:
 	open_menu()
 	view.hide()
@@ -258,6 +288,15 @@ func next_enemy() -> void:
 
 
 func open_menu() -> void:
+	if is_instance_valid(comic_preview):
+		remove_child(comic_preview)
+		comic_preview.queue_free()
+		comic_preview = null
+	if is_instance_valid(walk_preview):
+		get_tree().paused = false
+		remove_child(walk_preview)
+		walk_preview.queue_free()
+		walk_preview = null
 	if is_instance_valid(forest):
 		remove_child(forest)
 		forest.queue_free()
@@ -473,6 +512,12 @@ func _cue(key: String) -> void:
 		return
 	audio.stream = SFX[key]
 	audio.play()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		view._toggle_fullscreen()
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

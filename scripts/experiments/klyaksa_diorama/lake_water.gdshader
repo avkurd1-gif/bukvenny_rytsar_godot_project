@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 
 varying vec2 basin;
+uniform float ink_presence = 1.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(52.31, 143.17))) * 43758.5453);
@@ -36,6 +37,6 @@ void fragment() {
 		* smoothstep(.37, .85, ripple + fine * .22) * (1.0 - silt * .76);
 	color += reflected * vec3(.43, .53, .77);
 	float violet = exp(-length((p - vec2(0.0, -4.1)) * vec2(.27, .78)));
-	color += violet * (smoothstep(.46, .76, chop) * .62 + .14) * vec3(.21, .045, .28);
+	color += violet * (smoothstep(.46, .76, chop) * .62 + .14) * vec3(.21, .045, .28) * ink_presence;
 	ALBEDO = color;
 }

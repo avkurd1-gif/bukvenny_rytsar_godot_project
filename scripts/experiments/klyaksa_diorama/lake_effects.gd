@@ -7,8 +7,10 @@ const LILAC := Color("#a28bb8")
 const GOLD := Color("#ffd178")
 const WATER := Color("#8bb8ec")
 const GROUND := .025
+const Drops := preload("res://scripts/experiments/klyaksa_diorama/ink_drop_sprites.gd")
 
 var _mesh := ImmediateMesh.new()
+var _drops := Drops.new()
 
 
 func _ready() -> void:
@@ -16,15 +18,16 @@ func _ready() -> void:
 	material.shader = preload("res://scripts/experiments/klyaksa_diorama/lake_effects.gdshader")
 	material_override = material
 	mesh = _mesh
+	add_child(_drops)
 
 
 func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_mesh.clear_surfaces()
+	_drops.begin(world.camera)
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	_disc(feet, .40, Color("#070f1bc4"))
-	_disc(Vector3(0, 0, -4.1), 1.48, Color("#0a0b1bb0"), .49)
 
 	var clock := arena._clock
 	var wake := fposmod(clock * 2.7, 1.0)
@@ -43,13 +46,15 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 		var velocity: Vector2 = drop["velocity"]
 		var radius := float(drop["radius"]) * ground_scale
 		_disc(point, radius, Color("#10092392"))
-		_droplet(point + Vector3.UP * (.19 + .12 * sin(clock * 7.0 + point.x)), Vector3(velocity.x, .6, velocity.y).normalized(), radius, 1.0)
+		_drops.draw_drop(point + Vector3.UP * (.19 + .12 * sin(clock * 7.0 + point.x)),
+			Vector3(velocity.x, .6, velocity.y), radius)
 	if arena.transition >= 0.0 or arena.defeat_progress > 0.0:
 		var drift := arena.transition if arena.transition >= 0.0 else arena.defeat_progress
 		_ring(Vector3(0, 0, -4.10), 1.0 + drift * 2.2, .034, Color(LILAC, sin(drift * PI) * .67))
 	if arena.spell_progress >= 0.0:
 		_strike(feet, arena.spell_progress)
 	_mesh.surface_end()
+	_drops.finish()
 
 
 func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: bool, ground_scale: float) -> void:
@@ -106,7 +111,7 @@ func _bubbles(at: Vector3, radius: float, clock: float, opacity: float) -> void:
 		var bubble := (.045 + fraction * .13) * (1.0 + .30 * sin(i * 1.2))
 		_ring(point, bubble, .026, Color(WATER, (1.0 - fraction) * opacity * .94))
 		if fraction < .42:
-			_droplet(point + Vector3.UP * (.037 + fraction * .29), Vector3.UP, bubble * .73, opacity * .72)
+			_drops.draw_drop(point + Vector3.UP * (.037 + fraction * .29), Vector3.UP, bubble * .73, opacity * .72)
 	_ring(at, radius * (.46 + fposmod(clock * .98, 1.0) * .50), .020, Color(LILAC, opacity * .42))
 
 
@@ -118,7 +123,7 @@ func _splash(at: Vector3, radius: float, age: float, fade: float, burst: int, si
 		var axis := Vector3(cos(angle), 0, sin(angle))
 		var lift := sin(age * PI) * (.43 + .30 * sin(i * 2.16))
 		var point := at + axis * (age * radius * (1.30 + .36 * sin(i))) + Vector3.UP * lift
-		_droplet(point, (axis * .67 + Vector3.UP).normalized(), maxf(.04, radius * .13 * fade) * size_scale, fade)
+		_drops.draw_drop(point, axis * .67 + Vector3.UP, maxf(.04, radius * .13 * fade) * size_scale, fade)
 
 
 func _tentacle(from: Vector3, to: Vector3, width: float, crest: float, fade: float, side: float, raised_tip := 0.0) -> void:

@@ -13,6 +13,9 @@ signal next_requested
 signal boss_requested(stage: int)
 signal diorama_requested(stage: int)
 signal diorama_camera_requested(stage: int)
+signal comic_requested
+signal walk_requested
+signal route_battle_requested
 signal forest_requested
 signal menu_requested
 signal quit_requested
@@ -162,9 +165,14 @@ func _build_menu() -> void:
 	_diorama_button = _button(actions, "Бой в диораме", func() -> void: diorama_requested.emit(boss_phase_pick.selected - 1))
 	_diorama_camera_button = _button(actions, "Камера диорамы", func() -> void: diorama_camera_requested.emit(boss_phase_pick.selected - 1))
 	_forest_button = _button(actions, "Тёмный лес", forest_requested.emit)
-	if OS.has_feature("web"):
-		_button(actions, "Полный экран", _toggle_fullscreen)
+	_button(actions, "Полный экран", _toggle_fullscreen)
 	_button(actions, "Закрыть лабораторию", quit_requested.emit)
+	_label(menu, "Маршрут", 16)
+	var stages := HFlowContainer.new()
+	menu.add_child(stages)
+	_button(stages, "Пустой комикс", comic_requested.emit)
+	_button(stages, "Ходилка", walk_requested.emit)
+	_button(stages, "Бой с Кляксой", route_battle_requested.emit)
 	enemy_pick.item_selected.connect(_patterns_for)
 	_patterns_for(0)
 
@@ -499,9 +507,13 @@ func _reflow() -> void:
 
 
 func _toggle_fullscreen() -> void:
-	var browser := JavaScriptBridge.get_interface("window")
-	if browser != null and browser.battleLabToggleFullscreen != null:
-		browser.battleLabToggleFullscreen()
+	if OS.has_feature("web"):
+		var browser := JavaScriptBridge.get_interface("window")
+		if browser != null and browser.battleLabToggleFullscreen != null:
+			browser.battleLabToggleFullscreen()
+			return
+	var window := get_window()
+	window.mode = Window.MODE_WINDOWED if window.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 
 
 func _label(parent: Control, text: String, font_size: int) -> Label:

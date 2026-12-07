@@ -21,6 +21,7 @@ ambient_light_energy = 0.66
 size = Vector2(118, 90)
 
 [sub_resource type="ShaderMaterial" id="WaterMaterial"]
+resource_local_to_scene = true
 shader = ExtResource("3")
 
 [sub_resource type="ShaderMaterial" id="DepthMaterial"]

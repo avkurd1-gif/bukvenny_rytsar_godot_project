@@ -14,6 +14,7 @@ const CORE_SHAPE := [Vector2(-7, 1), Vector2(-4, -2), Vector2(-1, -3), Vector2(2
 	Vector2(5, -2), Vector2(7, 1), Vector2(3, 3), Vector2(-3, 3)]
 
 var stage := 0
+var phase_tint_enabled := true
 
 
 static func core_offset(height: float) -> Vector2:
@@ -32,7 +33,8 @@ func draw_actor(canvas: CanvasItem, feet: Vector2, height: float, transition: fl
 	var tint := Color.WHITE
 	if stage == 1:
 		size_scale *= .91
-		tint = Color("#c4a8e7")
+		if phase_tint_enabled:
+			tint = Color("#c4a8e7")
 	if transition >= 0.0:
 		var wave := sin(transition * PI)
 		_ripples(canvas, feet + Vector2(0, 5), transition, Color(VIOLET, wave))

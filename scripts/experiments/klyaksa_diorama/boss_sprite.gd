@@ -13,6 +13,7 @@ var _art := Art.new()
 
 
 func _ready() -> void:
+	_art.phase_tint_enabled = false
 	var pigment := ShaderMaterial.new()
 	pigment.shader = PALETTE
 	material = pigment

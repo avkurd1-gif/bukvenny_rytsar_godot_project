@@ -7,6 +7,7 @@ const KNIGHT_GROUND_LINE := 60.0
 const GROUND_SCALE := .023
 const BASE_FOV := 42.0
 const CAMERA_RUN := 18.05
+const INK_CONTACT := preload("res://scripts/experiments/klyaksa_diorama/ink_contact.gdshader")
 
 @onready var camera: Camera3D = $Camera
 @onready var knight: Sprite3D = $Knight
@@ -14,11 +15,14 @@ const CAMERA_RUN := 18.05
 @onready var actor = $Klyaksa/SpriteViewport/Actor
 @onready var effects = $Effects
 @onready var focus: ShaderMaterial = $Camera/DepthAtmosphere.material_override
+@onready var water: ShaderMaterial = $Water.material_override
 
 var _knight_frame := AtlasTexture.new()
 var _facing := 2
 var _step_time := 0.0
 var _idle_time := 0.0
+var _contact: MeshInstance3D
+var _contact_material: ShaderMaterial
 
 
 func _ready() -> void:
@@ -27,6 +31,22 @@ func _ready() -> void:
 	_knight_frame.filter_clip = true
 	knight.texture = _knight_frame
 	klyaksa.texture = $Klyaksa/SpriteViewport.get_texture()
+	_make_contact_shadow()
+
+
+func _make_contact_shadow() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(klyaksa.texture.get_width() * klyaksa.pixel_size, 1.47)
+	_contact_material = ShaderMaterial.new()
+	_contact_material.shader = INK_CONTACT
+	_contact_material.render_priority = -35
+	_contact_material.set_shader_parameter("actor", klyaksa.texture)
+	_contact = MeshInstance3D.new()
+	_contact.mesh = plane
+	_contact.material_override = _contact_material
+	_contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_contact.position = Vector3(klyaksa.position.x, .018, klyaksa.position.z)
+	add_child(_contact)
 
 
 func to_water(point: Vector2, bounds: Rect2) -> Vector3:
@@ -61,6 +81,10 @@ func sync(arena: Arena, delta: float) -> void:
 	actor.transition = arena.transition
 	actor.flare = arena.flare
 	actor.defeat = arena.defeat_progress
+	_contact.visible = actor.defeat < .86
+	var ink_presence := 1.0 - smoothstep(.08, .86, arena.defeat_progress)
+	_contact_material.set_shader_parameter("strength", ink_presence)
+	water.set_shader_parameter("ink_presence", ink_presence)
 	actor.attack_age = INF
 	if not arena.hazards.areas.is_empty():
 		actor.attack_age = arena.elapsed - float(arena.hazards.areas.back()["start"])

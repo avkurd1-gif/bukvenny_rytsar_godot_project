@@ -19,6 +19,7 @@ const PALE := Color("#f0e5d7")
 
 var is_walk := false
 var extended_diorama := false
+var living_diorama := false
 var battle_save_path := LAKE_SAVE
 var battle_title := "Чёрное озеро"
 var walk_camera_defaults: Dictionary
@@ -94,6 +95,8 @@ func _ready() -> void:
 	_fitted_fov = _label("", 13, PALE)
 	_camera_fields.add_child(_fitted_fov)
 	if extended_diorama:
+		if living_diorama:
+			_add_button(_image_fields, "Живая диорама", _apply_living_diorama)
 		_add_image_option("quality", "Качество графики", ["Низкое", "Среднее", "Высокое", "Максимальное"])
 		_add_image_option("shadows", "Качество теней", ["Контактные", "Мягкие", "Чёткие"])
 		_add_image_toggle("dof", "Глубина резкости")
@@ -141,7 +144,11 @@ func _save_path() -> String:
 
 func _defaults() -> Dictionary:
 	if extended_diorama:
-		return DioramaProfile.defaults()
+		var profile := DioramaProfile.defaults()
+		if living_diorama:
+			profile.merge(DioramaProfile.LIVING_IMAGE, true)
+			profile["fov"] = DioramaProfile.LIVING_FOV
+		return profile
 	var settings := GRADE_DEFAULTS.duplicate()
 	if not is_walk:
 		settings.merge(_lake_preset(LAKE_PITCH, 100.0, 1.2))
@@ -183,6 +190,10 @@ func _show_tab(camera: bool) -> void:
 
 func _reset() -> void:
 	_apply(_defaults())
+
+
+func _apply_living_diorama() -> void:
+	_apply(values.merged(DioramaProfile.IMAGE, true).merged(DioramaProfile.LIVING_IMAGE, true))
 
 
 func _reflow() -> void:

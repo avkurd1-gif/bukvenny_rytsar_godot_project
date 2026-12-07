@@ -4,8 +4,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never, depth_test_
 uniform sampler2D scene_color : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec3 focus_center;
-uniform vec2 focus_band = vec2(.15, .85);
-uniform float field_reach = 5.0;
+uniform vec2 field_planes = vec2(-5.0, 5.0);
 uniform bool dof = true;
 uniform bool auto_focus = true;
 uniform float strength = 1.0;
@@ -39,21 +38,28 @@ float noise_at(vec2 p) {
 }
 
 vec3 aperture_sample(vec2 uv, vec2 radius, vec3 base, float depth, mat4 inverse_projection) {
-	vec3 weighted = base * .8;
-	float mass = .8;
+	vec3 weighted = base * .58;
+	float mass = .58;
 	for (int i = 0; i < 12; i++) {
 		if (i >= taps) { break; }
 		float turn = float(i) * 2.399963;
-		vec2 at = uv + vec2(cos(turn), sin(turn)) * radius * sqrt((float(i) + .6) / float(taps));
+		float aperture = .94 + .06 * cos(turn * 6.0);
+		vec2 at = uv + vec2(cos(turn), sin(turn)) * radius * aperture
+			* sqrt((float(i) + .43) / float(taps));
 		float sample_depth = -view_at(at, texture(scene_depth, at).r, inverse_projection).z;
-		float rejection = 1.0 - smoothstep(max(.22, depth * .024), max(.69, depth * .085), abs(sample_depth - depth));
+		float separation = (sample_depth - depth) / max(depth, 1.0);
+		float rejection = smoothstep(-.095, -.026, separation) * (1.0 - smoothstep(.07, .19, separation));
 		vec3 sample_color = texture(scene_color, at).rgb;
-		float highlight = 1.0 + smoothstep(.44, .91, max(sample_color.r, max(sample_color.g, sample_color.b))) * .75;
-		float weight = rejection * highlight;
-		weighted += sample_color * weight;
-		mass += weight;
+		float highlight = smoothstep(.49, .96, max(sample_color.r, max(sample_color.g, sample_color.b)));
+		weighted += sample_color * (1.0 + highlight * 1.45) * rejection;
+		mass += (1.0 + highlight * .50) * rejection;
 	}
 	return weighted / mass;
+}
+
+float contact_at(vec2 uv, float center_z, mat4 inverse_projection) {
+	float z = view_at(uv, texture(scene_depth, uv).r, inverse_projection).z - center_z;
+	return smoothstep(.028, .15, z) * (1.0 - smoothstep(.34, .92, z));
 }
 
 void vertex() {
@@ -68,32 +74,44 @@ void fragment() {
 	vec2 toward_eye = normalize((CAMERA_POSITION_WORLD - focus_center).xz);
 	float plane = dot((world - focus_center).xz, toward_eye);
 	float tilted_plane = plane + (world.y - focus_center.y) * tan(focus_tilt);
-	float before = 1.0 - smoothstep(focus_band.x - .09, focus_band.x, uv.y);
-	float beyond = smoothstep(focus_band.y, focus_band.y + .09, uv.y);
-	float screen_margin = max(before, beyond);
-	float reach = (auto_focus ? field_reach : 0.0) + focus_width;
-	float near_coc = smoothstep(0.0, falloff, tilted_plane - reach) * near_blur;
-	float far_coc = smoothstep(0.0, falloff, -tilted_plane - reach) * far_blur;
-	float radius = min(19.0, max(near_coc, far_coc) * 17.0 * strength * screen_margin);
+	vec2 limits = (auto_focus ? field_planes : vec2(0.0)) + vec2(-focus_width, focus_width);
+	float near_coc = smoothstep(0.0, falloff, tilted_plane - limits.y) * near_blur;
+	float far_coc = smoothstep(0.0, falloff * 1.60, limits.x - tilted_plane) * far_blur;
+	// The focal slab follows the arena in world space. Scale the aperture by depth,
+	// and express its radius in image-height units across render resolutions.
+	float focal_depth = -(VIEW_MATRIX * vec4(focus_center, 1.0)).z;
+	float perspective = clamp(focal_depth / max(-view.z, 1.0), .66, 1.55);
+	float radius = min(26.0, max(near_coc, far_coc) * 15.0 * strength * perspective);
 	vec3 shaded = texture(scene_color, uv).rgb;
 	if (dof && radius > .7 && raw > .00001) {
-		shaded = mix(shaded, aperture_sample(uv, vec2(1.0, .84) * radius / VIEWPORT_SIZE,
+		vec2 aperture = vec2(1.0, .87) * radius * (VIEWPORT_SIZE.y / 576.0) / VIEWPORT_SIZE;
+		shaded = mix(shaded, aperture_sample(uv, aperture,
 			shaded, -view.z, INV_PROJECTION_MATRIX), smoothstep(.7, 3.0, radius));
 	}
 	if (ao > .01 && raw > .00001) {
-		vec2 px = 2.0 / VIEWPORT_SIZE;
-		float right = view_at(uv + vec2(px.x, 0), texture(scene_depth, uv + vec2(px.x, 0)).r, INV_PROJECTION_MATRIX).z;
-		float up = view_at(uv + vec2(0, px.y), texture(scene_depth, uv + vec2(0, px.y)).r, INV_PROJECTION_MATRIX).z;
-		float contact = smoothstep(.025, .17, max(right - view.z, up - view.z));
-		contact *= 1.0 - smoothstep(.19, .58, max(right - view.z, up - view.z));
-		shaded *= 1.0 - contact * ao * .22;
+		vec2 px = 2.25 / VIEWPORT_SIZE;
+		float contact = contact_at(uv + px, view.z, INV_PROJECTION_MATRIX)
+			+ contact_at(uv - px, view.z, INV_PROJECTION_MATRIX);
+		if (taps > 4) {
+			contact += contact_at(uv + vec2(-px.x, px.y) * 1.5, view.z, INV_PROJECTION_MATRIX)
+				+ contact_at(uv + vec2(px.x, -px.y) * 1.5, view.z, INV_PROJECTION_MATRIX);
+		}
+		shaded *= 1.0 - clamp(contact * ao * .15, 0.0, .39);
 	}
-	float edge_fog = smoothstep(field_reach + .45, field_reach + 11.0, -plane);
-	float bank = noise_at(world.xz * vec2(.16, .29) + TIME * vec2(.02, -.09));
-	float low_fog = 1.0 - smoothstep(.06, 2.0, world.y);
-	float fog = edge_fog * (.28 + low_fog * (.13 + .36 * bank)) * fog_density;
-	float ember = exp(-length((world - lantern_position) * vec3(.32, .56, .32)));
-	vec3 mist = mix(vec3(.12, .15, .24), vec3(.29, .20, .14), ember * lantern_strength * .50);
-	ALBEDO = mix(shaded, mist, clamp(fog, 0.0, .76));
+	float distant = field_planes.x - plane;
+	float haze = smoothstep(1.0, 15.0, distant);
+	float bank = noise_at(world.xz * vec2(.22, .39) + TIME * vec2(.025, -.075));
+	float low_fog = 1.0 - smoothstep(.12, 1.65 + bank * .53, world.y);
+	float ground_fog = smoothstep(.30, 5.9, distant) * low_fog * (.15 + bank * .31);
+	float fog = (haze * .43 + ground_fog) * fog_density;
+	float ember = exp(-length((world - lantern_position) * vec3(.29, .71, .31)));
+	vec3 mist = mix(vec3(.13, .154, .22), vec3(.30, .208, .15), clamp(ember * lantern_strength, 0.0, 1.0));
+	vec3 ray = world - CAMERA_POSITION_WORLD;
+	vec3 direction = normalize(ray);
+	vec3 toward_lamp = lantern_position - CAMERA_POSITION_WORLD;
+	float along_ray = dot(toward_lamp, direction);
+	vec3 offset = direction * clamp(along_ray, 0.0, length(ray)) - toward_lamp;
+	float light_scatter = exp(-dot(offset, offset) * 2.9) * lantern_strength;
+	ALBEDO = mix(shaded, mist, clamp(fog, 0.0, .76)) + vec3(.19, .072, .023) * light_scatter;
 	ALPHA = 1.0;
 }

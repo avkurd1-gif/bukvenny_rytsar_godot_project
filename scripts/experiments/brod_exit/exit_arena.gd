@@ -64,6 +64,9 @@ func _ready() -> void:
 	_drizzle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	village._make_puddle([.45, -21.9, 3.2, 1.85, false])
 	village._make_puddle([-2.8, -20.3, 2.8, 1.65, false])
+	village._make_puddle([2.57, -18.1, 1.64, 1.29, false])
+	village._make_puddle([-3.64, -22.75, 1.13, 1.43, false])
+	village._make_puddle([1.66, -25.45, 1.65, 1.25, false])
 	for puddle: Node3D in village.get_node("Puddles").get_children():
 		if absf(puddle.position.z - GROUND_CENTER.z) < 6.0:
 			puddle.position.y = .138
@@ -137,6 +140,8 @@ func reset_view(config: Dictionary) -> void:
 	_idle_time = 0.0
 	village.hero.facing = 2
 	_creature.position = _local_at(_enemy_feet()) + Vector3.UP * ((CREATURE_FEET.y - 96.0) * _creature.pixel_size)
+	for puddle: Dictionary in village._waters:
+		puddle["material"].set_shader_parameter("ink_energy", 1.0)
 
 
 func apply_view_settings(values: Dictionary) -> float:
@@ -170,6 +175,9 @@ func apply_view_settings(values: Dictionary) -> float:
 		material.set_shader_parameter("lantern_position", _scenery.lantern.global_position)
 		material.set_shader_parameter("reflection_strength", values["reflections"] * .01)
 		material.set_shader_parameter("lantern_energy", values["warm"] * .01)
+		material.set_shader_parameter("diorama_water", true)
+		material.set_shader_parameter("moon_energy", values["cold"] * .01)
+		material.set_shader_parameter("ink_position", village.to_global(_local_at(_enemy_feet()) + Vector3.UP * .44))
 	return apply_camera_pose(values)
 
 
@@ -182,29 +190,27 @@ func apply_camera_pose(values: Dictionary) -> float:
 		for z: float in [full_field.position.y, full_field.end.y]:
 			corners.append(village.to_global(_local_at(Vector2(x, z))))
 	var fov := Framing.apply(_camera, values, anchor, corners)
-	_configure_focus(center, corners)
+	_configure_focus(center + Vector3.UP * .84, corners, deg_to_rad(values["focus_tilt"]))
 	village.align_water_reflection(anchor)
 	_drizzle.lantern_uv = _camera.unproject_position(_scenery.lantern.global_position) / Vector2(_world_view.size)
 	return fov
 
 
-func _configure_focus(center: Vector3, corners: PackedVector3Array) -> void:
-	var min_y := 1.0
-	var max_y := 0.0
-	var view_y := float(_world_view.size.y)
+func _configure_focus(center: Vector3, corners: PackedVector3Array, tilt: float) -> void:
+	var far := 0.0
+	var near := 0.0
 	var toward_eye := _camera.global_position - center
 	toward_eye.y = 0.0
 	toward_eye = toward_eye.normalized()
-	var reach := 0.0
+	var slope := tan(tilt)
 	for corner: Vector3 in corners:
-		reach = maxf(reach, absf((corner - center).dot(toward_eye)))
+		var offset := corner - center
 		for height: float in [0.0, 3.17]:
-			var screen_y := 1.0 - _camera.unproject_position(corner + Vector3.UP * height).y / view_y
-			min_y = minf(min_y, screen_y)
-			max_y = maxf(max_y, screen_y)
-	village.atmosphere.set_shader_parameter("focus_center", center + Vector3.UP * .84)
-	village.atmosphere.set_shader_parameter("field_reach", reach)
-	village.atmosphere.set_shader_parameter("focus_band", Vector2(min_y - .018, max_y + .018))
+			var plane := offset.dot(toward_eye) + (offset.y + height) * slope
+			far = minf(far, plane)
+			near = maxf(near, plane)
+	village.atmosphere.set_shader_parameter("focus_center", center)
+	village.atmosphere.set_shader_parameter("field_planes", Vector2(far, near))
 
 
 func _process(delta: float) -> void:
@@ -213,7 +219,11 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or settings.is_empty():
 		return
 	_animate_knight(delta)
-	_scenery.animate(_local_at(_enemy_feet()), _clock, 1.0 - smoothstep(.10, .72, defeat_progress))
+	var enemy_presence := 1.0 - smoothstep(.10, .72, defeat_progress)
+	_scenery.animate(_local_at(_enemy_feet()), _clock, enemy_presence)
+	if defeat_progress > .10:
+		for puddle: Dictionary in village._waters:
+			puddle["material"].set_shader_parameter("ink_energy", enemy_presence)
 	_creature_art.queue_redraw()
 	_ground.queue_redraw()
 	_air.queue_redraw()

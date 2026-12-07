@@ -72,8 +72,8 @@ cast_shadow = 0
 script = ExtResource("6")
 
 [node name="Knight" type="Sprite3D" parent="."]
-position = Vector3(0, 1.33, 0)
-pixel_size = 0.023
+position = Vector3(0, 1.288, 0)
+pixel_size = 0.046
 texture_filter = 0
 billboard = 2
 alpha_cut = 1

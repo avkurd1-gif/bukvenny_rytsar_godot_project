@@ -1,7 +1,9 @@
 extends Node3D
 
 const Arena := preload("res://scripts/battle_lab/klyaksa_arena.gd")
-const ATLAS := preload("res://assets/exploration/brod_walk_v12/knight.png")
+const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
+const KNIGHT_FRAME := 64
+const KNIGHT_GROUND_LINE := 60.0
 const GROUND_SCALE := .023
 const BASE_FOV := 42.0
 const CAMERA_RUN := 18.05
@@ -51,7 +53,7 @@ func set_framing(pitch: float, zoom: float, height: float, bounds: Rect2, margin
 
 func sync(arena: Arena, delta: float) -> void:
 	var feet := to_water(arena.knight.position, arena.bounds)
-	knight.position = feet + Vector3.UP * (58.0 * knight.pixel_size)
+	knight.position = feet + Vector3.UP * ((KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * knight.pixel_size)
 	focus.set_shader_parameter("focus_position", feet)
 	_animate_knight(arena, delta)
 	actor.clock = arena._clock
@@ -87,7 +89,7 @@ func _animate_knight(arena: Arena, delta: float) -> void:
 		_idle_time += delta
 	var frame := floori(_step_time * 17.0 if moving else _idle_time * 5.88) % 13
 	var row := _facing if moving else _facing + 4
-	_knight_frame.region = Rect2(frame * 128, row * 128, 128, 128)
+	_knight_frame.region = Rect2(frame * KNIGHT_FRAME, row * KNIGHT_FRAME, KNIGHT_FRAME, KNIGHT_FRAME)
 	var charge := maxf(0.0, sin(arena.spell_progress * PI)) if arena.spell_progress >= 0.0 else 0.0
 	knight.rotation.z = -charge * .09
 	knight.modulate = Color("#dce8ff").lerp(Color("#ffd588"), charge * .67).lerp(Color("#f68abe"), arena.hurt * .76)

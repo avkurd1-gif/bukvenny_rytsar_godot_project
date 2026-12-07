@@ -5,6 +5,9 @@ const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab
 const DioramaArena := preload("res://scripts/experiments/klyaksa_diorama/diorama_arena.gd")
 const PHASE_TWO_SPLASH_COUNT := 2
 const PHASE_TWO_DROP_SCALE := 1.25
+const PHASE_TWO_LAST_STRIKE := 6.05
+const PHASE_TWO_DURATION := 7.55
+const PHASE_THREE_DROPS := 12
 
 var open_camera_first := false
 var _camera_lab: CameraLab
@@ -35,12 +38,21 @@ func _ready() -> void:
 func _load_config(lab_config: Dictionary) -> Dictionary:
 	var data := super._load_config(lab_config)
 	var radius := float(data["arena"]["projectile_radius"])
+	data["phases"][1]["duration"] = PHASE_TWO_DURATION
 	for pattern: String in data["phases"][1]["patterns"]:
-		for step: Dictionary in data["patterns"][pattern]["steps"]:
+		var steps: Array = data["patterns"][pattern]["steps"]
+		var last_strike: Dictionary = steps.front().duplicate()
+		last_strike["at"] = PHASE_TWO_LAST_STRIKE
+		steps.append(last_strike)
+		for step: Dictionary in steps:
 			if step.has("splash"):
 				step["splash"] = int(step["splash"]) * PHASE_TWO_SPLASH_COUNT
 				step["splash_burst"] = PHASE_TWO_SPLASH_COUNT
 				step["radius"] = radius * PHASE_TWO_DROP_SCALE
+	for pattern: String in data["phases"][2]["patterns"]:
+		for step: Dictionary in data["patterns"][pattern]["steps"]:
+			if step.has("splash"):
+				step["splash"] = PHASE_THREE_DROPS
 	return data
 
 

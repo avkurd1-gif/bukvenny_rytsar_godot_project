@@ -1,114 +1,218 @@
 extends Control
 
-signal changed(pitch: float, zoom: float, height: float)
+signal changed(settings: Dictionary)
 signal accepted
+signal cancelled
 signal left_lab
 
-const SAVE_PATH := "user://black_lake_camera.cfg"
-const DEFAULTS := Vector3(24.0, 100.0, 1.20)
-const LOW := Vector3(17.0, 103.0, 1.55)
-const HIGH := Vector3(38.0, 95.0, .70)
-const MINIMUM := Vector3(15.0, 79.0, .40)
-const MAXIMUM := Vector3(42.0, 107.0, 2.15)
+const LAKE_SAVE := "user://black_lake_camera.cfg"
+const WALK_SAVE := "user://tikhiy_brod_camera.cfg"
+const LAKE_PITCH := 24.0
+const LAKE_RUN := 18.05
+const LAKE_FOV := 42.0
+const GRADE_DEFAULTS := {"fog": 100.0, "brightness": 100.0, "saturation": 100.0}
 const INK := Color("#111827f5")
 const GOLD := Color("#e3bd81")
 const EDGE := Color("#9d7d5b")
 const PALE := Color("#f0e5d7")
 
-var values := DEFAULTS
-var _sliders: Array[HSlider] = []
-var _readout: Array[Label] = []
+var is_walk := false
+var walk_camera_defaults: Dictionary
+var values: Dictionary
+var _sliders: Dictionary[String, HSlider]
+var _readouts: Dictionary[String, Label]
+var _formats: Dictionary[String, String]
+var _panel: PanelContainer
+var _camera_fields: VBoxContainer
+var _image_fields: VBoxContainer
+var _camera_tab: Button
+var _image_tab: Button
+var _fitted_fov: Label
 var _accept: Button
 var _leave: Button
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var panel := PanelContainer.new()
-	panel.position = Vector2(16, 130)
-	panel.custom_minimum_size.x = 270
-	panel.add_theme_stylebox_override("panel", _style(INK, EDGE, 12))
-	add_child(panel)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size.x = 302.0
+	_panel.add_theme_stylebox_override("panel", _style(INK, EDGE, 10))
+	add_child(_panel)
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 7)
-	panel.add_child(stack)
-	stack.add_child(_label("Камера", 25, GOLD))
+	stack.add_theme_constant_override("separation", 6)
+	_panel.add_child(stack)
+	stack.add_child(_label("Тихий Брод" if is_walk else "Чёрное озеро", 23, GOLD))
 
-	var presets := HBoxContainer.new()
-	presets.add_theme_constant_override("separation", 5)
-	stack.add_child(presets)
-	_add_button(presets, "Низко", _apply.bind(LOW), 15)
-	_add_button(presets, "Ходилка", _apply.bind(DEFAULTS), 15)
-	_add_button(presets, "Сверху", _apply.bind(HIGH), 15)
+	var tabs := HBoxContainer.new()
+	stack.add_child(tabs)
+	_camera_tab = _add_button(tabs, "Камера", _show_tab.bind(true))
+	_image_tab = _add_button(tabs, "Изображение", _show_tab.bind(false))
+	_camera_tab.toggle_mode = true
+	_image_tab.toggle_mode = true
+	_camera_fields = VBoxContainer.new()
+	_camera_fields.add_theme_constant_override("separation", 3)
+	stack.add_child(_camera_fields)
+	_image_fields = VBoxContainer.new()
+	_image_fields.add_theme_constant_override("separation", 3)
+	stack.add_child(_image_fields)
 
-	_add_slider(stack, "Наклон", 0, .5)
-	_add_slider(stack, "Масштаб", 1, 1.0)
-	_add_slider(stack, "Высота кадра", 2, .05)
-	_add_button(stack, "Сбросить", _apply.bind(DEFAULTS), 16)
-	_accept = _add_button(stack, "Начать бой", accepted.emit, 18)
-	_leave = _add_button(stack, "В лабораторию", left_lab.emit, 16)
-	var file := ConfigFile.new()
-	if file.load(SAVE_PATH) == OK:
-		var saved: Variant = file.get_value("camera", "values", DEFAULTS)
-		if saved is Vector3 and saved.is_finite():
-			values = saved.clamp(MINIMUM, MAXIMUM)
-	_apply(values)
+	if not is_walk:
+		var presets := HBoxContainer.new()
+		_camera_fields.add_child(presets)
+		_add_button(presets, "Низко", _apply_lake_preset.bind(17.0, 103.0, 1.55))
+		_add_button(presets, "Ходилка", _apply_lake_preset.bind(LAKE_PITCH, 100.0, 1.2))
+		_add_button(presets, "Сверху", _apply_lake_preset.bind(38.0, 95.0, .70))
+	_add_slider(_camera_fields, "pitch", "Наклон", "%.1f°",
+		Vector3(18, 45, .5) if is_walk else Vector3(15, 42, .5))
+	_add_slider(_camera_fields, "yaw", "Поворот", "%.1f°",
+		Vector3(65, 105, .5) if is_walk else Vector3(-22, 22, .5))
+	_add_slider(_camera_fields, "distance", "Дальность", "%.2f м",
+		Vector3(23, 46, .25) if is_walk else Vector3(16, 32, .25))
+	_add_slider(_camera_fields, "fov", "Угол обзора", "%.1f°",
+		Vector3(16, 38, .5) if is_walk else Vector3(33, 58, .5))
+	if not is_walk:
+		_add_slider(_camera_fields, "height", "Высота кадра", "%.2f м", Vector3(.40, 2.15, .05))
+	_fitted_fov = _label("", 13, PALE)
+	_camera_fields.add_child(_fitted_fov)
+	_add_slider(_image_fields, "fog", "Плотность тумана", "%d%%", Vector3(0, 180, 5))
+	_add_slider(_image_fields, "brightness", "Яркость", "%d%%", Vector3(55, 155, 5))
+	_add_slider(_image_fields, "saturation", "Насыщенность", "%d%%", Vector3(0, 160, 5))
+
+	var actions := HBoxContainer.new()
+	stack.add_child(actions)
+	_add_button(actions, "Сбросить", _reset)
+	_accept = _add_button(actions, "Продолжить", accepted.emit)
+	_leave = _add_button(stack, "В лабораторию", left_lab.emit)
+	_apply(_load_settings())
+	_show_tab(true)
+	get_viewport().size_changed.connect(_reflow)
+	_reflow()
 	hide()
 
 
-func open(preflight: bool) -> void:
-	_accept.text = "Начать бой" if preflight else "Продолжить бой"
-	_leave.visible = preflight
+func open(action: String, can_leave: bool) -> void:
+	_accept.text = action
+	_leave.visible = can_leave
 	show()
 
 
 func persist() -> void:
 	var file := ConfigFile.new()
 	file.set_value("camera", "values", values)
-	if file.save(SAVE_PATH) != OK:
-		push_warning("Не удалось сохранить настройки камеры Чёрного озера.")
+	if file.save(_save_path()) != OK:
+		push_warning("Не удалось сохранить настройки вида.")
 
 
-func _add_slider(stack: VBoxContainer, title: String, index: int, step: float) -> void:
+func show_fitted_fov(actual: float) -> void:
+	_fitted_fov.visible = actual > float(values["fov"]) + .25
+	_fitted_fov.text = "Угол с учётом кадра: %.1f°" % actual
+
+
+func _save_path() -> String:
+	return WALK_SAVE if is_walk else LAKE_SAVE
+
+
+func _defaults() -> Dictionary:
+	var settings := GRADE_DEFAULTS.duplicate()
+	if not is_walk:
+		settings.merge(_lake_preset(LAKE_PITCH, 100.0, 1.2))
+	else:
+		settings.merge(walk_camera_defaults)
+	return settings
+
+
+func _lake_preset(pitch: float, zoom: float, height: float) -> Dictionary:
+	var fov := rad_to_deg(2.0 * atan(tan(deg_to_rad(LAKE_FOV * .5)) * 100.0 / zoom))
+	return {"pitch": pitch, "yaw": 0.0, "distance": LAKE_RUN / cos(deg_to_rad(pitch)),
+		"fov": fov, "height": height}
+
+
+func _apply_lake_preset(pitch: float, zoom: float, height: float) -> void:
+	_apply(values.merged(_lake_preset(pitch, zoom, height), true))
+
+
+func _load_settings() -> Dictionary:
+	var file := ConfigFile.new()
+	if file.load(_save_path()) != OK:
+		return _defaults()
+	var saved: Variant = file.get_value("camera", "values", {})
+	if saved is Dictionary:
+		return saved
+	if not is_walk and saved is Vector3 and saved.is_finite() and saved.y > 0:
+		return _lake_preset(clampf(saved.x, 15.0, 42.0), saved.y, saved.z)
+	return _defaults()
+
+
+func _show_tab(camera: bool) -> void:
+	_camera_fields.visible = camera
+	_image_fields.visible = not camera
+	_camera_tab.set_pressed_no_signal(camera)
+	_image_tab.set_pressed_no_signal(not camera)
+
+
+func _reset() -> void:
+	_apply(_defaults())
+
+
+func _reflow() -> void:
+	if not is_inside_tree():
+		return
+	var canvas := get_viewport().get_visible_rect().size
+	var unit := 1.0
+	if is_walk:
+		unit = canvas.x / (460.0 if canvas.x < canvas.y else 1200.0)
+	_panel.scale = Vector2.ONE * unit
+	_panel.position = Vector2(12.0 * unit, 16.0 * unit if is_walk else 60.0)
+
+
+func _add_slider(stack: Control, key: String, title: String, format: String, limits: Vector3) -> void:
 	var row := HBoxContainer.new()
 	stack.add_child(row)
-	var name := _label(title, 16, PALE)
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name)
+	var caption := _label(title, 16, PALE)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(caption)
 	var readout := _label("", 16, GOLD)
-	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(readout)
-	_readout.append(readout)
 	var slider := HSlider.new()
-	slider.custom_minimum_size.y = 32
-	slider.min_value = MINIMUM[index]
-	slider.max_value = MAXIMUM[index]
-	slider.step = step
+	slider.custom_minimum_size.y = 26.0
+	slider.min_value = limits.x
+	slider.max_value = limits.y
+	slider.step = limits.z
 	slider.add_theme_stylebox_override("slider", _style(Color("#2c3346"), Color.TRANSPARENT, 2))
 	slider.add_theme_stylebox_override("grabber_area", _style(Color("#735d52"), Color.TRANSPARENT, 2))
 	slider.add_theme_stylebox_override("grabber_area_highlight", _style(Color("#9a7757"), Color.TRANSPARENT, 2))
-	slider.value_changed.connect(_slider_changed.bind(index))
+	slider.value_changed.connect(_slider_changed.bind(key))
 	stack.add_child(slider)
-	_sliders.append(slider)
+	_sliders[key] = slider
+	_readouts[key] = readout
+	_formats[key] = format
 
 
-func _apply(selection: Vector3) -> void:
-	values = selection
-	for i: int in _sliders.size():
-		_sliders[i].set_value_no_signal(values[i])
-	_show_values()
+func _apply(settings: Dictionary) -> void:
+	values = _defaults()
+	for key: String in _sliders:
+		var slider: HSlider = _sliders[key]
+		var saved: Variant = settings.get(key)
+		if (saved is float or saved is int) and is_finite(float(saved)):
+			values[key] = clampf(float(saved), slider.min_value, slider.max_value)
+		slider.set_value_no_signal(values[key])
+		_readouts[key].text = _formats[key] % values[key]
+	changed.emit(values)
 
 
-func _slider_changed(value: float, index: int) -> void:
-	values[index] = value
-	_show_values()
+func _slider_changed(value: float, key: String) -> void:
+	values[key] = value
+	_readouts[key].text = _formats[key] % value
+	changed.emit(values)
 
 
-func _show_values() -> void:
-	_readout[0].text = "%.1f°" % values.x
-	_readout[1].text = "%d%%" % roundi(values.y)
-	_readout[2].text = "%.2f м" % values.z
-	changed.emit(values.x, values.y, values.z)
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		cancelled.emit()
 
 
 func _label(title: String, size: int, color: Color) -> Label:
@@ -119,15 +223,16 @@ func _label(title: String, size: int, color: Color) -> Label:
 	return label
 
 
-func _add_button(parent: Control, title: String, action: Callable, size: int) -> Button:
+func _add_button(parent: Control, title: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = title
-	button.custom_minimum_size.y = 35
+	button.custom_minimum_size.y = 34
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", size)
+	button.add_theme_font_size_override("font_size", 16)
 	button.add_theme_color_override("font_color", PALE)
 	button.add_theme_stylebox_override("normal", _style(Color("#252e40"), EDGE, 5))
 	button.add_theme_stylebox_override("hover", _style(Color("#42445a"), GOLD, 5))
+	button.add_theme_stylebox_override("pressed", _style(Color("#514358"), GOLD, 5))
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button

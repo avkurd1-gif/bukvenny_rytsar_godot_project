@@ -5,8 +5,6 @@ const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
 const KNIGHT_FRAME := 64
 const KNIGHT_GROUND_LINE := 60.0
 const GROUND_SCALE := .023
-const BASE_FOV := 42.0
-const CAMERA_RUN := 18.05
 const INK_CONTACT := preload("res://scripts/experiments/klyaksa_diorama/ink_contact.gdshader")
 
 @onready var camera: Camera3D = $Camera
@@ -15,6 +13,7 @@ const INK_CONTACT := preload("res://scripts/experiments/klyaksa_diorama/ink_cont
 @onready var actor = $Klyaksa/SpriteViewport/Actor
 @onready var effects = $Effects
 @onready var focus: ShaderMaterial = $Camera/DepthAtmosphere.material_override
+@onready var grade: ShaderMaterial = $Grade/Color.material
 @onready var water: ShaderMaterial = $Water.material_override
 
 var _knight_frame := AtlasTexture.new()
@@ -54,11 +53,16 @@ func to_water(point: Vector2, bounds: Rect2) -> Vector3:
 	return Vector3(centered.x, 0, centered.y)
 
 
-func set_framing(pitch: float, zoom: float, height: float, bounds: Rect2, margin: float) -> void:
-	var anchor := Vector3(0, height, -1.45)
-	var rise := tan(deg_to_rad(pitch)) * CAMERA_RUN
-	camera.look_at_from_position(anchor + Vector3(0, rise, CAMERA_RUN), anchor)
-	var aperture := tan(deg_to_rad(BASE_FOV * .5)) * 100.0 / zoom
+func apply_view_settings(settings: Dictionary, bounds: Rect2, margin: float) -> float:
+	focus.set_shader_parameter("fog_density", settings["fog"] * .01)
+	grade.set_shader_parameter("brightness", settings["brightness"] * .01)
+	grade.set_shader_parameter("saturation", settings["saturation"] * .01)
+	var anchor := Vector3(0, settings["height"], -1.45)
+	var pitch := deg_to_rad(settings["pitch"])
+	var yaw := deg_to_rad(settings["yaw"])
+	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	camera.look_at_from_position(anchor + offset * float(settings["distance"]), anchor)
+	var aperture := tan(deg_to_rad(settings["fov"] * .5))
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	var field := bounds.grow(-margin)
 	for x: float in [field.position.x, field.end.x]:
@@ -69,6 +73,7 @@ func set_framing(pitch: float, zoom: float, height: float, bounds: Rect2, margin
 			aperture = maxf(aperture, limit / (-edge.z * aspect * .985))
 			aperture = maxf(aperture, absf(edge.y) / (-edge.z * .88))
 	camera.fov = rad_to_deg(2.0 * atan(aperture))
+	return camera.fov
 
 
 func sync(arena: Arena, delta: float) -> void:

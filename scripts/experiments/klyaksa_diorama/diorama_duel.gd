@@ -20,8 +20,9 @@ func _ready() -> void:
 	var display := hud as DioramaHUD
 	display.camera_requested.connect(_open_camera)
 	_camera_lab = CameraLab.new()
-	_camera_lab.changed.connect((arena as DioramaArena).set_camera)
+	_camera_lab.changed.connect(_apply_view_settings)
 	_camera_lab.accepted.connect(_close_camera)
+	_camera_lab.cancelled.connect(_cancel_camera)
 	_camera_lab.left_lab.connect(_leave_camera)
 	add_child(_camera_lab)
 	_camera_lab.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -65,7 +66,11 @@ func _open_camera() -> void:
 	arena.walk = Vector2.ZERO
 	hud._touches.clear()
 	hud.process_mode = Node.PROCESS_MODE_DISABLED
-	_camera_lab.open(_preflight)
+	_camera_lab.open("Начать бой" if _preflight else "Продолжить бой", _preflight)
+
+
+func _apply_view_settings(settings: Dictionary) -> void:
+	_camera_lab.show_fitted_fov((arena as DioramaArena).apply_view_settings(settings))
 
 
 func _close_camera() -> void:
@@ -83,16 +88,11 @@ func _leave_camera() -> void:
 	_return_to_lab()
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if is_instance_valid(_camera_lab) and _camera_lab.visible:
-		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-			if _preflight:
-				_leave_camera()
-			else:
-				_close_camera()
-		get_viewport().set_input_as_handled()
-		return
-	super._unhandled_key_input(event)
+func _cancel_camera() -> void:
+	if _preflight:
+		_leave_camera()
+	else:
+		_close_camera()
 
 
 func _refresh() -> void:

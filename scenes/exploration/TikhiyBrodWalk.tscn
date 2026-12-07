@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/exploration_walk/brod_walk_reeds.gd" id="9"]
 
 [sub_resource type="ShaderMaterial" id="FocusAndGlow"]
+resource_local_to_scene = true
 shader = ExtResource("6")
 
 [sub_resource type="Environment" id="Twilight"]

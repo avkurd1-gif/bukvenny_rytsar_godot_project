@@ -6,6 +6,7 @@ signal fullscreen_requested
 
 const Player := preload("res://scripts/exploration_walk/brod_walk_player.gd")
 const HUD := preload("res://scripts/exploration_3d/brod_3d_hud.gd")
+const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 const WATER := preload("res://scripts/exploration_walk/brod_walk_water.gdshader")
 const LAYOUT := "res://assets/exploration/brod_walk_v12/layout.json"
 const START := Vector3(0, 0, 13.7)
@@ -16,15 +17,18 @@ const INTRO_HINT := "WASD / стрелки или экранные кнопки 
 @export_range(65.0, 105.0) var camera_yaw := 90.0
 @export_range(16.0, 38.0) var camera_fov := 19.0
 @export_range(23.0, 46.0) var camera_distance := 31.0
+var open_camera_first := false
 
 @onready var hero: Player = $Knight
 @onready var camera: Camera3D = $Camera
 @onready var hud: HUD = $Interface
 @onready var lantern: OmniLight3D = $TavernLantern
 @onready var atmosphere: ShaderMaterial = $Camera/DepthAtmosphere.material_override
+@onready var grade: ShaderMaterial = $Weather/Grade.material
 @onready var reflection_view: SubViewport = $Reflection
 @onready var reflection_camera: Camera3D = $Reflection/Camera
 var _action: Control
+var _camera_lab: CameraLab
 
 var near_tavern := false
 var transitioning := false
@@ -66,9 +70,75 @@ func _ready() -> void:
 	fullscreen.custom_minimum_size.y = 44
 	fullscreen.pressed.connect(fullscreen_requested.emit)
 	hud.retry_button.get_parent().add_child(fullscreen)
+	var camera_settings := Button.new()
+	camera_settings.text = "Камера и изображение"
+	camera_settings.custom_minimum_size.y = 44
+	camera_settings.pressed.connect(_open_camera)
+	hud.retry_button.get_parent().add_child(camera_settings)
+	_build_camera_lab()
 	_size_cameras()
 	get_viewport().size_changed.connect(_size_cameras)
 	_follow(1.0)
+	if open_camera_first:
+		_open_camera()
+
+
+func _build_camera_lab() -> void:
+	var overlay := CanvasLayer.new()
+	overlay.layer = 3
+	add_child(overlay)
+	_camera_lab = CameraLab.new()
+	_camera_lab.is_walk = true
+	_camera_lab.walk_camera_defaults = {"pitch": camera_pitch, "yaw": camera_yaw,
+		"distance": camera_distance, "fov": camera_fov}
+	_camera_lab.changed.connect(_apply_view_settings)
+	_camera_lab.accepted.connect(_close_camera)
+	_camera_lab.cancelled.connect(_cancel_camera)
+	_camera_lab.left_lab.connect(_leave_camera)
+	overlay.add_child(_camera_lab)
+	_camera_lab.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _open_camera() -> void:
+	hero.stop()
+	get_tree().paused = true
+	hud.show_menu(false, false)
+	hud.hide()
+	hud.process_mode = Node.PROCESS_MODE_DISABLED
+	_camera_lab.open("Начать прогулку" if open_camera_first else "Продолжить прогулку", true)
+
+
+func _close_camera() -> void:
+	_camera_lab.persist()
+	_camera_lab.hide()
+	open_camera_first = false
+	hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	hud.show()
+	get_tree().paused = false
+
+
+func _cancel_camera() -> void:
+	if open_camera_first:
+		_leave_camera()
+	else:
+		_close_camera()
+
+
+func _leave_camera() -> void:
+	_camera_lab.persist()
+	lab_requested.emit()
+
+
+func _apply_view_settings(settings: Dictionary) -> void:
+	camera_pitch = settings["pitch"]
+	camera_yaw = settings["yaw"]
+	camera_distance = settings["distance"]
+	camera_fov = settings["fov"]
+	atmosphere.set_shader_parameter("fog_density", settings["fog"] * .01)
+	grade.set_shader_parameter("brightness", settings["brightness"] * .01)
+	grade.set_shader_parameter("saturation", settings["saturation"] * .01)
+	_size_cameras()
+	_follow(0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -111,6 +181,7 @@ func _size_cameras() -> void:
 	var fov := maxf(camera_fov, rad_to_deg(2.0 * atan(tan(deg_to_rad(camera_fov * .5)) * .62 / ratio)))
 	camera.fov = fov
 	reflection_camera.fov = fov
+	_camera_lab.show_fitted_fov(fov)
 	atmosphere.set_shader_parameter("blur_scale", clampf(size.y / 720.0, .75, 1.25))
 	var fitted := get_viewport().get_texture().get_size()
 	var scale := minf(.5, 540.0 / maxf(fitted.x, fitted.y))

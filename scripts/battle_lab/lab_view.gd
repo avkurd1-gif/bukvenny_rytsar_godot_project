@@ -15,6 +15,7 @@ signal diorama_requested(stage: int)
 signal diorama_camera_requested(stage: int)
 signal comic_requested
 signal walk_requested
+signal walk_camera_requested
 signal forest_requested
 signal menu_requested
 signal quit_requested
@@ -129,9 +130,10 @@ func _build_menu() -> void:
 	menu.add_child(stages)
 	_button(stages, "Пустой комикс", comic_requested.emit)
 	_button(stages, "Ходилка", walk_requested.emit)
+	_button(stages, "Камера ходилки", walk_camera_requested.emit)
 	_button(stages, "Бой с Кляксой",
 		func() -> void: diorama_requested.emit(boss_phase_pick.selected - 1))
-	_button(stages, "Камера диорамы",
+	_button(stages, "Камера боя",
 		func() -> void: diorama_camera_requested.emit(boss_phase_pick.selected - 1))
 	boss_phase_pick = _phase_picker(_config["boss"]["phases"], "Фаза Кляксы")
 	var tempo_labels: Array[String] = []

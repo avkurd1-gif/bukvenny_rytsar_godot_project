@@ -36,6 +36,7 @@ shader_parameter/lantern_position = Vector3(0, -400, 0)
 size = Vector2(2, 2)
 
 [sub_resource type="ShaderMaterial" id="GradeMaterial"]
+resource_local_to_scene = true
 shader = ExtResource("5")
 
 [sub_resource type="ShaderMaterial" id="SkyMaterial"]

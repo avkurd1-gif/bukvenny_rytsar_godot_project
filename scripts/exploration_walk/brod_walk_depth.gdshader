@@ -6,6 +6,7 @@ uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_neare
 uniform vec3 focus_position;
 uniform float blur_scale = 1.0;
 uniform float horizon_haze : hint_range(0.0, 1.0) = .74;
+uniform float fog_density = 1.0;
 uniform vec3 lantern_position;
 uniform float lantern_strength = 1.0;
 
@@ -72,6 +73,7 @@ void fragment() {
 	mist = mix(mist, vec3(.65, .40, .23), lamp * .77 * lantern_strength);
 	vec3 shadows = vec3(.008, .020, .022);
 	color = color * vec3(1.03, 1.09, .97) + shadows;
-	ALBEDO = mix(color, mist, (distance_haze + ground_haze * (1.0 - distance_haze)) * clear_surface);
+	float haze = clamp((distance_haze + ground_haze * (1.0 - distance_haze)) * fog_density, 0.0, 1.0);
+	ALBEDO = mix(color, mist, haze * clear_surface);
 	ALPHA = 1.0;
 }

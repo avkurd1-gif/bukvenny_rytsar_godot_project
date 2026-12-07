@@ -27,8 +27,8 @@ func _draw() -> void:
 	pass
 
 
-func set_camera(pitch: float, zoom: float, height: float) -> void:
-	lake.set_framing(pitch, zoom, height, bounds, knight.radius)
+func apply_view_settings(settings: Dictionary) -> float:
+	return lake.apply_view_settings(settings, bounds, knight.radius)
 
 
 func _process(delta: float) -> void:

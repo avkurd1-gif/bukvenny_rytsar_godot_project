@@ -99,6 +99,7 @@ func _ready() -> void:
 	view.diorama_camera_requested.connect(start_diorama_camera)
 	view.comic_requested.connect(start_route_comic)
 	view.walk_requested.connect(start_route_walk)
+	view.walk_camera_requested.connect(start_route_walk.bind(true))
 	view.forest_requested.connect(start_forest)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
@@ -254,10 +255,11 @@ func start_route_comic() -> void:
 	add_child(comic_preview)
 
 
-func start_route_walk() -> void:
+func start_route_walk(preview := false) -> void:
 	open_menu()
 	view.hide()
 	walk_preview = BROD_WALK.instantiate()
+	walk_preview.open_camera_first = preview
 	walk_preview.tavern_reached.connect(start_diorama.bind(view.boss_phase_pick.selected - 1), CONNECT_DEFERRED)
 	walk_preview.lab_requested.connect(open_menu, CONNECT_DEFERRED)
 	walk_preview.fullscreen_requested.connect(view._toggle_fullscreen)

@@ -93,7 +93,9 @@ func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: boo
 			var reach := smoothstep(.0, .22, progress) * (1.0 - smoothstep(.45, 1.0, progress))
 			_tentacle(point, point + Vector3(.59 * side, reach * 2.38, -.34) * reach, radius * .48, reach * .28, potency, side)
 	if not warning:
-		_splash(point, radius, progress, potency)
+		var burst := int(cue.get("splash_burst", 1))
+		var size_scale := arena._radius(cue) / float(arena.settings["projectile_radius"])
+		_splash(point, radius, progress, potency, burst, size_scale)
 
 
 func _bubbles(at: Vector3, radius: float, clock: float, opacity: float) -> void:
@@ -108,14 +110,15 @@ func _bubbles(at: Vector3, radius: float, clock: float, opacity: float) -> void:
 	_ring(at, radius * (.46 + fposmod(clock * .98, 1.0) * .50), .020, Color(LILAC, opacity * .42))
 
 
-func _splash(at: Vector3, radius: float, age: float, fade: float) -> void:
+func _splash(at: Vector3, radius: float, age: float, fade: float, burst: int, size_scale: float) -> void:
 	_ring(at, radius * (.25 + age * 1.18), .027, Color(WATER, fade * .70))
-	for i: int in 9:
-		var angle := TAU * i / 9.0 + .28
+	var count := 9 * burst
+	for i: int in count:
+		var angle := TAU * i / float(count) + .28
 		var axis := Vector3(cos(angle), 0, sin(angle))
 		var lift := sin(age * PI) * (.43 + .30 * sin(i * 2.16))
 		var point := at + axis * (age * radius * (1.30 + .36 * sin(i))) + Vector3.UP * lift
-		_droplet(point, (axis * .67 + Vector3.UP).normalized(), maxf(.04, radius * .13 * fade), fade)
+		_droplet(point, (axis * .67 + Vector3.UP).normalized(), maxf(.04, radius * .13 * fade) * size_scale, fade)
 
 
 func _tentacle(from: Vector3, to: Vector3, width: float, crest: float, fade: float, side: float, raised_tip := 0.0) -> void:

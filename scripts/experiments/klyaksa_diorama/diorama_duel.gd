@@ -3,6 +3,8 @@ extends "res://scripts/battle_lab/klyaksa_duel.gd"
 const DioramaHUD := preload("res://scripts/experiments/klyaksa_diorama/diorama_hud.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 const DioramaArena := preload("res://scripts/experiments/klyaksa_diorama/diorama_arena.gd")
+const PHASE_TWO_SPLASH_COUNT := 2
+const PHASE_TWO_DROP_SCALE := 1.25
 
 var open_camera_first := false
 var _camera_lab: CameraLab
@@ -28,6 +30,18 @@ func _ready() -> void:
 		_reveal_arena()
 		_refresh()
 		_open_camera()
+
+
+func _load_config(lab_config: Dictionary) -> Dictionary:
+	var data := super._load_config(lab_config)
+	var radius := float(data["arena"]["projectile_radius"])
+	for pattern: String in data["phases"][1]["patterns"]:
+		for step: Dictionary in data["patterns"][pattern]["steps"]:
+			if step.has("splash"):
+				step["splash"] = int(step["splash"]) * PHASE_TWO_SPLASH_COUNT
+				step["splash_burst"] = PHASE_TWO_SPLASH_COUNT
+				step["radius"] = radius * PHASE_TWO_DROP_SCALE
+	return data
 
 
 func _open_camera() -> void:

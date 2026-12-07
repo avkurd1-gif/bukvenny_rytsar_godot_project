@@ -2,6 +2,7 @@ extends "res://scripts/battle_lab/inkling_arena.gd"
 
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
 const SwordPose := preload("res://scripts/experiments/diorama/sword_pose.gd")
+const Drizzle := preload("res://scripts/experiments/brod_exit/drizzle.gd")
 const Scenery := preload("res://scripts/experiments/brod_exit/exit_scenery.gd")
 const FOCUS := preload("res://scripts/experiments/diorama/tilt_shift.gdshader")
 const GRADE := preload("res://scripts/experiments/diorama/diorama_grade.gdshader")
@@ -10,8 +11,8 @@ const VILLAGE := preload("res://scenes/exploration/TikhiyBrodWalk.tscn")
 const VIEW_SIZE := Vector2i(1024, 576)
 const WORLD_SCALE := 1.30
 const GROUND_HEIGHT := .16
-const KNIGHT_PIXEL := .030
-const KNIGHT_HEIGHT := .840
+const KNIGHT_PIXEL := .040
+const KNIGHT_HEIGHT := KNIGHT_PIXEL * 28.0
 const GROUND_SCALE := Vector2(.011, .021)
 const CREATURE_FEET := Vector2(128, 143)
 const GROUND_CENTER := Vector3(.28, 0, Walk.EXIT_Z)
@@ -26,6 +27,7 @@ var _creature: Sprite3D
 var _creature_art: Node2D
 var _camera: Camera3D
 var _scenery: Scenery
+var _drizzle: Drizzle
 var _sword := SwordPose.new()
 var _walk_atlas: Texture2D
 var _walk_time := 0.0
@@ -49,6 +51,17 @@ func _ready() -> void:
 	_scenery = Scenery.new()
 	village.add_child(_scenery)
 	_scenery.build(village)
+	village.get_node("Village/Buildings").hide()
+	var leaves := village.get_node("WindblownLeaves") as MultiMeshInstance3D
+	leaves.hide()
+	leaves.set_process(false)
+	var weather := village.get_node("Weather")
+	var previous_rain := weather.get_node("Rain") as Control
+	previous_rain.hide()
+	previous_rain.set_process(false)
+	_drizzle = Drizzle.new()
+	weather.add_child(_drizzle)
+	_drizzle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	village._make_puddle([.45, -21.9, 3.2, 1.85, false])
 	village._make_puddle([-2.8, -20.3, 2.8, 1.65, false])
 	for puddle: Node3D in village.get_node("Puddles").get_children():
@@ -56,8 +69,8 @@ func _ready() -> void:
 			puddle.position.y = .138
 	_walk_atlas = village.hero.visual.texture
 	village.hero.visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	village.hero.visual.shaded = false
-	village.hero.visual.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	village.hero.visual.shaded = true
+	village.hero.visual.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 
 	var display := TextureRect.new()
 	display.texture = _world_view.get_texture()
@@ -151,6 +164,7 @@ func apply_view_settings(values: Dictionary) -> float:
 	village.grade.set_shader_parameter("image_contrast", values["contrast"] * .01)
 	village.grade.set_shader_parameter("bloom", values["bloom"] * .01)
 	_scenery.configure(values)
+	_drizzle.warmth = values["warm"] * .01
 	for puddle: Dictionary in village._waters:
 		var material: ShaderMaterial = puddle["material"]
 		material.set_shader_parameter("lantern_position", _scenery.lantern.global_position)
@@ -170,6 +184,7 @@ func apply_camera_pose(values: Dictionary) -> float:
 	var fov := Framing.apply(_camera, values, anchor, corners)
 	_configure_focus(center, corners)
 	village.align_water_reflection(anchor)
+	_drizzle.lantern_uv = _camera.unproject_position(_scenery.lantern.global_position) / Vector2(_world_view.size)
 	return fov
 
 
@@ -183,7 +198,7 @@ func _configure_focus(center: Vector3, corners: PackedVector3Array) -> void:
 	var reach := 0.0
 	for corner: Vector3 in corners:
 		reach = maxf(reach, absf((corner - center).dot(toward_eye)))
-		for height: float in [0.0, 2.45]:
+		for height: float in [0.0, 3.17]:
 			var screen_y := 1.0 - _camera.unproject_position(corner + Vector3.UP * height).y / view_y
 			min_y = minf(min_y, screen_y)
 			max_y = maxf(max_y, screen_y)
@@ -224,10 +239,22 @@ func _animate_knight(delta: float) -> void:
 	hero._set_frame(moving, floori(_walk_time * 17.0 if moving else _idle_time * 5.88) % hero.COLUMNS)
 	var charge := maxf(0.0, sin(spell_progress * PI)) if spell_progress >= 0.0 else 0.0
 	_sword.apply(hero.visual, _walk_atlas, KNIGHT_PIXEL, KNIGHT_HEIGHT, spell_progress)
-	var pigment := Color.WHITE.lerp(Color("#ffd588"), charge * .67).lerp(Color("#f68abe"), hurt * .76)
+	_align_knight(hero.visual, hero.global_position)
+	var to_lamp := _scenery.lantern.global_position - hero.global_position
+	var warm := exp(-to_lamp.length_squared() * .028) * .27 * _drizzle.warmth
+	var resting_tint := Color("#e8f0ff").lerp(Color("#ffdb9c"), clampf(warm, 0.0, .6))
+	var pigment := resting_tint.lerp(Color("#ffd588"), charge * .67).lerp(Color("#f68abe"), hurt * .76)
 	if knight.invulnerability > 0.0 and floori(knight.invulnerability * 16.0) % 2 == 0:
 		pigment.a = .56
 	hero.visual.modulate = pigment
+
+
+func _align_knight(visual: Sprite3D, feet: Vector3) -> void:
+	# A screen-parallel plane gives the whole sprite one perspective scale.
+	var basis := _camera.global_basis.orthonormalized()
+	var foot_offset := visual.position.y * WORLD_SCALE
+	visual.global_transform = Transform3D(basis.scaled_local(Vector3.ONE * WORLD_SCALE),
+		feet + basis.y * foot_offset)
 
 
 func _paint_ground() -> void:
@@ -268,8 +295,8 @@ func _paint_air() -> void:
 	if spell_progress >= 0.0:
 		var size_per_pixel := _screen_scale(village.hero.global_position)
 		var feet := village.hero.global_position
-		var tip := _project_world(_sword.tip_at(feet, _camera, KNIGHT_PIXEL * WORLD_SCALE, spell_progress))
-		var source := _project_world(_sword.tip_at(feet, _camera, KNIGHT_PIXEL * WORLD_SCALE, SwordPose.RELEASE))
+		var tip := _project_world(_sword.tip_at(feet, _camera, KNIGHT_PIXEL * WORLD_SCALE, spell_progress, true))
+		var source := _project_world(_sword.tip_at(feet, _camera, KNIGHT_PIXEL * WORLD_SCALE, SwordPose.RELEASE, true))
 		var target := _project(_enemy_feet(), .67)
 		_air.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * size_per_pixel)
 		_paint_spell(_air, source / size_per_pixel, target / size_per_pixel, tip / size_per_pixel,

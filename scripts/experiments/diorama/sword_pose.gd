@@ -27,8 +27,11 @@ func apply(sprite: Sprite3D, rest: Texture2D, rest_pixel: float, rest_height: fl
 	sprite.position.y = (Sprites.FEET.y - Sprites.TILE.y * .5) * sprite.pixel_size
 
 
-func tip_at(feet: Vector3, camera: Camera3D, rest_pixel: float, progress: float) -> Vector3:
+func tip_at(feet: Vector3, camera: Camera3D, rest_pixel: float, progress: float, screen_aligned := false) -> Vector3:
 	var tip: Vector2 = TIPS[_pose(progress)] - Sprites.FEET
+	if screen_aligned:
+		var basis := camera.global_basis.orthonormalized()
+		return feet + (basis.x * tip.x - basis.y * tip.y) * rest_pixel * PIXEL_RATIO
 	var to_camera := camera.global_position - feet
 	to_camera.y = 0.0
 	var right := Vector3.UP.cross(to_camera.normalized())

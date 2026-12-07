@@ -2,7 +2,7 @@ extends Node3D
 
 const Walk := preload("res://scripts/exploration_walk/brod_walk.gd")
 const STONE := preload("res://scripts/experiments/brod_exit/wet_stone.gdshader")
-const WATER := preload("res://scripts/experiments/klyaksa_diorama/lake_water.gdshader")
+const ForestEdge := preload("res://scripts/experiments/brod_exit/forest_edge.gd")
 
 var stone_material := ShaderMaterial.new()
 var moon: DirectionalLight3D
@@ -34,13 +34,12 @@ func build(village: Walk) -> void:
 			var at := Vector3(bank * random.randf_range(4.62, 5.34), .18, random.randf_range(-27.0, -16.0))
 			_add_stone(ruins, at, Vector3(.38, random.randf_range(.13, .42), .35), random.randf_range(-.5, .5), .55)
 
-	_build_bridge(ruins, random)
 	_add_batch(stone, ground, false)
 	_add_batch(stone, ruins, true)
-	_build_backwater()
+	add_child(ForestEdge.new())
 
 	moon = village.get_node("Moon")
-	moon.light_color = Color("#99b1e6")
+	moon.light_color = Color("#a6c0ed")
 	moon.rotation_degrees = Vector3(-55, -29, 0)
 	moon.directional_shadow_max_distance = 31.0
 	moon.shadow_blur = 1.6
@@ -51,9 +50,8 @@ func build(village: Walk) -> void:
 	_ambient.ambient_light_color = Color("#667ea9")
 	_ambient.ambient_light_energy = .66
 
-	lantern = _lantern(Vector3(-4.9, 0, -21.7), 3.25, 9.2)
-	_lantern(Vector3(-3.15, 0, -27.15), .64, 4.2)
-	_lantern(Vector3(3.2, 0, -27.15), .65, 4.2)
+	lantern = _lantern(Vector3(-4.9, 0, -21.7), 4.10, 10.1)
+	_lantern(Vector3(4.65, 0, -25.7), .85, 5.3)
 	ink = OmniLight3D.new()
 	ink.light_color = Color("#d526b9")
 	ink.omni_range = 4.1
@@ -65,7 +63,7 @@ func configure(values: Dictionary) -> void:
 	var cold := float(values["cold"]) * .01
 	var warm := float(values["warm"]) * .01
 	var quality := int(values["shadows"])
-	moon.light_energy = .92 * cold
+	moon.light_energy = 1.03 * cold
 	moon.shadow_enabled = quality > 0
 	moon.shadow_blur = 1.65 if quality == 1 else .8
 	_ambient.ambient_light_energy = .32 + cold * .39
@@ -85,38 +83,6 @@ func animate(at: Vector3, clock: float, presence: float) -> void:
 	stone_material.set_shader_parameter("lantern_position", lantern.global_position)
 	stone_material.set_shader_parameter("ink_position", ink.global_position)
 	stone_material.set_shader_parameter("magic", presence)
-
-
-func _build_bridge(blocks: Array[Dictionary], random: RandomNumberGenerator) -> void:
-	for pillar: float in [-6.0, -3.0, 0.0, 3.0, 6.0]:
-		for level: int in 7:
-			_add_stone(blocks, Vector3(pillar + random.randf_range(-.045, .045), .17 + level * .33, -28.35),
-				Vector3(.67, .352, 1.02), random.randf_range(-.035, .035), random.randf_range(.36, .76))
-	for span: float in [-4.5, -1.5, 1.5, 4.5]:
-		for piece: int in 11:
-			var angle := PI * piece / 10.0
-			var at := Vector3(span + cos(angle) * 1.47, 2.02 + sin(angle) * 1.39, -28.35)
-			var transform := Transform3D(Basis(Vector3.BACK, angle - PI * .5).scaled_local(Vector3(.46, .40, .98)), at)
-			blocks.append({"transform": transform, "tone": random.randf_range(.39, .74)})
-	for block: int in 23:
-		if block in [1, 7, 18]:
-			continue
-		var at := Vector3((block - 11.0) * .56, 3.60 + random.randf_range(-.070, .075), -28.35)
-		_add_stone(blocks, at, Vector3(.57, .33, 1.16), random.randf_range(-.025, .025), .53)
-
-
-func _build_backwater() -> void:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(18, 11)
-	var material := ShaderMaterial.new()
-	material.shader = WATER
-	material.set_shader_parameter("ink_presence", 0.0)
-	var surface := MeshInstance3D.new()
-	surface.mesh = plane
-	surface.position = Vector3(0, .132, -34.2)
-	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	surface.material_override = material
-	add_child(surface)
 
 
 func _lantern(at: Vector3, energy: float, reach: float) -> OmniLight3D:
@@ -156,6 +122,7 @@ func _box(at: Vector3, extent: Vector3, material: Material) -> void:
 	node.mesh = mesh
 	node.position = at
 	node.material_override = material
+	node.layers = 3
 	add_child(node)
 
 

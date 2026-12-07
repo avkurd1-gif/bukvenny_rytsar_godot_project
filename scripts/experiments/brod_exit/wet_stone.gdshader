@@ -35,8 +35,8 @@ void fragment() {
 	float top_mask = smoothstep(-.05, .70, top_face);
 	float seam = smoothstep(.12, .50, min(block_uv.x, 1.0 - block_uv.x));
 	float green = smoothstep(.70, .92, grain(p * 8.0)) * (1.0 - damp * .48);
-	vec3 dark_slate = vec3(.136, .137, .188);
-	vec3 blue_slate = vec3(.326, .331, .390);
+	vec3 dark_slate = vec3(.134, .137, .182);
+	vec3 blue_slate = vec3(.311, .340, .409);
 	vec3 stone = mix(dark_slate, blue_slate, broad * .71 + fine * .29);
 	stone *= mix(vec3(.76), stone_color * 1.25, .48);
 	stone *= mix(.86, 1.07, top_mask) * mix(1.0 - ambient_contact * .21, 1.0, seam);
@@ -52,6 +52,6 @@ void fragment() {
 	float warm_wet = exp(-length(to_lamp.xz * vec2(.60, .24))) * damp * (.35 + fine * .65);
 	float ink_wet = exp(-length(to_ink.xz * vec2(.92, .57))) * damp * (.35 + broad * .65);
 	EMISSION = stone * vec3(.105, .094, .123) + reflection_strength * top_mask * (
-		warm_wet * vec3(.40, .106, .016) * .50 * warmth + ink_wet * vec3(.29, .012, .22) * .60 * magic
+		warm_wet * vec3(.43, .127, .022) * .62 * warmth + ink_wet * vec3(.29, .012, .22) * .60 * magic
 		+ vec3(.022, .027, .048) * damp * fine);
 }

@@ -1,6 +1,7 @@
 extends Node3D
 
 signal tavern_reached
+signal exit_reached
 signal lab_requested
 signal fullscreen_requested
 
@@ -10,6 +11,8 @@ const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab
 const WATER := preload("res://scripts/exploration_walk/brod_walk_water.gdshader")
 const LAYOUT := "res://assets/exploration/brod_walk_v12/layout.json"
 const START := Vector3(0, 0, 13.7)
+const TAVERN := Vector3(-2.68, 0, -5.3)
+const EXIT_Z := -20.5
 const TAVERN_PROMPT := "К таверне   [E]"
 const INTRO_HINT := "WASD / стрелки или экранные кнопки · E у таверны · Esc — пауза"
 
@@ -18,6 +21,8 @@ const INTRO_HINT := "WASD / стрелки или экранные кнопки 
 @export_range(16.0, 38.0) var camera_fov := 19.0
 @export_range(23.0, 46.0) var camera_distance := 31.0
 var open_camera_first := false
+var after_tavern := false
+var arena_preview := false
 
 @onready var hero: Player = $Knight
 @onready var camera: Camera3D = $Camera
@@ -31,6 +36,7 @@ var _action: Control
 var _camera_lab: CameraLab
 
 var near_tavern := false
+var near_exit := false
 var transitioning := false
 var _target := Vector3.ZERO
 var _waters: Array[Dictionary] = []
@@ -42,14 +48,21 @@ func _ready() -> void:
 	_prepare_reflection()
 	atmosphere.set_shader_parameter("lantern_position", lantern.global_position)
 	var layout: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
+	for entry: Array in layout["puddles"]:
+		_make_puddle(entry)
+	if arena_preview:
+		hud.hide()
+		hud.process_mode = Node.PROCESS_MODE_DISABLED
+		set_process(false)
+		set_physics_process(false)
+		reflection_view.size = Vector2i(448, 252)
+		return
 	for wall: Array in layout["obstacles"]:
 		_wall(Vector2(wall[0], wall[1]), Vector2(wall[2], wall[3]), $Collisions)
 	_wall(Vector2(-5.60, -2.5), Vector2(.5, 44.0), $Collisions)
 	_wall(Vector2(5.60, -2.5), Vector2(.5, 44.0), $Collisions)
 	_wall(Vector2(0.0, -24.50), Vector2(11.0, .5), $Collisions)
 	_wall(Vector2(0.0, 19.50), Vector2(11.0, .5), $Collisions)
-	for entry: Array in layout["puddles"]:
-		_make_puddle(entry)
 	hero.stepped.connect(_footstep)
 	hud.action_pressed.connect(_open_tavern)
 	hud.pause_pressed.connect(_toggle_pause)
@@ -59,7 +72,10 @@ func _ready() -> void:
 	hud.show_notice(INTRO_HINT, 6.0)
 	$TavernDoor.body_entered.connect(_entered_door)
 	$TavernDoor.body_exited.connect(_left_door)
-	hero.position = START
+	hero.position = TAVERN if after_tavern else START
+	if after_tavern:
+		_make_exit_trigger()
+		hud.set_goal("Пройди к выходу из Тихого Брода")
 	var back := Button.new()
 	back.text = "В лабораторию"
 	back.custom_minimum_size.y = 44
@@ -169,8 +185,13 @@ func _follow(weight: float) -> void:
 	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * camera_distance
 	camera.look_at_from_position(_target + offset, _target)
 	atmosphere.set_shader_parameter("focus_position", hero.global_position)
+	align_water_reflection(_target)
+
+
+func align_water_reflection(target: Vector3) -> void:
 	var mirror := Vector3(1, -1, 1)
-	reflection_camera.look_at_from_position(camera.global_position * mirror, _target * mirror, -camera.global_basis.y * mirror)
+	reflection_camera.fov = camera.fov
+	reflection_camera.look_at_from_position(camera.global_position * mirror, target * mirror, -camera.global_basis.y * mirror)
 
 
 func _size_cameras() -> void:
@@ -250,7 +271,7 @@ func _footstep(at: Vector3) -> void:
 
 
 func _entered_door(body: Node3D) -> void:
-	if body != hero:
+	if body != hero or after_tavern:
 		return
 	near_tavern = true
 	_action.show()
@@ -259,7 +280,7 @@ func _entered_door(body: Node3D) -> void:
 
 
 func _left_door(body: Node3D) -> void:
-	if body != hero:
+	if body != hero or after_tavern:
 		return
 	near_tavern = false
 	_action.hide()
@@ -267,11 +288,37 @@ func _left_door(body: Node3D) -> void:
 
 
 func _open_tavern() -> void:
-	if not near_tavern or transitioning or get_tree().paused:
+	if transitioning or get_tree().paused or not (near_tavern or near_exit):
 		return
 	transitioning = true
 	hero.stop()
-	tavern_reached.emit()
+	if after_tavern:
+		exit_reached.emit()
+	else:
+		tavern_reached.emit()
+
+
+func _make_exit_trigger() -> void:
+	var zone := Area3D.new()
+	zone.position = Vector3(0, .85, EXIT_Z)
+	zone.collision_layer = 0
+	zone.collision_mask = 2
+	var box := BoxShape3D.new()
+	box.size = Vector3(10.0, 2.0, 3.0)
+	var trigger_shape := CollisionShape3D.new()
+	trigger_shape.shape = box
+	zone.add_child(trigger_shape)
+	add_child(zone)
+	zone.body_entered.connect(_mark_exit.bind(true))
+	zone.body_exited.connect(_mark_exit.bind(false))
+
+
+func _mark_exit(body: Node3D, nearby: bool) -> void:
+	if body != hero:
+		return
+	near_exit = nearby
+	_action.visible = nearby
+	hud.set_action("Выйти из деревни   [E]" if nearby else "")
 
 
 func _toggle_pause() -> void:
@@ -286,9 +333,10 @@ func _toggle_pause() -> void:
 func _restart_walk() -> void:
 	get_tree().paused = false
 	hud.show_menu(false, false)
-	hero.position = START
+	hero.position = TAVERN if after_tavern else START
 	hero.stop()
 	near_tavern = false
+	near_exit = false
 	_action.hide()
-	hud.set_goal("Иди по улице к фонарю таверны")
+	hud.set_goal("Пройди к выходу из Тихого Брода" if after_tavern else "Иди по улице к фонарю таверны")
 	_follow(1.0)

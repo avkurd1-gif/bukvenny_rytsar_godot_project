@@ -1,5 +1,6 @@
 extends Node3D
 
+const Framing := preload("res://scripts/experiments/arena_framing.gd")
 const Arena := preload("res://scripts/battle_lab/klyaksa_arena.gd")
 const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
 const KNIGHT_FRAME := 64
@@ -58,22 +59,12 @@ func apply_view_settings(settings: Dictionary, bounds: Rect2, margin: float) -> 
 	grade.set_shader_parameter("brightness", settings["brightness"] * .01)
 	grade.set_shader_parameter("saturation", settings["saturation"] * .01)
 	var anchor := Vector3(0, settings["height"], -1.45)
-	var pitch := deg_to_rad(settings["pitch"])
-	var yaw := deg_to_rad(settings["yaw"])
-	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	camera.look_at_from_position(anchor + offset * float(settings["distance"]), anchor)
-	var aperture := tan(deg_to_rad(settings["fov"] * .5))
-	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var corners := PackedVector3Array()
 	var field := bounds.grow(-margin)
 	for x: float in [field.position.x, field.end.x]:
 		for z: float in [field.position.y, field.end.y]:
-			var feet := to_water(Vector2(x, z), bounds)
-			var edge := camera.to_local(feet)
-			var limit := absf(edge.x) + .54
-			aperture = maxf(aperture, limit / (-edge.z * aspect * .985))
-			aperture = maxf(aperture, absf(edge.y) / (-edge.z * .88))
-	camera.fov = rad_to_deg(2.0 * atan(aperture))
-	return camera.fov
+			corners.append(to_water(Vector2(x, z), bounds))
+	return Framing.apply(camera, settings, anchor, corners)
 
 
 func sync(arena: Arena, delta: float) -> void:

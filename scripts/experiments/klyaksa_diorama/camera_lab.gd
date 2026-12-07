@@ -17,6 +17,8 @@ const EDGE := Color("#9d7d5b")
 const PALE := Color("#f0e5d7")
 
 var is_walk := false
+var battle_save_path := LAKE_SAVE
+var battle_title := "Чёрное озеро"
 var walk_camera_defaults: Dictionary
 var values: Dictionary
 var _sliders: Dictionary[String, HSlider]
@@ -42,7 +44,7 @@ func _ready() -> void:
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 6)
 	_panel.add_child(stack)
-	stack.add_child(_label("Тихий Брод" if is_walk else "Чёрное озеро", 23, GOLD))
+	stack.add_child(_label("Тихий Брод" if is_walk else battle_title, 23, GOLD))
 
 	var tabs := HBoxContainer.new()
 	stack.add_child(tabs)
@@ -110,7 +112,7 @@ func show_fitted_fov(actual: float) -> void:
 
 
 func _save_path() -> String:
-	return WALK_SAVE if is_walk else LAKE_SAVE
+	return WALK_SAVE if is_walk else battle_save_path
 
 
 func _defaults() -> Dictionary:
@@ -134,7 +136,7 @@ func _apply_lake_preset(pitch: float, zoom: float, height: float) -> void:
 
 func _load_settings() -> Dictionary:
 	var file := ConfigFile.new()
-	if file.load(_save_path()) != OK:
+	if file.load(_save_path()) != OK and (is_walk or file.load(LAKE_SAVE) != OK):
 		return _defaults()
 	var saved: Variant = file.get_value("camera", "values", {})
 	if saved is Dictionary:

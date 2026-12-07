@@ -9,12 +9,15 @@ const Inkling := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Slovozhor := preload("res://scripts/battle_lab/slovozhor_duel.gd")
 const Klyaksa := preload("res://scripts/battle_lab/klyaksa_duel.gd")
 const Diorama := preload("res://scripts/experiments/klyaksa_diorama/diorama_duel.gd")
+const ExitDuel := preload("res://scripts/experiments/brod_exit/exit_duel.gd")
 const Forest := preload("res://scripts/experiments/forest/forest_trail.gd")
 const FOREST_TRAIL := preload("res://scenes/experiments/ForestTrail.tscn")
 const KLYAKSA_DUEL := preload("res://scenes/experiments/KlyaksaDuel.tscn")
 const KLYAKSA_DIORAMA := preload("res://scenes/experiments/KlyaksaDiorama.tscn")
 const BROD_WALK := preload("res://scenes/exploration/TikhiyBrodWalk.tscn")
 const BlankComic := preload("res://scripts/battle_lab/blank_comic.gd")
+const TavernComic := preload("res://scripts/experiments/brod_exit/tavern_comic.gd")
+const BROD_EXIT_DUEL := preload("res://scenes/experiments/BrodExitDuel.tscn")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
 const PUTANIK_DUEL := preload("res://scenes/experiments/PutanikDuel.tscn")
@@ -100,6 +103,8 @@ func _ready() -> void:
 	view.comic_requested.connect(start_route_comic)
 	view.walk_requested.connect(start_route_walk)
 	view.walk_camera_requested.connect(start_route_walk.bind(true))
+	view.exit_duel_requested.connect(_start_exit_duel)
+	view.exit_camera_requested.connect(_start_exit_duel.bind(true))
 	view.forest_requested.connect(start_forest)
 	view.answered.connect(answer)
 	view.power_changed.connect(_toggle_power)
@@ -176,7 +181,7 @@ func _open_duel(scene: PackedScene, stage := -1, open_camera := false) -> void:
 	if inkling is Klyaksa:
 		inkling.practice_phase = stage
 		inkling.battle_tempo = view.battle_tempo()
-	if inkling is Diorama:
+	if inkling is Diorama or inkling is ExitDuel:
 		inkling.open_camera_first = open_camera
 	inkling.immortal = view.immortal_toggle.button_pressed
 	inkling.lab_requested.connect(open_menu)
@@ -246,25 +251,39 @@ func start_diorama_camera(stage := -1) -> void:
 
 
 func start_route_comic() -> void:
+	_open_comic(BlankComic.new(), start_route_walk)
+
+
+func _start_tavern_comic() -> void:
+	_open_comic(TavernComic.new(), start_route_walk.bind(false, true))
+
+
+func _open_comic(panel: BlankComic, advance: Callable) -> void:
 	open_menu()
 	view.hide()
-	comic_preview = BlankComic.new()
-	comic_preview.continued.connect(start_route_walk, CONNECT_DEFERRED)
+	comic_preview = panel
+	comic_preview.continued.connect(advance, CONNECT_DEFERRED)
 	comic_preview.lab_requested.connect(open_menu, CONNECT_DEFERRED)
 	comic_preview.fullscreen_requested.connect(view._toggle_fullscreen)
 	add_child(comic_preview)
 
 
-func start_route_walk(preview := false) -> void:
+func start_route_walk(preview := false, after_tavern := false) -> void:
 	open_menu()
 	view.hide()
 	walk_preview = BROD_WALK.instantiate()
 	walk_preview.open_camera_first = preview
-	walk_preview.tavern_reached.connect(start_diorama.bind(view.boss_phase_pick.selected - 1), CONNECT_DEFERRED)
+	walk_preview.after_tavern = after_tavern
+	walk_preview.tavern_reached.connect(_start_tavern_comic, CONNECT_DEFERRED)
+	walk_preview.exit_reached.connect(_start_exit_duel, CONNECT_DEFERRED)
 	walk_preview.lab_requested.connect(open_menu, CONNECT_DEFERRED)
 	walk_preview.fullscreen_requested.connect(view._toggle_fullscreen)
 	_fit_window()
 	add_child(walk_preview)
+
+
+func _start_exit_duel(preview := false) -> void:
+	_open_duel(BROD_EXIT_DUEL, -1, preview)
 
 
 func start_forest() -> void:

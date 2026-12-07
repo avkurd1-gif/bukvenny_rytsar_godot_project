@@ -59,6 +59,7 @@ const END_TIME := REVEAL_START + 0.60
 
 var elapsed := 0.0
 var place: Place = Place.TAVERN
+var backdrop_override: Texture2D
 
 
 func _ready() -> void:
@@ -104,7 +105,7 @@ func _draw() -> void:
 	var zoom := minf(size.x / CANVAS.x, size.y / CANVAS.y)
 	draw_set_transform(((size - CANVAS * zoom) * .5).round(), 0.0, Vector2.ONE * zoom)
 	var scene: Dictionary = STAGES[place]
-	draw_texture_rect(scene["backdrop"], Rect2(Vector2.ZERO, CANVAS), false)
+	draw_texture_rect(backdrop_override if backdrop_override else scene["backdrop"], Rect2(Vector2.ZERO, CANVAS), false)
 	draw_rect(Rect2(Vector2.ZERO, CANVAS), Color("#05091512"))
 
 	var attack_age := elapsed - IDLE_TIME

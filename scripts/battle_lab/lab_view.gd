@@ -16,6 +16,8 @@ signal diorama_camera_requested(stage: int)
 signal comic_requested
 signal walk_requested
 signal walk_camera_requested
+signal exit_duel_requested
+signal exit_camera_requested
 signal forest_requested
 signal menu_requested
 signal quit_requested
@@ -130,10 +132,16 @@ func _build_menu() -> void:
 	menu.add_child(stages)
 	_button(stages, "Пустой комикс", comic_requested.emit)
 	_button(stages, "Ходилка", walk_requested.emit)
-	_button(stages, "Камера ходилки", walk_camera_requested.emit)
-	_button(stages, "Бой с Кляксой",
+	_button(stages, "Бой у выхода", exit_duel_requested.emit)
+	var cameras := HFlowContainer.new()
+	menu.add_child(cameras)
+	_button(cameras, "Камера ходилки", walk_camera_requested.emit)
+	_button(cameras, "Камера Кляксёныша", exit_camera_requested.emit)
+	var lake := HFlowContainer.new()
+	menu.add_child(lake)
+	_button(lake, "Бой с Кляксой",
 		func() -> void: diorama_requested.emit(boss_phase_pick.selected - 1))
-	_button(stages, "Камера боя",
+	_button(lake, "Камера Кляксы",
 		func() -> void: diorama_camera_requested.emit(boss_phase_pick.selected - 1))
 	boss_phase_pick = _phase_picker(_config["boss"]["phases"], "Фаза Кляксы")
 	var tempo_labels: Array[String] = []
@@ -142,7 +150,7 @@ func _build_menu() -> void:
 	tempo_pick = _picker(menu, "Скорость боя", tempo_labels)
 	tempo_pick.select(BATTLE_TEMPOS.find(1.0))
 	immortal_toggle = _check(menu, "Режим бога")
-	var encounters := ["Кляксёныш — у таверны", _config["boss"]["name"], "Чернилоплёт — библиотека",
+	var encounters := ["Кляксёныш — 2D-бой", _config["boss"]["name"], "Чернилоплёт — библиотека",
 		"Путаник — подземная мастерская", _config["slovozhor"]["name"]]
 	if _show_archive:
 		encounters = ["Кляксёныш №1", "Кляксёныш №2", "Кляксёныш №3", "Все трое по порядку", _config["boss"]["name"]]

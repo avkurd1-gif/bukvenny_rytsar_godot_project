@@ -319,6 +319,10 @@ func _draw_attacks() -> void:
 
 
 func _draw_projectile_shadows() -> void:
+	_paint_projectile_shadows(self)
+
+
+func _paint_projectile_shadows(canvas: CanvasItem) -> void:
 	for bullet: Dictionary in bullets:
 		var point: Vector2 = bullet["position"]
 		var radius := float(bullet["radius"])
@@ -327,10 +331,10 @@ func _draw_projectile_shadows() -> void:
 			var velocity: Vector2 = bullet["velocity"]
 			var height := absf(velocity.y * landing)
 			var nearness := 1.0 - smoothstep(0.0, 88.0, height)
-			AttackShadows.shadow(self, point + velocity * landing + Vector2(2, 2),
+			AttackShadows.shadow(canvas, point + velocity * landing + Vector2(2, 2),
 				radius * lerpf(1.28, 1.0, nearness), lerpf(.36, .72, nearness))
 		else:
-			AttackShadows.shadow(self, point + Vector2(3, 12.0 + radius * .94), radius)
+			AttackShadows.shadow(canvas, point + Vector2(3, 12.0 + radius * .94), radius)
 
 
 func _draw_hazard(area: Dictionary) -> void:

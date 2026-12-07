@@ -117,12 +117,16 @@ func _draw_air() -> void:
 
 
 func _draw_edges() -> void:
+	_paint_edges(self)
+
+
+func _paint_edges(canvas: CanvasItem) -> void:
 	var pigment := Color("#b9d1c48c")
 	var length := 16.0
 	for corner: Vector2 in [bounds.position, Vector2(bounds.end.x, 0), Vector2(0, bounds.end.y), bounds.end]:
 		var inward := corner.direction_to(bounds.get_center()).sign()
-		draw_line(corner, corner + Vector2(length * inward.x, 0), pigment, 2)
-		draw_line(corner, corner + Vector2(0, length * inward.y), pigment, 2)
+		canvas.draw_line(corner, corner + Vector2(length * inward.x, 0), pigment, 2)
+		canvas.draw_line(corner, corner + Vector2(0, length * inward.y), pigment, 2)
 
 
 func _enemy_feet() -> Vector2:
@@ -142,20 +146,24 @@ func _draw_floor_hazards() -> void:
 
 
 func _draw_enemy(cue: Dictionary) -> void:
+	_paint_inkling(self, cue)
+
+
+func _paint_inkling(canvas: CanvasItem, cue: Dictionary) -> void:
 	var foot := _enemy_feet()
 	if defeat_progress > 0.0:
-		InklingArt.draw_defeat(self, foot + Vector2(0, 8), defeat_progress)
+		InklingArt.draw_defeat(canvas, foot + Vector2(0, 8), defeat_progress)
 		return
 	var fraction := smoothstep(0.0, .85, spawn_progress)
 	var windup := 0.0
 	if not cue.is_empty():
 		windup = smoothstep(0.0, 1.0, 1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue))
 	foot += Vector2(sin(_clock * 25.0) * flare * 5.0, 8 + (1.0 - fraction) * 11 - flare * 8)
-	_shadow(_enemy_feet() + Vector2(0, 9), Vector2(68, 13), Color("#170f2bc4"))
-	var tip := InklingArt.draw(self, foot, _clock, windup, release, flare, fraction)
+	_paint_shadow(canvas, _enemy_feet() + Vector2(0, 9), Vector2(68, 13), Color("#170f2bc4"))
+	var tip := InklingArt.draw(canvas, foot, _clock, windup, release, flare, fraction)
 	if release >= .48:
-		_draw_sparks(tip, 1.0 - release, 15, Color("#cf9cf8"), Color("#653b86"))
-		draw_arc(tip, 11.0 + (1.0 - release) * 29.0, 0.0, TAU, 22,
+		_paint_sparks(canvas, tip, 1.0 - release, 15, Color("#cf9cf8"), Color("#653b86"))
+		canvas.draw_arc(tip, 11.0 + (1.0 - release) * 29.0, 0.0, TAU, 22,
 			Color("#bc78da", release * .52), 2.0, true)
 
 
@@ -170,10 +178,14 @@ func _draw_knight() -> void:
 
 
 func _shadow(point: Vector2, radius: Vector2, tint: Color) -> void:
+	_paint_shadow(self, point, radius, tint)
+
+
+func _paint_shadow(canvas: CanvasItem, point: Vector2, radius: Vector2, tint: Color) -> void:
 	var vertices := PackedVector2Array()
 	for step: int in range(24):
 		vertices.append(point + Vector2.from_angle(TAU * step / 24.0) * radius)
-	draw_colored_polygon(vertices, tint)
+	canvas.draw_colored_polygon(vertices, tint)
 
 
 func _next_attack() -> Dictionary:
@@ -184,6 +196,10 @@ func _next_attack() -> Dictionary:
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
+	_paint_ink_cue(self, cue)
+
+
+func _paint_ink_cue(canvas: CanvasItem, cue: Dictionary) -> void:
 	var strength := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
 	var preview := has_preview(cue)
 	var origins := Patterns.sources(cue, bounds, _radius(cue))
@@ -191,22 +207,22 @@ func _draw_attack_cue(cue: Dictionary) -> void:
 		"aim":
 			var origin := origins[0]
 			var target: Vector2 = cue["target"]
-			_draw_ink_specks(origin, origin.direction_to(target), strength, preview)
+			_paint_ink_specks(canvas, origin, origin.direction_to(target), strength, preview)
 		"v":
 			var axis := Vector2.UP if cue.get("reverse", false) else Vector2.DOWN
 			var edge := bounds.end.y - 1.0 if axis.y < 0.0 else bounds.position.y + 1.0
 			for origin: Vector2 in origins:
-				_draw_ink_specks(Vector2(origin.x, edge), axis, strength, preview)
+				_paint_ink_specks(canvas, Vector2(origin.x, edge), axis, strength, preview)
 		"ring":
 			var rays := int(cue["rays"])
 			var skipped := _skipped_rays(cue)
 			for index: int in range(rays):
 				if not skipped.has(index):
 					var axis := Vector2.from_angle(TAU * index / rays + float(cue["angle"]))
-					_draw_ink_specks(origins[0], axis, strength, preview)
+					_paint_ink_specks(canvas, origins[0], axis, strength, preview)
 
 
-func _draw_ink_specks(origin: Vector2, axis: Vector2, strength: float, preview: bool) -> void:
+func _paint_ink_specks(canvas: CanvasItem, origin: Vector2, axis: Vector2, strength: float, preview: bool) -> void:
 	if axis.is_zero_approx():
 		return
 	var length := origin.distance_to(_ray_end(origin, axis))
@@ -222,8 +238,8 @@ func _draw_ink_specks(origin: Vector2, axis: Vector2, strength: float, preview: 
 			continue
 		var alpha := (.36 + .64 * sin(phase * PI)) * lerpf(.38, .82, strength)
 		var radius := 2.0 + (index % 3) * .54
-		draw_circle(center, radius, Color("#ad74d3", alpha))
-		draw_circle((center - axis * (radius + 2.8) + axis.orthogonal() * 2).round(), 1.5, Color(CUE_COLOR, alpha * .66))
+		canvas.draw_circle(center, radius, Color("#ad74d3", alpha))
+		canvas.draw_circle((center - axis * (radius + 2.8) + axis.orthogonal() * 2).round(), 1.5, Color(CUE_COLOR, alpha * .66))
 
 
 func _ray_end(point: Vector2, axis: Vector2) -> Vector2:
@@ -237,48 +253,61 @@ func _ray_end(point: Vector2, axis: Vector2) -> Vector2:
 
 
 func _draw_ink(bullet: Dictionary) -> void:
+	_paint_ink(self, bullet)
+
+
+func _paint_ink(canvas: CanvasItem, bullet: Dictionary) -> void:
 	var point: Vector2 = bullet["position"]
 	var speed: Vector2 = bullet["velocity"]
 	var axis := speed.normalized() if not speed.is_zero_approx() else Vector2.DOWN
 	var radius := float(bullet["radius"])
 	var flex := .12 * sin(_clock * 14.0 + point.x * .02)
-	InkDrop.draw(self, point, axis, radius, flex)
+	InkDrop.draw(canvas, point, axis, radius, flex)
 	var wake := (point - axis * (radius * 2.02) + axis.orthogonal() * radius * flex * 1.5).round()
-	draw_circle(wake, maxf(1.25, radius * .15), Color("#9145ae82"))
+	canvas.draw_circle(wake, maxf(1.25, radius * .15), Color("#9145ae82"))
 
 
 func _draw_spell() -> void:
+	var tip := _art.tip_at(_origin + knight.position, spell_progress, _spell_aim) - _origin
+	_paint_spell(self, _spell_from, _spell_to, tip, knight.position, _enemy_feet())
+
+
+func _paint_spell(canvas: CanvasItem, source: Vector2, target: Vector2, tip: Vector2,
+		shadow_from: Vector2, shadow_to: Vector2) -> void:
 	if spell_progress < KnightArt.RELEASE:
 		var charge := spell_progress / KnightArt.RELEASE
-		var tip := _art.tip_at(_origin + knight.position, spell_progress, _spell_aim) - _origin
-		_draw_sparks(tip, 1.0 - charge, 14, GOLD, FLASH)
-		draw_circle(tip, 8.0 + charge * 10, Color(FLASH, charge * .20), true, -1.0, true)
+		_paint_sparks(canvas, tip, 1.0 - charge, 14, GOLD, FLASH)
+		canvas.draw_circle(tip, 8.0 + charge * 10, Color(FLASH, charge * .20), true, -1.0, true)
 	elif spell_progress < SHOT_HIT:
 		var travel := inverse_lerp(KnightArt.RELEASE, SHOT_HIT, spell_progress)
 		var progress := ease(travel, .75)
-		var point := _spell_from.lerp(_spell_to, progress)
-		AttackShadows.shadow(self, knight.position.lerp(_enemy_feet(), progress) + Vector2(4, 9), 16.0)
-		var axis := _spell_from.direction_to(_spell_to)
+		var point := source.lerp(target, progress)
+		AttackShadows.shadow(canvas, shadow_from.lerp(shadow_to, progress) + Vector2(4, 9), 16.0)
+		var axis := source.direction_to(target)
 		var normal := axis.orthogonal()
 		var tail := point - axis * (38.0 + travel * 30)
-		draw_line(tail, point, Color("#e0a65365"), 17.0, true)
-		draw_line(tail, point, Color("#efb66ea9"), 7.0, true)
-		draw_line(tail.lerp(point, .36), point, FLASH, 2.5, true)
+		canvas.draw_line(tail, point, Color("#e0a65365"), 17.0, true)
+		canvas.draw_line(tail, point, Color("#efb66ea9"), 7.0, true)
+		canvas.draw_line(tail.lerp(point, .36), point, FLASH, 2.5, true)
 		var rotation := axis.angle()
-		draw_arc(point, 19.0, rotation - 1.30, rotation + 1.30, 30, GOLD, 7.0, true)
-		draw_arc(point, 19.0, rotation - 1.21, rotation + 1.21, 28, FLASH, 2.0, true)
-		_draw_sparks(point - axis * 8.0 + normal * 3.0, travel, 14, FLASH, GOLD)
+		canvas.draw_arc(point, 19.0, rotation - 1.30, rotation + 1.30, 30, GOLD, 7.0, true)
+		canvas.draw_arc(point, 19.0, rotation - 1.21, rotation + 1.21, 28, FLASH, 2.0, true)
+		_paint_sparks(canvas, point - axis * 8.0 + normal * 3.0, travel, 14, FLASH, GOLD)
 	else:
 		var impact := inverse_lerp(SHOT_HIT, 1.0, minf(spell_progress, 1.0))
-		draw_circle(_spell_to, 52.0 * (1.0 - impact) + 10, Color(GOLD, .19 * (1.0 - impact)), true, -1.0, true)
-		draw_arc(_spell_to, 12.0 + impact * 58.0, 0.0, TAU, 36, Color(FLASH, (1.0 - impact) * .73), 3.0, true)
-		_draw_sparks(_spell_to, impact, 27, FLASH, Color("#b879e2"))
+		canvas.draw_circle(target, 52.0 * (1.0 - impact) + 10, Color(GOLD, .19 * (1.0 - impact)), true, -1.0, true)
+		canvas.draw_arc(target, 12.0 + impact * 58.0, 0.0, TAU, 36, Color(FLASH, (1.0 - impact) * .73), 3.0, true)
+		_paint_sparks(canvas, target, impact, 27, FLASH, Color("#b879e2"))
 
 
 func _draw_sparks(origin: Vector2, progress: float, count: int, warm: Color, cool: Color) -> void:
+	_paint_sparks(self, origin, progress, count, warm, cool)
+
+
+func _paint_sparks(canvas: CanvasItem, origin: Vector2, progress: float, count: int, warm: Color, cool: Color) -> void:
 	for index: int in range(count):
 		var radius := float(13 + (index * 17) % 67) * progress
 		var point := origin + Vector2.from_angle(index * 2.40) * radius
 		var color := warm if index % 3 != 0 else cool
 		color.a *= (1.0 - progress) * .92
-		draw_rect(Rect2(point.round(), Vector2(2 + index % 4, 2 + index % 2)), color)
+		canvas.draw_rect(Rect2(point.round(), Vector2(2 + index % 4, 2 + index % 2)), color)

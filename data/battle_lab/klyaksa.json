@@ -1,7 +1,6 @@
 {
   "name": "Клякса — Чёрное озеро",
   "hp": 180,
-  "transition_time": 0.85,
   "victory_time": 2.8,
   "speed_per_answer": 0.025,
   "attack_arena": {"warning": 1.12, "projectile_damage": 5, "projectile_speed": 118, "projectile_radius": 16},

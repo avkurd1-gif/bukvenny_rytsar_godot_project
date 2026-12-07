@@ -77,8 +77,6 @@ func sync(arena: Arena, delta: float) -> void:
 	focus.set_shader_parameter("focus_position", feet)
 	_animate_knight(arena, delta)
 	actor.clock = arena._clock
-	actor.stage = arena.boss.stage
-	actor.transition = arena.transition
 	actor.flare = arena.flare
 	actor.defeat = arena.defeat_progress
 	_contact.visible = actor.defeat < .86
@@ -97,7 +95,7 @@ func sync(arena: Arena, delta: float) -> void:
 
 func _animate_knight(arena: Arena, delta: float) -> void:
 	var moving := arena.walk.length_squared() > .01
-	if arena.transition >= 0.0 or arena.spell_progress >= 0.0:
+	if arena.spell_progress >= 0.0:
 		_facing = 2
 	elif moving:
 		var direction := arena.walk

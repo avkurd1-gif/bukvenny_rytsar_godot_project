@@ -48,8 +48,8 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 		_disc(point, radius, Color("#10092392"))
 		_drops.draw_drop(point + Vector3.UP * (.19 + .12 * sin(clock * 7.0 + point.x)),
 			Vector3(velocity.x, .6, velocity.y), radius)
-	if arena.transition >= 0.0 or arena.defeat_progress > 0.0:
-		var drift := arena.transition if arena.transition >= 0.0 else arena.defeat_progress
+	if arena.defeat_progress > 0.0:
+		var drift := arena.defeat_progress
 		_ring(Vector3(0, 0, -4.10), 1.0 + drift * 2.2, .034, Color(LILAC, sin(drift * PI) * .67))
 	if arena.spell_progress >= 0.0:
 		_strike(feet, arena.spell_progress)

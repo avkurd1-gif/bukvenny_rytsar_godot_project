@@ -31,6 +31,7 @@ func _ready() -> void:
 		phase_index = boss.stage
 		enemy_hp = boss.phase_hp(phase_index)
 		_reveal_arena()
+		hud.show_for_intro()
 		_refresh()
 		_open_camera()
 

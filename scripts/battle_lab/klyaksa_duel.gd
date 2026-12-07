@@ -12,7 +12,6 @@ const WARNING := preload("res://assets/battle_lab/sfx/lake-warning.wav")
 var boss := Boss.new()
 var enemy_hp := 0
 var battle_tempo := 1.0
-var _phase_transition := false
 var _last_warning := -1.0
 var _damage := 0
 var _music: AudioStreamPlayer
@@ -25,6 +24,7 @@ func _ready() -> void:
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	_music.stream = loop
 	_music.volume_db = -15.0
+	_music.pitch_scale = .98
 	add_child(_music)
 	arena.volley_warned.connect(_warn)
 	super._ready()
@@ -48,27 +48,12 @@ func restart() -> void:
 	if not is_node_ready():
 		return
 	boss.start(config, practice_phase)
-	_phase_transition = false
 	_music.stop()
-	(arena as LakeArena).transition = -1.0
 	super.restart()
 	if practice_phase >= 0:
 		intro.cancel()
 		_reveal_arena()
 		_begin_phase()
-
-
-func _physics_process(delta: float) -> void:
-	if not _phase_transition:
-		super._physics_process(delta)
-		return
-	_state_time += delta
-	var field := arena as LakeArena
-	field.transition = minf(_state_time / float(config["transition_time"]), 1.0)
-	if field.transition >= 1.0:
-		field.transition = -1.0
-		_phase_transition = false
-		_show_next_word()
 
 
 func _ask() -> void:
@@ -88,16 +73,9 @@ func _begin_phase() -> void:
 	enemy_hp = boss.phase_hp(phase_index)
 	_wave_index = 0
 	arena.stop()
-	hud.show_for_intro()
-	(arena as LakeArena).transition = 0.0
-	_phase_transition = true
-	_enter(State.SETTLE)
-	_refresh()
-	if DisplayServer.get_name() != "headless":
-		_music.pitch_scale = [0.98, 1.02, 1.10][phase_index]
-		if not _music.playing:
-			_music.play()
-	_play(impact, SHOT if phase_index == 2 else FIRE)
+	if DisplayServer.get_name() != "headless" and not _music.playing:
+		_music.play()
+	_show_next_word()
 
 
 func _strike_landed() -> void:

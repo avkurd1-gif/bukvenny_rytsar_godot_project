@@ -96,6 +96,12 @@ func _run() -> void:
 			"correct answers slightly accelerate the current phase")
 		_check(duel.arena.cues.any(duel.arena.has_preview) == (turn in [4, 8]),
 			"only the first wave of each phase shows the teaching cue")
+		if turn in [3, 7]:
+			await _wait(State.SETTLE)
+			var next_phase := duel.phase_index + 1
+			duel._physics_process(.44)
+			_check(duel.state == State.WORD and duel.phase_index == next_phase,
+				"the next phase opens after the normal pause between words")
 		await _wait(State.WORD)
 		if turn == 0:
 			var tempo := duel.arena.tempo

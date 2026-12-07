@@ -7,8 +7,6 @@ const Art := preload("res://scripts/battle_lab/lab_boss_art.gd")
 const BOSS_HEIGHT := 151.0
 
 var boss: Boss
-var transition := -1.0
-var _actor := Art.new()
 
 
 func _backdrop() -> Texture2D:
@@ -20,8 +18,6 @@ func _enemy_feet() -> Vector2:
 
 
 func _enemy_spell_target() -> Vector2:
-	if boss.stage == 2:
-		return _enemy_feet() + Art.core_offset(BOSS_HEIGHT)
 	return _enemy_feet() - Vector2(10, BOSS_HEIGHT * .43)
 
 
@@ -42,13 +38,12 @@ func _lock_cue(cue: Dictionary) -> void:
 func _draw_enemy(cue: Dictionary) -> void:
 	if boss == null:
 		return
-	_actor.stage = boss.stage
 	var age := INF
 	if not hazards.areas.is_empty():
 		age = elapsed - float(hazards.areas.back()["start"])
 	if age >= Art.RECOVERY_TIME and not cue.is_empty():
 		age = elapsed - float(cue["at"])
-	_actor.draw_actor(self, _enemy_feet(), BOSS_HEIGHT, transition, flare, defeat_progress, _clock, age)
+	Art.draw_actor(self, _enemy_feet(), BOSS_HEIGHT, flare, defeat_progress, _clock, age)
 
 
 func _draw_floor_hazards() -> void:

@@ -2,9 +2,9 @@ extends CharacterBody3D
 
 signal stepped(position: Vector3)
 
-const FRAME := Vector2i(128, 128)
+const FRAME := Vector2i(64, 64)
 const COLUMNS := 13
-const ATLAS := preload("res://assets/exploration/brod_walk_v12/knight.png")
+const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
 const SPEED := 2.7
 
 @onready var visual: Sprite3D = $Visual

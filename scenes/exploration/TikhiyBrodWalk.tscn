@@ -100,8 +100,8 @@ position = Vector3(0, 0.72, 0)
 shape = SubResource("KnightBody")
 
 [node name="Visual" type="Sprite3D" parent="Knight"]
-position = Vector3(0, 0.87, 0)
-pixel_size = 0.013
+position = Vector3(0, 0.728, 0)
+pixel_size = 0.026
 layers = 3
 billboard = 1
 alpha_cut = 1

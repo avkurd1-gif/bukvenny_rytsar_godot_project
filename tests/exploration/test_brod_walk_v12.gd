@@ -33,7 +33,7 @@ func _run() -> void:
 	_check(walk.hero.position.is_equal_approx(Vector3(0, 0, 13.7)), "new progress starts at the village entrance")
 	_check(walk._waters.size() == 11 and walk.get_node("Collisions").get_child_count() == 38,
 		"the GLB route retains the reference assets, puddles and physical obstacles")
-	_check(walk.hero.visual.texture.atlas.get_size() == Vector2(1664, 1024), "the original eight-row sprite atlas is active")
+	_check(walk.hero.visual.texture.atlas.get_size() == Vector2(832, 512), "the pixel-grid eight-row sprite atlas is active")
 
 	_tap(&"pause")
 	_check(paused and walk.hud.blocked, "the mobile pause button freezes the route")

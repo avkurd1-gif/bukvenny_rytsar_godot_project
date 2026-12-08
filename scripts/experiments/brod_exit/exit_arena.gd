@@ -1,7 +1,6 @@
 extends "res://scripts/battle_lab/inkling_arena.gd"
 
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
-const SwordPose := preload("res://scripts/experiments/diorama/sword_pose.gd")
 const Drizzle := preload("res://scripts/experiments/brod_exit/drizzle.gd")
 const Scenery := preload("res://scripts/experiments/brod_exit/exit_scenery.gd")
 const FOCUS := preload("res://scripts/experiments/diorama/tilt_shift.gdshader")
@@ -11,8 +10,19 @@ const VILLAGE := preload("res://scenes/exploration/TikhiyBrodWalk.tscn")
 const VIEW_SIZE := Vector2i(1024, 576)
 const WORLD_SCALE := 1.30
 const GROUND_HEIGHT := .16
-const KNIGHT_PIXEL := .040
-const KNIGHT_HEIGHT := KNIGHT_PIXEL * 28.0
+const KNIGHT_ATLAS := preload("res://assets/battle_lab/fighters/knight/brod_exit_128.png")
+const KNIGHT_CELL := Vector2(128.0, 128.0)
+const KNIGHT_FEET := Vector2(64.0, 120.0)
+const KNIGHT_PIXEL := .020
+const KNIGHT_COLUMNS := 25
+const KNIGHT_ATTACK_ROW := 8
+const KNIGHT_ATTACK_FRAMES := 16
+const KNIGHT_RELEASE_FRAME := 10
+const ATTACK_TIPS := [
+	Vector2(108, 47), Vector2(108, 47), Vector2(121, 51), Vector2(78, 6), Vector2(49, 23),
+	Vector2(48, 25), Vector2(48, 24), Vector2(48, 25), Vector2(52, 12), Vector2(97, 76),
+	Vector2(110, 52),
+]
 const GROUND_SCALE := Vector2(.011, .021)
 const CREATURE_FEET := Vector2(128, 143)
 const GROUND_CENTER := Vector3(.28, 0, Walk.EXIT_Z)
@@ -28,8 +38,7 @@ var _creature_art: Node2D
 var _camera: Camera3D
 var _scenery: Scenery
 var _drizzle: Drizzle
-var _sword := SwordPose.new()
-var _walk_atlas: Texture2D
+var _knight_texture := AtlasTexture.new()
 var _walk_time := 0.0
 var _idle_time := 0.0
 
@@ -66,7 +75,11 @@ func _ready() -> void:
 	for puddle: Node3D in village.get_node("Puddles").get_children():
 		if absf(puddle.position.z - GROUND_CENTER.z) < 6.0:
 			puddle.position.y = .138
-	_walk_atlas = village.hero.visual.texture
+	_knight_texture.atlas = KNIGHT_ATLAS
+	_knight_texture.region = Rect2(Vector2(0, 2) * KNIGHT_CELL, KNIGHT_CELL)
+	_knight_texture.filter_clip = true
+	village.hero.visual.texture = _knight_texture
+	village.hero.visual.pixel_size = KNIGHT_PIXEL
 	village.hero.visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	village.hero.visual.shaded = true
 	village.hero.visual.billboard = BaseMaterial3D.BILLBOARD_DISABLED
@@ -233,9 +246,13 @@ func _animate_knight(delta: float) -> void:
 			hero.facing = 0 if walk.y > 0.0 else 2
 	_walk_time = _walk_time + delta if moving else 0.0
 	_idle_time = 0.0 if moving else _idle_time + delta
-	hero._set_frame(moving, floori(_walk_time * 17.0 if moving else _idle_time * 5.88) % hero.COLUMNS)
+	var row := hero.facing + (4 if moving else 0)
+	var frame := floori(_walk_time * 17.0 if moving else _idle_time * 5.88) % KNIGHT_COLUMNS
+	if spell_progress >= 0.0:
+		row = KNIGHT_ATTACK_ROW
+		frame = _attack_frame(spell_progress)
+	_knight_texture.region = Rect2(Vector2(frame, row) * KNIGHT_CELL, KNIGHT_CELL)
 	var charge := maxf(0.0, sin(spell_progress * PI)) if spell_progress >= 0.0 else 0.0
-	_sword.apply(hero.visual, _walk_atlas, KNIGHT_PIXEL, KNIGHT_HEIGHT, spell_progress)
 	_align_knight(hero.visual, hero.global_position)
 	var to_lamp := _scenery.lantern.global_position - hero.global_position
 	var warm := exp(-to_lamp.length_squared() * .028) * .27 * _drizzle.warmth
@@ -249,9 +266,24 @@ func _animate_knight(delta: float) -> void:
 func _align_knight(visual: Sprite3D, feet: Vector3) -> void:
 	# A screen-parallel plane gives the whole sprite one perspective scale.
 	var basis := _camera.global_basis.orthonormalized()
-	var foot_offset := visual.position.y * WORLD_SCALE
+	var foot_offset := (KNIGHT_FEET.y - KNIGHT_CELL.y * .5) * KNIGHT_PIXEL * WORLD_SCALE
 	visual.global_transform = Transform3D(basis.scaled_local(Vector3.ONE * WORLD_SCALE),
 		feet + basis.y * foot_offset)
+
+
+static func _attack_frame(progress: float) -> int:
+	# The first follow-through pose meets the existing projectile release cue.
+	if progress < KnightArt.RELEASE:
+		return clampi(floori(progress / KnightArt.RELEASE * KNIGHT_RELEASE_FRAME), 0, KNIGHT_RELEASE_FRAME - 1)
+	var follow_through := inverse_lerp(KnightArt.RELEASE, 1.0, progress)
+	return mini(KNIGHT_RELEASE_FRAME + floori(follow_through * (KNIGHT_ATTACK_FRAMES - KNIGHT_RELEASE_FRAME)),
+		KNIGHT_ATTACK_FRAMES - 1)
+
+
+func _project_blade_tip(feet: Vector3, frame: int) -> Vector2:
+	var tip: Vector2 = ATTACK_TIPS[frame] - KNIGHT_FEET
+	var basis := _camera.global_basis.orthonormalized()
+	return _project_world(feet + (basis.x * tip.x - basis.y * tip.y) * KNIGHT_PIXEL * WORLD_SCALE)
 
 
 func _paint_ground() -> void:
@@ -292,8 +324,8 @@ func _paint_air() -> void:
 	if spell_progress >= 0.0:
 		var size_per_pixel := _screen_scale(village.hero.global_position)
 		var feet := village.hero.global_position
-		var tip := _project_world(_sword.tip_at(feet, _camera, KNIGHT_PIXEL * WORLD_SCALE, spell_progress, true))
-		var source := _project_world(_sword.tip_at(feet, _camera, KNIGHT_PIXEL * WORLD_SCALE, SwordPose.RELEASE, true))
+		var tip := _project_blade_tip(feet, mini(_attack_frame(spell_progress), KNIGHT_RELEASE_FRAME))
+		var source := _project_blade_tip(feet, KNIGHT_RELEASE_FRAME)
 		var target := _project(_enemy_feet(), .67)
 		_air.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * size_per_pixel)
 		_paint_spell(_air, source / size_per_pixel, target / size_per_pixel, tip / size_per_pixel,

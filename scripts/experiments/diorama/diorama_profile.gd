@@ -3,6 +3,12 @@ extends RefCounted
 const OPENING := {"pitch": 15.0, "yaw": 0.0, "distance": 16.0, "fov": 42.0, "height": 1.6}
 const CAMERA := {"pitch": 34.0, "yaw": 0.0, "distance": 16.0, "fov": 45.0, "height": 1.7}
 const LIVING_FOV := 48.0
+const LAKE_CAMERA := {"pitch": 34.0, "yaw": 0.0, "distance": 19.76, "fov": 42.0, "height": 1.2}
+const LAKE_IMAGE := {
+	"dof_strength": 135.0, "focus_width": .4, "near_blur": 165.0, "far_blur": 150.0,
+	"focus_falloff": 2.5, "focus_tilt": 8.0, "fog": 84.0, "bloom": 64.0, "brightness": 107.0,
+	"contrast": 109.0, "saturation": 104.0, "ao": 95.0, "warm": 110.0, "reflections": 115.0,
+}
 const IMAGE := {
 	"dof": true, "auto_focus": true, "dof_strength": 100.0, "focus_width": .75,
 	"near_blur": 120.0, "far_blur": 115.0, "focus_falloff": 2.25, "focus_tilt": 10.0,
@@ -38,6 +44,24 @@ const IMAGE_SLIDERS := [
 
 static func defaults() -> Dictionary:
 	return CAMERA.merged(IMAGE)
+
+
+static func apply_optics(focus: ShaderMaterial, grade: ShaderMaterial, values: Dictionary) -> void:
+	focus.set_shader_parameter("dof", values["dof"])
+	focus.set_shader_parameter("auto_focus", values["auto_focus"])
+	focus.set_shader_parameter("strength", values["dof_strength"] * .01)
+	focus.set_shader_parameter("focus_width", values["focus_width"])
+	focus.set_shader_parameter("near_blur", values["near_blur"] * .01)
+	focus.set_shader_parameter("far_blur", values["far_blur"] * .01)
+	focus.set_shader_parameter("falloff", values["focus_falloff"])
+	focus.set_shader_parameter("focus_tilt", deg_to_rad(values["focus_tilt"]))
+	focus.set_shader_parameter("fog_density", values["fog"] * .01)
+	focus.set_shader_parameter("ao", values["ao"] * .01)
+	focus.set_shader_parameter("taps", [4, 6, 8, 12][int(values["quality"])])
+	grade.set_shader_parameter("exposure", values["brightness"] * .01)
+	grade.set_shader_parameter("saturation", values["saturation"] * .01)
+	grade.set_shader_parameter("image_contrast", values["contrast"] * .01)
+	grade.set_shader_parameter("bloom", values["bloom"] * .01)
 
 
 static func arrival(progress: float, destination: Dictionary) -> Dictionary:

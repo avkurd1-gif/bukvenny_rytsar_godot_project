@@ -100,6 +100,7 @@ func _ready() -> void:
 	view.boss_requested.connect(start_boss)
 	view.diorama_requested.connect(start_diorama)
 	view.diorama_camera_requested.connect(start_diorama_camera)
+	view.miniature_lake_requested.connect(start_miniature_lake)
 	view.comic_requested.connect(start_route_comic)
 	view.walk_requested.connect(start_route_walk)
 	view.walk_camera_requested.connect(start_route_walk.bind(true))
@@ -174,7 +175,7 @@ func start_slovozhor(stage := -1) -> void:
 	_fit_window()
 
 
-func _open_duel(scene: PackedScene, stage := -1, open_camera := false) -> void:
+func _open_duel(scene: PackedScene, stage := -1, open_camera := false, miniature := false) -> void:
 	open_menu()
 	view.hide()
 	inkling = scene.instantiate()
@@ -183,6 +184,8 @@ func _open_duel(scene: PackedScene, stage := -1, open_camera := false) -> void:
 		inkling.battle_tempo = view.battle_tempo()
 	if inkling is Diorama or inkling is ExitDuel:
 		inkling.open_camera_first = open_camera
+	if inkling is Diorama:
+		inkling.miniature = miniature
 	inkling.immortal = view.immortal_toggle.button_pressed
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)
@@ -248,6 +251,10 @@ func start_diorama(stage := -1) -> void:
 
 func start_diorama_camera(stage := -1) -> void:
 	_open_duel(KLYAKSA_DIORAMA, stage, true)
+
+
+func start_miniature_lake(stage := -1) -> void:
+	_open_duel(KLYAKSA_DIORAMA, stage, false, true)
 
 
 func start_route_comic() -> void:

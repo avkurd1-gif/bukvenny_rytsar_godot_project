@@ -1,6 +1,7 @@
 extends "res://scripts/battle_lab/inkling_arena.gd"
 
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
+const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const Drizzle := preload("res://scripts/experiments/brod_exit/drizzle.gd")
 const Scenery := preload("res://scripts/experiments/brod_exit/exit_scenery.gd")
 const FOCUS := preload("res://scripts/experiments/diorama/tilt_shift.gdshader")
@@ -158,23 +159,9 @@ func apply_view_settings(values: Dictionary) -> float:
 	_world_view.positional_shadow_atlas_size = [512, 1024, 2048][int(values["shadows"])]
 	village.reflection_view.size = Vector2i(448, 252) if quality > 1 else Vector2i(320, 180)
 	var focus := village.atmosphere
-	focus.set_shader_parameter("dof", values["dof"])
-	focus.set_shader_parameter("auto_focus", values["auto_focus"])
-	focus.set_shader_parameter("strength", values["dof_strength"] * .01)
-	focus.set_shader_parameter("focus_width", values["focus_width"])
-	focus.set_shader_parameter("near_blur", values["near_blur"] * .01)
-	focus.set_shader_parameter("far_blur", values["far_blur"] * .01)
-	focus.set_shader_parameter("falloff", values["focus_falloff"])
-	focus.set_shader_parameter("focus_tilt", deg_to_rad(values["focus_tilt"]))
-	focus.set_shader_parameter("fog_density", values["fog"] * .01)
-	focus.set_shader_parameter("ao", values["ao"] * .01)
-	focus.set_shader_parameter("taps", [4, 6, 8, 12][quality])
+	Profile.apply_optics(focus, village.grade, values)
 	focus.set_shader_parameter("lantern_position", _scenery.lantern.global_position)
 	focus.set_shader_parameter("lantern_strength", values["warm"] * .01)
-	village.grade.set_shader_parameter("exposure", values["brightness"] * .01)
-	village.grade.set_shader_parameter("saturation", values["saturation"] * .01)
-	village.grade.set_shader_parameter("image_contrast", values["contrast"] * .01)
-	village.grade.set_shader_parameter("bloom", values["bloom"] * .01)
 	_scenery.configure(values)
 	_drizzle.warmth = values["warm"] * .01
 	for puddle: Dictionary in village._waters:
@@ -194,27 +181,11 @@ func apply_camera_pose(values: Dictionary) -> float:
 		for z: float in [full_field.position.y, full_field.end.y]:
 			corners.append(village.to_global(_local_at(Vector2(x, z))))
 	var fov := Framing.apply(_camera, values, anchor, corners)
-	_configure_focus(center + Vector3.UP * .84, corners, deg_to_rad(values["focus_tilt"]))
+	Framing.focus_on_field(village.atmosphere, _camera, corners, center + Vector3.UP * .84,
+		deg_to_rad(values["focus_tilt"]), 3.17)
 	village.align_water_reflection(anchor)
 	_drizzle.lantern_uv = _camera.unproject_position(_scenery.lantern.global_position) / Vector2(_world_view.size)
 	return fov
-
-
-func _configure_focus(center: Vector3, corners: PackedVector3Array, tilt: float) -> void:
-	var far := 0.0
-	var near := 0.0
-	var toward_eye := _camera.global_position - center
-	toward_eye.y = 0.0
-	toward_eye = toward_eye.normalized()
-	var slope := tan(tilt)
-	for corner: Vector3 in corners:
-		var offset := corner - center
-		for height: float in [0.0, 3.17]:
-			var plane := offset.dot(toward_eye) + (offset.y + height) * slope
-			far = minf(far, plane)
-			near = maxf(near, plane)
-	village.atmosphere.set_shader_parameter("focus_center", center)
-	village.atmosphere.set_shader_parameter("field_planes", Vector2(far, near))
 
 
 func _process(delta: float) -> void:

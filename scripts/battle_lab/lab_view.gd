@@ -13,6 +13,7 @@ signal next_requested
 signal boss_requested(stage: int)
 signal diorama_requested(stage: int)
 signal diorama_camera_requested(stage: int)
+signal miniature_lake_requested(stage: int)
 signal comic_requested
 signal walk_requested
 signal walk_camera_requested
@@ -143,6 +144,8 @@ func _build_menu() -> void:
 		func() -> void: diorama_requested.emit(boss_phase_pick.selected - 1))
 	_button(lake, "Камера Кляксы",
 		func() -> void: diorama_camera_requested.emit(boss_phase_pick.selected - 1))
+	_button(lake, "Клякса — диорама",
+		func() -> void: miniature_lake_requested.emit(boss_phase_pick.selected - 1))
 	boss_phase_pick = _phase_picker(_config["boss"]["phases"], "Фаза Кляксы")
 	var tempo_labels: Array[String] = []
 	for speed: float in BATTLE_TEMPOS:

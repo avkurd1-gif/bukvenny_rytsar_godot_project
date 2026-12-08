@@ -15,3 +15,21 @@ static func apply(camera: Camera3D, settings: Dictionary, anchor: Vector3, playf
 		aperture = maxf(aperture, absf(edge.y) / (-edge.z * .88))
 	camera.fov = rad_to_deg(2.0 * atan(aperture))
 	return camera.fov
+
+
+static func focus_on_field(focus: ShaderMaterial, camera: Camera3D, corners: PackedVector3Array,
+		center: Vector3, tilt: float, actor_height: float) -> void:
+	var far := 0.0
+	var near := 0.0
+	var toward_eye := camera.global_position - center
+	toward_eye.y = 0.0
+	toward_eye = toward_eye.normalized()
+	var slope := tan(tilt)
+	for corner: Vector3 in corners:
+		var offset := corner - center
+		for height: float in [0.0, actor_height]:
+			var plane := offset.dot(toward_eye) + (offset.y + height) * slope
+			far = minf(far, plane)
+			near = maxf(near, plane)
+	focus.set_shader_parameter("focus_center", center)
+	focus.set_shader_parameter("field_planes", Vector2(far, near))

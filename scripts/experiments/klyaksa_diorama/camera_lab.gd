@@ -22,6 +22,7 @@ var extended_diorama := false
 var living_diorama := false
 var battle_save_path := LAKE_SAVE
 var battle_title := "Чёрное озеро"
+var battle_overrides: Dictionary
 var walk_camera_defaults: Dictionary
 var values: Dictionary
 var _sliders: Dictionary[String, HSlider]
@@ -82,6 +83,7 @@ func _ready() -> void:
 		_add_button(presets, "Низко", _apply_lake_preset.bind(17.0, 103.0, 1.55))
 		_add_button(presets, "Ходилка", _apply_lake_preset.bind(LAKE_PITCH, 100.0, 1.2))
 		_add_button(presets, "Сверху", _apply_lake_preset.bind(38.0, 95.0, .70))
+		_add_button(presets, "34°", _apply_lake_reference)
 	_add_slider(_camera_fields, "pitch", "Наклон", "%.1f°",
 		Vector3(18, 45, .5) if is_walk else Vector3(15, 42, .5))
 	_add_slider(_camera_fields, "yaw", "Поворот", "%.1f°",
@@ -147,6 +149,7 @@ func _defaults() -> Dictionary:
 		var profile := DioramaProfile.defaults()
 		if living_diorama:
 			profile["fov"] = DioramaProfile.LIVING_FOV
+		profile.merge(battle_overrides, true)
 		return profile
 	var settings := GRADE_DEFAULTS.duplicate()
 	if not is_walk:
@@ -164,6 +167,10 @@ func _lake_preset(pitch: float, zoom: float, height: float) -> Dictionary:
 
 func _apply_lake_preset(pitch: float, zoom: float, height: float) -> void:
 	_apply(values.merged(_lake_preset(pitch, zoom, height), true))
+
+
+func _apply_lake_reference() -> void:
+	_apply(values.merged(DioramaProfile.LAKE_CAMERA, true))
 
 
 func _load_settings() -> Dictionary:

@@ -8,6 +8,7 @@ const KNIGHT_FRAME := 64
 const KNIGHT_GROUND_LINE := 60.0
 const GROUND_SCALE := .023
 const INK_CONTACT := preload("res://scripts/experiments/klyaksa_diorama/ink_contact.gdshader")
+const Miniature := preload("res://scripts/experiments/klyaksa_diorama/lake_miniature.gd")
 
 @onready var camera: Camera3D = $Camera
 @onready var knight: Sprite3D = $Knight
@@ -25,6 +26,7 @@ var _step_time := 0.0
 var _idle_time := 0.0
 var _contact: MeshInstance3D
 var _contact_material: ShaderMaterial
+var _miniature: Miniature
 
 
 func _ready() -> void:
@@ -56,23 +58,35 @@ func to_water(point: Vector2, bounds: Rect2) -> Vector3:
 	return Vector3(centered.x, 0, centered.y)
 
 
+func enable_miniature() -> void:
+	_miniature = Miniature.new()
+	add_child(_miniature)
+	_miniature.build(self, focus, grade, water)
+
+
 func apply_view_settings(settings: Dictionary, bounds: Rect2, margin: float) -> float:
-	focus.set_shader_parameter("fog_density", settings["fog"] * .01)
-	grade.set_shader_parameter("brightness", settings["brightness"] * .01)
-	grade.set_shader_parameter("saturation", settings["saturation"] * .01)
 	var anchor := Vector3(0, settings["height"], -1.45)
 	var corners := PackedVector3Array()
 	var field := bounds.grow(-margin)
 	for x: float in [field.position.x, field.end.x]:
 		for z: float in [field.position.y, field.end.y]:
 			corners.append(to_water(Vector2(x, z), bounds))
-	return Framing.apply(camera, settings, anchor, corners)
+	var fov := Framing.apply(camera, settings, anchor, corners)
+	if _miniature == null:
+		focus.set_shader_parameter("fog_density", settings["fog"] * .01)
+		grade.set_shader_parameter("brightness", settings["brightness"] * .01)
+		grade.set_shader_parameter("saturation", settings["saturation"] * .01)
+	else:
+		corners.append(Vector3(klyaksa.position.x, 0, klyaksa.position.z))
+		_miniature.apply(settings, camera, corners)
+	return fov
 
 
 func sync(arena: Arena, delta: float) -> void:
 	var feet := to_water(arena.knight.position, arena.bounds)
 	knight.position = feet + Vector3.UP * ((KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * .046)
-	focus.set_shader_parameter("focus_position", feet)
+	if _miniature == null:
+		focus.set_shader_parameter("focus_position", feet)
 	_animate_knight(arena, delta)
 	actor.clock = arena._clock
 	actor.flare = arena.flare

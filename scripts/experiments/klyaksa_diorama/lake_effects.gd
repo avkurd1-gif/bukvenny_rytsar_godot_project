@@ -52,7 +52,9 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 		var drift := arena.defeat_progress
 		_ring(Vector3(0, 0, -4.10), 1.0 + drift * 2.2, .034, Color(LILAC, sin(drift * PI) * .67))
 	if arena.spell_progress >= 0.0:
-		_strike(world.sword_release_at(feet), arena.spell_progress)
+		var release: float = world.sword_release_progress()
+		var blade: Vector3 = world.sword_tip_at(feet, minf(arena.spell_progress, release))
+		_strike(blade, arena.spell_progress, release)
 	_mesh.surface_end()
 	_drops.finish()
 
@@ -154,10 +156,10 @@ func _tentacle(from: Vector3, to: Vector3, width: float, crest: float, fade: flo
 		previous = rim
 
 
-func _strike(from: Vector3, age: float) -> void:
+func _strike(from: Vector3, age: float, release: float) -> void:
 	var target := Vector3(0, 1.08, -4.10)
-	if age < .33:
-		var wave := age / .33
+	if age < release:
+		var wave := age / release
 		var forward := from.direction_to(target)
 		for i: int in 14:
 			var beat := i / 13.0
@@ -166,7 +168,7 @@ func _strike(from: Vector3, age: float) -> void:
 			_droplet(edge + Vector3.UP * sin(rotation) * .29, forward, .05 + wave * .058, wave)
 		return
 	if age < .74:
-		var travel := inverse_lerp(.33, .74, age)
+		var travel := inverse_lerp(release, .74, age)
 		var point := from.lerp(target, ease(travel, .83)) + Vector3.UP * sin(travel * PI) * .52
 		var axis := from.direction_to(target)
 		for i: int in 7:

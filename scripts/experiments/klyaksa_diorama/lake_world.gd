@@ -1,11 +1,14 @@
 extends Node3D
 
 const SwordPose := preload("res://scripts/experiments/diorama/sword_pose.gd")
+const KnightFrames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
 const Arena := preload("res://scripts/battle_lab/klyaksa_arena.gd")
 const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
 const KNIGHT_FRAME := 64
 const KNIGHT_GROUND_LINE := 60.0
+const CLASSIC_PIXEL := .046
+const MINIATURE_PIXEL := .0183
 const GROUND_SCALE := .023
 const INK_CONTACT := preload("res://scripts/experiments/klyaksa_diorama/ink_contact.gdshader")
 const Miniature := preload("res://scripts/experiments/klyaksa_diorama/lake_miniature.gd")
@@ -59,6 +62,10 @@ func to_water(point: Vector2, bounds: Rect2) -> Vector3:
 
 
 func enable_miniature() -> void:
+	_knight_frame.atlas = KnightFrames.ATLAS
+	_knight_frame.region = KnightFrames.region(_facing, false, 0.0, -1.0)
+	knight.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	knight.pixel_size = MINIATURE_PIXEL
 	_miniature = Miniature.new()
 	add_child(_miniature)
 	_miniature.build(self, focus, grade, water)
@@ -84,9 +91,11 @@ func apply_view_settings(settings: Dictionary, bounds: Rect2, margin: float) -> 
 
 func sync(arena: Arena, delta: float) -> void:
 	var feet := to_water(arena.knight.position, arena.bounds)
-	knight.position = feet + Vector3.UP * ((KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * .046)
 	if _miniature == null:
+		knight.position = feet + Vector3.UP * ((KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * CLASSIC_PIXEL)
 		focus.set_shader_parameter("focus_position", feet)
+	else:
+		KnightFrames.place(knight, camera, feet)
 	_animate_knight(arena, delta)
 	actor.clock = arena._clock
 	actor.flare = arena.flare
@@ -105,8 +114,14 @@ func sync(arena: Arena, delta: float) -> void:
 	effects.animate(self, arena, feet, warning, GROUND_SCALE)
 
 
-func sword_release_at(feet: Vector3) -> Vector3:
-	return _sword.tip_at(feet, camera, .046, SwordPose.RELEASE)
+func sword_release_progress() -> float:
+	return .33 if _miniature == null else KnightFrames.RELEASE
+
+
+func sword_tip_at(feet: Vector3, progress: float) -> Vector3:
+	if _miniature == null:
+		return _sword.tip_at(feet, camera, CLASSIC_PIXEL, SwordPose.RELEASE)
+	return KnightFrames.blade_tip(camera, feet, MINIATURE_PIXEL, progress)
 
 
 func _animate_knight(arena: Arena, delta: float) -> void:
@@ -125,9 +140,14 @@ func _animate_knight(arena: Arena, delta: float) -> void:
 	else:
 		_step_time = 0.0
 		_idle_time += delta
-	var frame := floori(_step_time * 17.0 if moving else _idle_time * 5.88) % 13
-	var row := _facing if moving else _facing + 4
-	_knight_frame.region = Rect2(frame * KNIGHT_FRAME, row * KNIGHT_FRAME, KNIGHT_FRAME, KNIGHT_FRAME)
+	if _miniature == null:
+		var frame := floori(_step_time * 17.0 if moving else _idle_time * 5.88) % 13
+		var row := _facing if moving else _facing + 4
+		_knight_frame.region = Rect2(frame * KNIGHT_FRAME, row * KNIGHT_FRAME, KNIGHT_FRAME, KNIGHT_FRAME)
+		_sword.apply(knight, _knight_frame, CLASSIC_PIXEL, (KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * CLASSIC_PIXEL,
+			arena.spell_progress)
+	else:
+		_knight_frame.region = KnightFrames.region(_facing, moving, _step_time if moving else _idle_time,
+			arena.spell_progress)
 	var charge := maxf(0.0, sin(arena.spell_progress * PI)) if arena.spell_progress >= 0.0 else 0.0
-	_sword.apply(knight, _knight_frame, .046, (KNIGHT_GROUND_LINE - KNIGHT_FRAME * .5) * .046, arena.spell_progress)
 	knight.modulate = Color("#dce8ff").lerp(Color("#ffd588"), charge * .67).lerp(Color("#f68abe"), arena.hurt * .76)

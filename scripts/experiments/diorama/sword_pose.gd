@@ -1,5 +1,6 @@
 extends RefCounted
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const Art := preload("res://scripts/battle_lab/inkling_knight_art.gd")
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const RELEASE := Art.RELEASE
@@ -10,7 +11,7 @@ var _swing := AtlasTexture.new()
 
 
 func _init() -> void:
-	_swing.atlas = Art.ATLAS
+	_swing.atlas = KnightStyle.texture(Art.ATLAS)
 	_swing.filter_clip = true
 
 

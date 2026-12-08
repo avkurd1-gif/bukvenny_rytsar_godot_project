@@ -1,5 +1,6 @@
 extends "res://scripts/battle_lab/blank_comic.gd"
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const BACKDROP := preload("res://assets/battle_lab/backdrops/brod-tavern-comic.webp")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
 const INKLING := preload("res://assets/battle_lab/fighters/blot/front.png")
@@ -31,7 +32,7 @@ func _ready() -> void:
 	layout.add_child(art)
 	var backdrop := _image(art, BACKDROP, Rect2(0, 0, 1, 1))
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_hero = _image(art, _idle(KNIGHT), Rect2(.19, .35, .33, .65))
+	_hero = _image(art, _idle(KnightStyle.texture(KNIGHT)), Rect2(.19, .35, .33, .65))
 	_enemy = _image(art, _idle(INKLING), Rect2(.51, .42, .32, .60))
 	_sign = Label.new()
 	_sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

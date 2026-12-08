@@ -1,10 +1,12 @@
 extends RefCounted
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const ATLAS := preload("res://assets/battle_lab/fighters/knight/rear.png")
 const TIPS := [Vector2(150, 62), Vector2(113, 24), Vector2(165, 28), Vector2(148, 55)]
 const RELEASE := .34
 
+var _atlas := KnightStyle.texture(ATLAS)
 var _pace := 0.0
 var _stride := 0.0
 var _drift := Vector2.ZERO
@@ -32,7 +34,7 @@ func render(canvas: CanvasItem, foot: Vector2, tint: Color, progress: float, aim
 	if progress < 0.0 and _pace > .02:
 		_draw_stride(canvas, tint)
 	else:
-		Sprites.draw(canvas, ATLAS, _pose(progress), Vector2.ZERO, Vector2.ONE, tint)
+		Sprites.draw(canvas, _atlas, _pose(progress), Vector2.ZERO, Vector2.ONE, tint)
 
 
 func _pose(progress: float) -> int:
@@ -67,8 +69,8 @@ func _draw_stride(canvas: CanvasItem, tint: Color) -> void:
 			var uv := PackedVector2Array()
 			for point: Vector2 in quad:
 				points.append(point - Sprites.FEET + _stride_offset(point))
-				uv.append(point / ATLAS.get_size())
-			canvas.draw_primitive(points, colors, uv, ATLAS)
+				uv.append(point / _atlas.get_size())
+			canvas.draw_primitive(points, colors, uv, _atlas)
 
 
 func _stride_offset(point: Vector2) -> Vector2:

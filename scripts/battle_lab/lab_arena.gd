@@ -7,6 +7,7 @@ signal volley_warned(fire_at: float)
 signal volley_fired(at: float)
 signal rune_collected(letter: String)
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const Knight := preload("res://scripts/battle_lab/lab_knight.gd")
 const Patterns := preload("res://scripts/battle_lab/lab_patterns.gd")
 const Hazards := preload("res://scripts/battle_lab/lab_hazards.gd")
@@ -297,7 +298,7 @@ func _draw() -> void:
 	for rune: Dictionary in runes:
 		_draw_rune(rune)
 	if knight.invulnerability <= 0.0 or floori(knight.invulnerability * 15) % 2 == 0:
-		draw_texture_rect(HERO, Rect2(knight.position - Vector2(18, 19), Vector2(36, 31)), false)
+		draw_texture_rect(KnightStyle.texture(HERO), Rect2(knight.position - Vector2(18, 19), Vector2(36, 31)), false)
 	if knight.guarding:
 		draw_arc(knight.position, 16, -.9, 2.4, 18, GOLD, 2 if _block_flash <= 0.0 else 4)
 	if hitboxes:

@@ -6,6 +6,7 @@ signal finished
 
 enum Place { TAVERN, LAKE, LIBRARY, CELLAR, RUINS }
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const SpiderMotion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
@@ -57,6 +58,7 @@ const BLACK_TIME := FADE_START + 1.15
 const REVEAL_START := BLACK_TIME + 0.12
 const END_TIME := REVEAL_START + 0.60
 
+var _knight_art: Texture2D
 var elapsed := 0.0
 var place: Place = Place.TAVERN
 
@@ -68,6 +70,7 @@ func _ready() -> void:
 
 
 func play(location: Place = Place.TAVERN) -> void:
+	_knight_art = KnightStyle.texture(KNIGHT)
 	place = location
 	elapsed = 0.0
 	show()
@@ -193,8 +196,8 @@ func _draw_knight(feet: Vector2, visual_scale: float, frame: int) -> void:
 	var reflection := destination
 	reflection.position.y = feet.y + 1.0 + (Sprites.TILE.y - Sprites.FEET.y) * visual_scale * .24
 	reflection.size.y *= -.24
-	draw_texture_rect_region(KNIGHT, reflection, source, Color(.56, .69, .92, .23 if place == Place.LAKE else .12))
-	draw_texture_rect_region(KNIGHT, destination, source)
+	draw_texture_rect_region(_knight_art, reflection, source, Color(.56, .69, .92, .23 if place == Place.LAKE else .12))
+	draw_texture_rect_region(_knight_art, destination, source)
 
 
 func _draw_spider(feet: Vector2, shield: Vector2, age: float) -> void:

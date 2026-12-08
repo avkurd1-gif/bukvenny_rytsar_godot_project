@@ -1,5 +1,6 @@
 extends Node3D
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const SwordPose := preload("res://scripts/experiments/diorama/sword_pose.gd")
 const KnightFrames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
@@ -34,7 +35,7 @@ var _miniature: Miniature
 
 func _ready() -> void:
 	camera.look_at(Vector3(0, 1.2, -1.45))
-	_knight_frame.atlas = ATLAS
+	_knight_frame.atlas = KnightStyle.texture(ATLAS)
 	_knight_frame.filter_clip = true
 	knight.texture = _knight_frame
 	klyaksa.texture = $Klyaksa/SpriteViewport.get_texture()
@@ -62,7 +63,7 @@ func to_water(point: Vector2, bounds: Rect2) -> Vector3:
 
 
 func enable_miniature() -> void:
-	_knight_frame.atlas = KnightFrames.ATLAS
+	_knight_frame.atlas = KnightStyle.texture(KnightFrames.ATLAS)
 	_knight_frame.region = KnightFrames.region(_facing, false, 0.0, -1.0)
 	knight.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	knight.pixel_size = MINIATURE_PIXEL

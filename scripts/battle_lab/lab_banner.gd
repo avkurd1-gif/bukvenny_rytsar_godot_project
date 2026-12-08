@@ -1,5 +1,6 @@
 extends Control
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const SCENE := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/frames.tres")
 const BLOT := preload("res://assets/battle_lab/fighters/blot/frames.tres")
@@ -102,7 +103,7 @@ func _draw_ink_spray(feet: Vector2) -> void:
 func _draw_strike(enemy_at: Vector2) -> void:
 	var knight_at := Vector2(size.x * (.13 + smoothstep(.16, .60, progress) * .19), size.y - 5)
 	var pose := &"windup" if progress < .39 else (&"swing" if progress < .74 else &"recovery")
-	_draw_pose(KNIGHT.get_frame_texture(pose, 0), knight_at, size.y * .78, Color.WHITE)
+	_draw_pose(KnightStyle.texture(KNIGHT.get_frame_texture(pose, 0)), knight_at, size.y * .78, Color.WHITE)
 	var blade := knight_at + Vector2(size.y * .20, -size.y * .35)
 	if progress < .46:
 		var start := Vector2(size.x * .50, size.y)

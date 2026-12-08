@@ -65,7 +65,7 @@ func _ready() -> void:
 	for puddle: Node3D in village.get_node("Puddles").get_children():
 		if absf(puddle.position.z - GROUND_CENTER.z) < 6.0:
 			puddle.position.y = .138
-	_knight_texture.atlas = KnightFrames.ATLAS
+	_knight_texture.atlas = KnightStyle.texture(KnightFrames.ATLAS)
 	_knight_texture.region = KnightFrames.region(2, false, 0.0, -1.0)
 	_knight_texture.filter_clip = true
 	village.hero.visual.texture = _knight_texture

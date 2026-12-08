@@ -3,6 +3,7 @@ extends Node3D
 signal shore_reached
 signal trail_left
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/rear.png")
 const SURFACE := preload("res://scripts/experiments/forest/forest_surface.gdshader")
 const MIST := preload("res://scripts/experiments/forest/forest_mist.gdshader")
@@ -294,7 +295,7 @@ func _build_hero() -> void:
 	var shadow := _mesh(disk, _glowing(Color("#0d1421"), 0), Vector3(0, .012, .04), hero)
 	shadow.scale.z = .61
 	_frame = AtlasTexture.new()
-	_frame.atlas = KNIGHT
+	_frame.atlas = KnightStyle.texture(KNIGHT)
 	_frame.region = Rect2(0, 0, 192, 152)
 	_frame.filter_clip = true
 	_sprite = Sprite3D.new()

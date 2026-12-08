@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 signal stepped(position: Vector3)
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const FRAME := Vector2i(64, 64)
 const COLUMNS := 13
 const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
@@ -18,7 +19,7 @@ var _walking := false
 
 
 func _ready() -> void:
-	_texture.atlas = ATLAS
+	_texture.atlas = KnightStyle.texture(ATLAS)
 	_texture.filter_clip = true
 	visual.texture = _texture
 	_set_frame(false, 0)

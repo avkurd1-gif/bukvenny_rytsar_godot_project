@@ -23,6 +23,7 @@ signal forest_requested
 signal menu_requested
 signal quit_requested
 
+const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
 const Banner := preload("res://scripts/battle_lab/lab_banner.gd")
 const WordLine := preload("res://scripts/battle_lab/lab_word_line.gd")
@@ -39,6 +40,7 @@ var arena: Arena
 var banner: Banner
 var menu: VBoxContainer
 var battle: VBoxContainer
+var knight_style_pick: OptionButton
 var enemy_pick: OptionButton
 var tempo_pick: OptionButton
 var mode_pick: OptionButton
@@ -128,6 +130,15 @@ func _build_menu() -> void:
 	var title := _label(menu, "Battle Lab", 27)
 	title.add_theme_color_override("font_color", GOLD)
 	_label(menu, "Буквенный рыцарь · испытание боевой системы", 16)
+	var appearance := HBoxContainer.new()
+	menu.add_child(appearance)
+	knight_style_pick = _picker(appearance, "Облик рыцаря", ["Прежний", "Упрощённый"])
+	var appearance_label := appearance.get_child(0) as Label
+	appearance_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	knight_style_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	knight_style_pick.select(1 if KnightStyle.is_simplified() else 0)
+	knight_style_pick.item_selected.connect(
+		func(index: int) -> void: KnightStyle.set_simplified(index == 1))
 	_label(menu, "Маршрут", 16)
 	var stages := HFlowContainer.new()
 	menu.add_child(stages)

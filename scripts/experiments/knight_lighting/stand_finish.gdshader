@@ -20,7 +20,8 @@ float local_alpha(vec2 uv) {
 
 void fragment() {
 	vec4 paint = texture(frames, UV);
-	vec4 surface = texture(relief_map, (UV - frame_rect.xy) / frame_rect.zw);
+	vec2 frame_uv = (UV - frame_rect.xy) / frame_rect.zw;
+	vec4 surface = texture(relief_map, frame_uv);
 	float gold = surface.a;
 	float metal = max(surface.b, gold);
 	float cloth = 1.0 - metal;
@@ -37,7 +38,7 @@ void fragment() {
 	float micro_roughness = clamp(roughness + satin + cloth * .34 + gold * .045, .12, .95);
 	float lobe = pow(half_value, mix(95.0, 8.0, micro_roughness));
 	float broad = pow(half_value, 6.0) * .19;
-	float top = 1.0 - smoothstep(.18, .95, (UV.y - frame_rect.y) / frame_rect.w);
+	float top = 1.0 - smoothstep(.18, .95, frame_uv.y);
 	float original_value = max(paint.r, max(paint.g, paint.b));
 
 	vec3 shadow = mix(vec3(.60, .64, .79), vec3(.76, .64, .46), gold);
@@ -60,6 +61,12 @@ void fragment() {
 	float edge = (1.0 - local_alpha(UV + texel * edge_direction)) * paint.a;
 	color += mix(vec3(.207, .273, .407), vec3(.45, .29, .13), gold)
 		* edge * rim_light * (.20 + top * .23) * (.42 + readable_metal * .58);
+	if (finish == 3) {
+		// Blend into matte fabric at the hem, where the atlas already defines the folds.
+		float hem = smoothstep(.66, .795, frame_uv.y) * (1.0 - smoothstep(.825, .865, frame_uv.y));
+		vec3 matte_fabric = paint.rgb * (.79 + key_direction.y * .12);
+		color = mix(color, matte_fabric, hem * cloth * .92);
+	}
 	ALBEDO = color;
 	ALPHA = paint.a;
 	ALPHA_SCISSOR_THRESHOLD = .45;

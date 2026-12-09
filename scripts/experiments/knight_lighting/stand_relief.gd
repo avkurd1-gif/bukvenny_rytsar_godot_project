@@ -1,8 +1,7 @@
 extends RefCounted
 
-# Pixel-space forms of this one rear-facing frame, used to guide the normals.
-# The original diffuse RGB and its silhouette still come directly from the atlas.
-const FORMS := [
+# Forms are in the original 128-pixel coordinate space.
+const REAR_FORMS := [
 	[Vector2(64, 24), Vector2(17, 18), 13.0],
 	[Vector2(48, 43), Vector2(13, 10), 8.6],
 	[Vector2(80, 43), Vector2(13, 10), 8.6],
@@ -13,10 +12,29 @@ const FORMS := [
 	[Vector2(50, 105), Vector2(11, 17), 6.1],
 	[Vector2(74, 105), Vector2(11, 17), 6.1],
 ]
+const FRONT_FORMS := [
+	[Vector2(64, 24), Vector2(17, 18), 13.0],
+	[Vector2(48, 43), Vector2(13, 10), 8.6],
+	[Vector2(80, 43), Vector2(13, 10), 8.6],
+	[Vector2(62, 65), Vector2(16, 22), 6.8],
+	[Vector2(82, 70), Vector2(18, 19), 5.4],
+	[Vector2(43, 62), Vector2(12, 21), 5.0],
+	[Vector2(50, 105), Vector2(11, 17), 6.1],
+	[Vector2(74, 105), Vector2(11, 17), 6.1],
+]
+const SIDE_FORMS := [
+	[Vector2(64, 24), Vector2(17, 18), 13.0],
+	[Vector2(62, 44), Vector2(15, 11), 9.0],
+	[Vector2(67, 63), Vector2(13, 23), 6.5],
+	[Vector2(57, 78), Vector2(15, 24), 6.0],
+	[Vector2(63, 101), Vector2(16, 20), 6.1],
+]
 
 
-static func from_frame(art: Image) -> ImageTexture:
+static func from_frame(art: Image, facing: int) -> Image:
 	var size := art.get_size()
+	var scale := float(size.x) / 128.0
+	var forms := REAR_FORMS if facing == 2 else (FRONT_FORMS if facing == 0 else SIDE_FORMS)
 	var heights := PackedFloat32Array()
 	heights.resize(size.x * size.y)
 	var material := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
@@ -25,9 +43,11 @@ static func from_frame(art: Image) -> ImageTexture:
 			var pixel := art.get_pixel(x, y)
 			if pixel.a < .45:
 				continue
-			var point := Vector2(x, y)
+			var point := Vector2(x, y) / scale
+			if facing == 1:
+				point.x = 128.0 - point.x
 			var curvature := 0.0
-			for form: Array in FORMS:
+			for form: Array in forms:
 				var relative := (point - (form[0] as Vector2)) / (form[1] as Vector2)
 				var cap := maxf(0.0, 1.0 - relative.length_squared())
 				curvature = maxf(curvature, float(form[2]) * cap * (1.45 - .45 * cap))
@@ -44,10 +64,10 @@ static func from_frame(art: Image) -> ImageTexture:
 			var depth := heights[id]
 			var dx := _covered_height(heights[id + 1], depth) - _covered_height(heights[id - 1], depth)
 			var dy := _covered_height(heights[id + size.x], depth) - _covered_height(heights[id - size.x], depth)
-			var normal := Vector3(-dx * .5, dy * .5, 1.0).normalized()
+			var normal := Vector3(-dx * .5 * scale, dy * .5 * scale, 1.0).normalized()
 			var channels := material.get_pixel(x, y)
 			material.set_pixel(x, y, Color(.5 + normal.x * .5, .5 + normal.y * .5, channels.b, channels.a))
-	return ImageTexture.create_from_image(material)
+	return material
 
 
 static func _local_value(art: Image, x: int, y: int, fallback: float) -> float:

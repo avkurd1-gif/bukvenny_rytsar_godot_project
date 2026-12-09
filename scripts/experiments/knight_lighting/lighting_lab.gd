@@ -3,13 +3,14 @@ extends Control
 signal back_requested
 
 const Lake := preload("res://scenes/experiments/KlyaksaLake.tscn")
+const Duel := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Frames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
-const Relief := preload("res://scripts/experiments/knight_lighting/stand_relief.gd")
-const FINISH := preload("res://scripts/experiments/knight_lighting/stand_finish.gdshader")
+const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const BATTLE_CONFIG := "res://data/battle_lab/inkling_duel.json"
 const VIEW := Vector2i(1024, 576)
-const MODES := ["A · Игровой", "B · Мягкий свет", "C · Полированный металл", "D · Роспись фигурки"]
+const MODES := ["A · Исходный", "B · Мягкий свет", "C · Полированный металл", "D · Роспись фигурки"]
+enum Clip { STILL, IDLE, WALK, ATTACK }
 const CONTROLS := [
 	[&"azimuth", "Свет слева / справа", -85.0, 85.0, -42.0, "°"],
 	[&"elevation", "Высота света", 5.0, 80.0, 39.0, "°"],
@@ -25,7 +26,15 @@ var detail_region: Rect2i
 var mode := 0
 
 var _base_material: ShaderMaterial
-var _finish_material := ShaderMaterial.new()
+var _finish_material: ShaderMaterial
+var _atlas: AtlasTexture
+var _feet: Vector3
+var _animation: OptionButton
+var _facing_picker: OptionButton
+var _clip := Clip.STILL
+var _facing := 2
+var _animation_time := 0.0
+var _playing := true
 var _sliders: Dictionary[StringName, HSlider] = {}
 var _buttons: Array[Button] = []
 var _views: BoxContainer
@@ -39,6 +48,7 @@ func _ready() -> void:
 	resized.connect(_reflow)
 	_reflow()
 	select_mode(0)
+	set_process(false)
 	if DisplayServer.get_name() != "headless":
 		_settle_stage()
 
@@ -53,7 +63,7 @@ func _build_stage() -> void:
 
 	lake = Lake.instantiate()
 	stage.add_child(lake)
-	lake.enable_miniature(Frames.ATLAS)
+	lake.enable_miniature(Frames.ATLAS, false)
 	var battle: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BATTLE_CONFIG))
 	var data: Dictionary = battle["arena"]
 	var bounds := Rect2(0, 0, float(data["width"]), float(data["height"]))
@@ -64,24 +74,14 @@ func _build_stage() -> void:
 	var normals: NoiseTexture2D = lake.water.get_shader_parameter("wave_normals")
 	normals.changed.connect(_redraw_stage)
 	var spawn: Array = data["spawn"]
-	var feet: Vector3 = lake.to_water(Vector2(float(spawn[0]), float(spawn[1])) * bounds.size, bounds)
-	Frames.place(lake.knight, lake.camera, feet)
+	_feet = lake.to_water(Vector2(float(spawn[0]), float(spawn[1])) * bounds.size, bounds)
+	Frames.place(lake.knight, lake.camera, _feet)
 	lake.knight.modulate = Color("#dce8ff")
-	lake._miniature.sync_actors(lake.knight, lake.camera, feet, 0.0)
+	lake._miniature.sync_actors(lake.knight, lake.camera, _feet, 0.0)
 
 	_base_material = lake.knight.material_override
-	var atlas := lake.knight.texture as AtlasTexture
-	var atlas_size := atlas.atlas.get_size()
-	var normalized := Rect2(atlas.region.position / atlas_size, atlas.region.size / atlas_size)
-	var image := atlas.atlas.get_image()
-	if image.is_compressed():
-		image.decompress()
-	_finish_material.shader = FINISH
-	_finish_material.set_shader_parameter("frames", atlas.atlas)
-	_finish_material.set_shader_parameter("frame_rect", Vector4(normalized.position.x, normalized.position.y,
-		normalized.size.x, normalized.size.y))
-	_finish_material.set_shader_parameter("texel", Vector2.ONE / atlas_size)
-	_finish_material.set_shader_parameter("relief_map", Relief.from_frame(image.get_region(Rect2i(atlas.region))))
+	_atlas = lake.knight.texture
+	_finish_material = KnightMaterial.make(_atlas, KnightMaterial.LAKE_RELIEF)
 
 	var sprite_half: Vector2 = Frames.CELL * lake.knight.pixel_size * .5
 	var upper: Vector2 = lake.camera.unproject_position(
@@ -124,6 +124,22 @@ func _build_ui() -> void:
 		button.toggle_mode = true
 		button.button_group = group
 		_buttons.append(button)
+
+	var animation_row := HFlowContainer.new()
+	stack.add_child(animation_row)
+	_animation = _options(animation_row, ["Один кадр", "Стойка", "Ходьба", "Атака"], Clip.STILL)
+	_animation.item_selected.connect(_select_clip)
+	_facing_picker = _options(animation_row, ["Спереди", "Левый бок", "Со спины", "Правый бок"], 2)
+	_facing_picker.item_selected.connect(func(index: int) -> void:
+		_facing = index
+		_animation_time = 0.0
+		_apply_pose())
+	var pause := _button(animation_row, "Пауза", Callable())
+	pause.toggle_mode = true
+	pause.toggled.connect(func(stopped: bool) -> void:
+		_playing = not stopped
+		pause.text = "Продолжить" if stopped else "Пауза"
+		set_process(_playing and _clip != Clip.STILL))
 
 	_views = BoxContainer.new()
 	_views.add_theme_constant_override("separation", 12)
@@ -190,7 +206,7 @@ func select_mode(index: int) -> void:
 	_buttons[index].set_pressed_no_signal(true)
 	for slider: HSlider in _sliders.values():
 		slider.editable = index != 0
-	_mode_name.text = "A показывает текущий игровой свет. Регуляторы действуют в B–D." if index == 0 else "Регуляторы общие для B–D."
+	_mode_name.text = "A показывает исходное освещение. Регуляторы действуют в B–D." if index == 0 else "Регуляторы общие для B–D."
 	lake.knight.material_override = _base_material if index == 0 else _finish_material
 	_apply_light()
 
@@ -209,6 +225,42 @@ func _apply_light() -> void:
 func _reset_lighting() -> void:
 	for entry: Array in CONTROLS:
 		_sliders[entry[0]].value = entry[4]
+
+
+func _options(parent: Control, labels: Array[String], selected: int) -> OptionButton:
+	var picker := OptionButton.new()
+	picker.custom_minimum_size.y = 38.0
+	for label: String in labels:
+		picker.add_item(label)
+	parent.add_child(picker)
+	picker.select(selected)
+	return picker
+
+
+func _select_clip(index: int) -> void:
+	_clip = index as Clip
+	_facing_picker.disabled = _clip == Clip.ATTACK
+	_animation_time = 0.0
+	_apply_pose()
+	set_process(_playing and _clip != Clip.STILL)
+
+
+func _process(delta: float) -> void:
+	_animation_time += delta
+	_apply_pose()
+
+
+func _apply_pose() -> void:
+	var attack := -1.0
+	if _clip == Clip.ATTACK:
+		attack = minf(fposmod(_animation_time, Duel.SHOT_TIME + .28) / Duel.SHOT_TIME, 1.0)
+	var frame := Frames.region(_facing, _clip == Clip.WALK, _animation_time, attack)
+	if _atlas.region == frame:
+		return
+	_atlas.region = frame
+	KnightMaterial.set_frame(_finish_material, _atlas)
+	lake._miniature.sync_actors(lake.knight, lake.camera, _feet, 0.0)
+	_redraw_stage()
 
 
 func _reflow() -> void:
@@ -252,6 +304,7 @@ func _button(parent: Control, caption: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size.y = 38.0
-	button.pressed.connect(action)
+	if action.is_valid():
+		button.pressed.connect(action)
 	parent.add_child(button)
 	return button

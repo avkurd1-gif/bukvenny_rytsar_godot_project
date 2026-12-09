@@ -6,6 +6,7 @@ signal lab_requested
 signal fullscreen_requested
 
 const Player := preload("res://scripts/exploration_walk/brod_walk_player.gd")
+const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const HUD := preload("res://scripts/exploration_3d/brod_3d_hud.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 const KNIGHT_SHADOW := preload("res://scripts/exploration_walk/brod_knight_shadow.gdshader")
@@ -64,6 +65,8 @@ func _ready() -> void:
 		return
 	if hero.uses_simplified_art:
 		_prepare_knight_lighting()
+	else:
+		hero.enable_painted_material()
 	for wall: Array in layout["obstacles"]:
 		_wall(Vector2(wall[0], wall[1]), Vector2(wall[2], wall[3]), $Collisions)
 	_wall(Vector2(-5.60, -2.5), Vector2(.5, 44.0), $Collisions)
@@ -195,6 +198,8 @@ func _follow(weight: float) -> void:
 	align_water_reflection(_target)
 	if _hero_shadow != null:
 		_update_knight_lighting(pos)
+	elif hero.painted_material != null:
+		_update_painted_knight(pos)
 
 
 func _prepare_knight_lighting() -> void:
@@ -224,6 +229,16 @@ func _update_knight_lighting(feet: Vector3) -> void:
 	var lantern_ground := Vector2(from_lantern.x, from_lantern.z).normalized()
 	var away := moon_ground.lerp(lantern_ground, warmth * .85)
 	_hero_shadow.set_shader_parameter("direction", away.normalized())
+
+
+func _update_painted_knight(feet: Vector3) -> void:
+	var to_lantern := lantern.global_position - feet - Vector3.UP * .72
+	var warmth := 1.0 - smoothstep(1.8, 6.8, to_lantern.length())
+	var lantern_key := camera.global_basis.inverse() * to_lantern.normalized()
+	lantern_key.z = absf(lantern_key.z) + .38
+	var direction := KnightMaterial.DEFAULT_DIRECTION.lerp(lantern_key.normalized(), warmth * .72).normalized()
+	hero.painted_material.set_shader_parameter("key_direction", direction)
+	hero.painted_material.set_shader_parameter("lantern_warmth", warmth)
 
 
 func align_water_reflection(target: Vector3) -> void:

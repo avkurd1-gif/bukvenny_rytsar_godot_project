@@ -3,6 +3,7 @@ extends CharacterBody3D
 signal stepped(position: Vector3)
 
 const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
+const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const FRAME := Vector2i(64, 64)
 const COLUMNS := 13
 const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
@@ -13,6 +14,7 @@ const SPEED := 2.7
 
 var facing := 3
 var uses_simplified_art := false
+var painted_material: ShaderMaterial
 var _texture := AtlasTexture.new()
 var _walk_time := 0.0
 var _idle_time := 0.0
@@ -68,6 +70,17 @@ func stop() -> void:
 	_set_frame(false, 0)
 
 
+func enable_painted_material() -> void:
+	painted_material = KnightMaterial.make(_texture, KnightMaterial.WALK_RELIEF)
+	painted_material.set_shader_parameter("billboard", true)
+	visual.material_override = painted_material
+
+
 func _set_frame(moving: bool, frame: int) -> void:
 	var row := facing if moving else facing + 4
-	_texture.region = Rect2(Vector2i(frame, row) * FRAME, FRAME)
+	var region := Rect2(Vector2i(frame, row) * FRAME, FRAME)
+	if region == _texture.region:
+		return
+	_texture.region = region
+	if painted_material != null:
+		KnightMaterial.set_frame(painted_material, _texture)

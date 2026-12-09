@@ -5,12 +5,28 @@ uniform sampler2D frames : source_color, filter_nearest, repeat_disable;
 uniform sampler2D relief_map : filter_linear, repeat_disable;
 uniform vec4 frame_rect;
 uniform vec2 texel;
-uniform vec3 key_direction = vec3(-.55, .63, .55);
+uniform vec3 key_direction = vec3(-.5200, .6293, .5775);
 uniform float metal_highlights = 1.0;
 uniform float volume = 1.0;
 uniform float roughness = .39;
 uniform float rim_light = .72;
 uniform int finish = 1;
+uniform bool billboard = false;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float moon_light = 1.0;
+uniform vec2 ink_side = vec2(0.0, -1.0);
+uniform float ink_light = 0.0;
+uniform float lantern_warmth = 0.0;
+
+void vertex() {
+	if (billboard) {
+		vec3 scale = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz),
+			length(MODEL_MATRIX[2].xyz));
+		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * scale.x,
+			INV_VIEW_MATRIX[1] * scale.y, INV_VIEW_MATRIX[2] * scale.z, MODEL_MATRIX[3]);
+		MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+	}
+}
 
 float local_alpha(vec2 uv) {
 	vec2 lo = step(frame_rect.xy, uv);
@@ -21,7 +37,8 @@ float local_alpha(vec2 uv) {
 void fragment() {
 	vec4 paint = texture(frames, UV);
 	vec2 frame_uv = (UV - frame_rect.xy) / frame_rect.zw;
-	vec4 surface = texture(relief_map, frame_uv);
+	vec2 surface_uv = clamp(UV, frame_rect.xy + texel * .5, frame_rect.xy + frame_rect.zw - texel * .5);
+	vec4 surface = texture(relief_map, surface_uv);
 	float gold = surface.a;
 	float metal = max(surface.b, gold);
 	float cloth = 1.0 - metal;
@@ -43,6 +60,7 @@ void fragment() {
 
 	vec3 shadow = mix(vec3(.60, .64, .79), vec3(.76, .64, .46), gold);
 	vec3 local_key = mix(vec3(.88, .97, 1.08), vec3(1.03, .93, .73), gold);
+	local_key *= mix(vec3(1.0), vec3(1.36, 1.10, .83), lantern_warmth);
 	vec3 shading = mix(shadow, local_key, smoothstep(.12, .96, key));
 	float body = .91 + (key - .49) * contrast * volume;
 	vec3 color = paint.rgb * body * mix(vec3(1.0), shading, min(volume * .71, .91));
@@ -68,7 +86,9 @@ void fragment() {
 		float lower_cape = smoothstep(.60, .73, frame_uv.y) * (1.0 - step(.835, frame_uv.y));
 		color = mix(color, paint.rgb, painted_cape * lower_cape);
 	}
-	ALBEDO = color;
+	float ink_edge = (1.0 - local_alpha(UV + texel * ink_side * 1.12)) * paint.a;
+	ALBEDO = color * tint.rgb * mix(.79, 1.0, moon_light)
+		+ vec3(.38, .08, .30) * ink_edge * ink_light * (.44 + .56 * readable_metal);
 	ALPHA = paint.a;
 	ALPHA_SCISSOR_THRESHOLD = .45;
 }

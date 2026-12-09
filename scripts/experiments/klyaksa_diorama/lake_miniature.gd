@@ -7,6 +7,7 @@ const OPTICS := preload("res://scripts/experiments/diorama/tilt_shift.gdshader")
 const GRADE := preload("res://scripts/experiments/diorama/diorama_grade.gdshader")
 const Bed := preload("res://scripts/experiments/klyaksa_diorama/lake_bed.gd")
 const KNIGHT_LIGHT := preload("res://scripts/experiments/klyaksa_diorama/lake_knight_light.gdshader")
+const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const STONE := preload("res://scripts/experiments/klyaksa_diorama/shore_stone.gdshader")
 const LANTERN_POINTS := [Vector3(-6.9, .92, -12.4), Vector3(6.35, .78, -17.3)]
 const SAGE := [Color("#324642"), Color("#58624b"), Color("#77735c"), Color("#9a7954")]
@@ -18,7 +19,7 @@ var _environment: Environment
 var _moon: DirectionalLight3D
 var _lamps: Array[OmniLight3D] = []
 var _glass := StandardMaterial3D.new()
-var _knight_material := ShaderMaterial.new()
+var _knight_material: ShaderMaterial
 var _ink_light := OmniLight3D.new()
 var _stones: Array[ShaderMaterial] = []
 var _foot_ripples := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
@@ -26,7 +27,7 @@ var _last_step := Vector2.INF
 var _next_ripple := 0
 
 
-func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: ShaderMaterial) -> void:
+func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: ShaderMaterial, painted_knight: bool) -> void:
 	_focus = focus
 	_grade = grade
 	_water = water
@@ -61,7 +62,7 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	_water.set_shader_parameter("bed_map", Bed.bake([original, foreground]))
 	_water.set_shader_parameter("bed_bounds", Vector4(Bed.AREA.position.x, Bed.AREA.position.y,
 		Bed.AREA.size.x, Bed.AREA.size.y))
-	_prepare_actor_lighting(lake)
+	_prepare_actor_lighting(lake, painted_knight)
 	_add_reed_beds(rng)
 	for point: Vector3 in LANTERN_POINTS:
 		_add_lantern(point)
@@ -128,13 +129,17 @@ func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) ->
 	_knight_material.set_shader_parameter("moon_light", cold)
 
 
-func _prepare_actor_lighting(lake: Node3D) -> void:
+func _prepare_actor_lighting(lake: Node3D, painted_knight: bool) -> void:
 	var knight := lake.get_node("Knight") as Sprite3D
 	var ink := lake.get_node("Klyaksa") as Sprite3D
 	var atlas := knight.texture as AtlasTexture
-	_knight_material.shader = KNIGHT_LIGHT
-	_knight_material.set_shader_parameter("frames", atlas.atlas)
-	_knight_material.set_shader_parameter("texel", Vector2.ONE / atlas.atlas.get_size())
+	if painted_knight:
+		_knight_material = KnightMaterial.make(atlas, KnightMaterial.LAKE_RELIEF)
+	else:
+		_knight_material = ShaderMaterial.new()
+		_knight_material.shader = KNIGHT_LIGHT
+		_knight_material.set_shader_parameter("frames", atlas.atlas)
+		_knight_material.set_shader_parameter("texel", Vector2.ONE / atlas.atlas.get_size())
 	knight.material_override = _knight_material
 	_water.set_shader_parameter("knight_art", atlas.atlas)
 	_water.set_shader_parameter("ink_art", ink.texture)
@@ -155,9 +160,7 @@ func _prepare_actor_lighting(lake: Node3D) -> void:
 
 func sync_actors(knight: Sprite3D, camera: Camera3D, feet: Vector3, delta: float) -> void:
 	var atlas := knight.texture as AtlasTexture
-	var atlas_size := atlas.atlas.get_size()
-	var uv := Rect2(atlas.region.position / atlas_size, atlas.region.size / atlas_size)
-	var frame := Vector4(uv.position.x, uv.position.y, uv.size.x, uv.size.y)
+	var frame := KnightMaterial.frame_rect(atlas)
 	var basis := camera.global_basis
 	var toward := _ink_light.global_position - feet
 	var reflected_side := Vector2(toward.dot(basis.x), -toward.dot(basis.y)).normalized()

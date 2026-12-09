@@ -83,7 +83,7 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 		boots += ripple_band(dist, clamp(age, 0.0, 1.0), 1.52, .073) * foot_ripples[i].w;
 	}
 	float ink_rings = (ripple_band(d_ink, fract(TIME * .37), 3.45, .13)
-		+ ripple_band(d_ink, fract(TIME * .37 + .48), 3.45, .105) * .53) * ink_presence;
+		+ ripple_band(d_ink, fract(TIME * .37 + .48), 3.45, .105) * .53);
 	float disturbance = min(boots + ink_rings * .49, 1.0);
 
 	// The bed uses the height of the existing stones and a refracted read in
@@ -129,8 +129,8 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 		+ lantern_glint(p, far_light, eye, n, chop) * .63;
 	color += vec3(.66, .32, .12) * lanterns * warm_light * reflection_strength;
 
-	float ink_spill = exp(-d_ink * .57) * ink_presence;
-	color += ink_spill * vec3(.103, .023, .10) * (.76 + chop * .24);
+	float ink_spill = exp(-d_ink * .57);
+	color += ink_spill * vec3(.103, .023, .10) * .88;
 	color += ink_rings * (.34 + fine * .66) * vec3(.118, .031, .118);
 	color += boots * (.33 + fine * .67) * vec3(.095, .124, .165);
 	vec2 near_boots = (p - knight_feet) * vec2(2.1, 2.9);
@@ -150,7 +150,7 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 		if (d_ink < 7.0) {
 			vec4 reflected = reflected_actor(ink_art, vec4(0.0, 0.0, 1.0, 1.0), sample_at,
 				mirror, ink_center, camera_right, vec3(0.0, 1.0, 0.0), ink_extent);
-			color += reflected.rgb * reflected.a * ink_presence * reflection_strength * breakup * .55
+			color += reflected.rgb * reflected.a * reflection_strength * breakup * .55
 				* vec3(.91, .57, .88);
 		}
 	}

@@ -123,6 +123,7 @@ func _prepare_actor_lighting(lake: Node3D) -> void:
 	_ink_light.light_color = Color("#dc55d2")
 	_ink_light.omni_range = 10.1
 	_ink_light.omni_attenuation = 1.55
+	_ink_light.light_energy = 1.23
 	add_child(_ink_light)
 	var skyline := lake.get_node("Skyline") as MeshInstance3D
 	skyline.material_override = skyline.material_override.duplicate()
@@ -131,7 +132,7 @@ func _prepare_actor_lighting(lake: Node3D) -> void:
 		material.set_shader_parameter("ink_origin", ink.global_position)
 
 
-func sync_actors(knight: Sprite3D, camera: Camera3D, feet: Vector3, presence: float, delta: float) -> void:
+func sync_actors(knight: Sprite3D, camera: Camera3D, feet: Vector3, delta: float) -> void:
 	var atlas := knight.texture as AtlasTexture
 	var atlas_size := atlas.atlas.get_size()
 	var uv := Rect2(atlas.region.position / atlas_size, atlas.region.size / atlas_size)
@@ -142,10 +143,7 @@ func sync_actors(knight: Sprite3D, camera: Camera3D, feet: Vector3, presence: fl
 	_knight_material.set_shader_parameter("frame_rect", frame)
 	_knight_material.set_shader_parameter("tint", knight.modulate)
 	_knight_material.set_shader_parameter("ink_side", reflected_side)
-	_knight_material.set_shader_parameter("ink_light", presence * exp(-toward.length() * .15) * .19)
-	_ink_light.light_energy = presence * 1.23
-	for material: ShaderMaterial in _stones:
-		material.set_shader_parameter("ink_strength", presence)
+	_knight_material.set_shader_parameter("ink_light", exp(-toward.length() * .15) * .19)
 	_water.set_shader_parameter("knight_center", knight.global_position)
 	_water.set_shader_parameter("knight_right", basis.x)
 	_water.set_shader_parameter("knight_up", basis.y)

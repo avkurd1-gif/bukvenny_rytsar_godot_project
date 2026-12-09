@@ -10,14 +10,14 @@ const InkCollapse := preload("res://scripts/battle_lab/lab_ink_collapse.gd")
 const GOLD := Color("#ffd487")
 
 static func draw_actor(canvas: CanvasItem, feet: Vector2, height: float,
-		hit: float, defeat: float, clock: float, attack_age: float) -> void:
+		hit: float, defeat: float, clock: float, attack_age: float, idle_pulse := true) -> void:
 	if defeat > 0.0:
 		_sink_below_water(canvas, feet, height, defeat, clock)
 		return
 	var center := feet
 	var frame := Sprites.Pose.IDLE
 	var motion := Vector2.ZERO
-	var size_scale := 1.0 + .022 * sin(clock * 5.2)
+	var size_scale := 1.0 + .022 * sin(clock * 5.2) if idle_pulse else 1.0
 	var tint := Color.WHITE
 	if hit > 0.0:
 		frame = Sprites.Pose.RECOVERY

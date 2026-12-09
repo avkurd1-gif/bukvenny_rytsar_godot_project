@@ -63,6 +63,7 @@ func to_water(point: Vector2, bounds: Rect2) -> Vector3:
 
 
 func enable_miniature() -> void:
+	actor.idle_pulse = false
 	_knight_frame.atlas = KnightStyle.texture(KnightFrames.ATLAS)
 	_knight_frame.region = KnightFrames.region(_facing, false, 0.0, -1.0)
 	knight.billboard = BaseMaterial3D.BILLBOARD_DISABLED
@@ -102,11 +103,12 @@ func sync(arena: Arena, delta: float) -> void:
 	actor.flare = arena.flare
 	actor.defeat = arena.defeat_progress
 	_contact.visible = actor.defeat < .86
-	var ink_presence := 1.0 - smoothstep(.08, .86, arena.defeat_progress)
-	_contact_material.set_shader_parameter("strength", ink_presence)
-	water.set_shader_parameter("ink_presence", ink_presence)
-	if _miniature != null:
-		_miniature.sync_actors(knight, camera, feet, ink_presence, delta)
+	var contact_strength := 1.0 - smoothstep(.08, .86, arena.defeat_progress)
+	_contact_material.set_shader_parameter("strength", contact_strength)
+	if _miniature == null:
+		water.set_shader_parameter("ink_presence", contact_strength)
+	else:
+		_miniature.sync_actors(knight, camera, feet, delta)
 	actor.attack_age = INF
 	if not arena.hazards.areas.is_empty():
 		actor.attack_age = arena.elapsed - float(arena.hazards.areas.back()["start"])

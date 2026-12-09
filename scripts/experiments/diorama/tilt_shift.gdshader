@@ -18,6 +18,9 @@ uniform float ao = .85;
 uniform int taps = 6;
 uniform vec3 lantern_position;
 uniform float lantern_strength = 1.0;
+uniform float lateral_blur = 0.0;
+uniform vec2 field_sides = vec2(-12.0, 12.0);
+uniform bool lake_air = false;
 
 vec3 view_at(vec2 uv, float depth, mat4 inverse_projection) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -81,7 +84,13 @@ void fragment() {
 	// and express its radius in image-height units across render resolutions.
 	float focal_depth = -(VIEW_MATRIX * vec4(focus_center, 1.0)).z;
 	float perspective = clamp(focal_depth / max(-view.z, 1.0), .66, 1.55);
-	float radius = min(26.0, max(near_coc, far_coc) * 15.0 * strength * perspective);
+	float coc = max(near_coc, far_coc);
+	if (lateral_blur > .0) {
+		float side = (VIEW_MATRIX * vec4(world - focus_center, 0.0)).x;
+		float beyond = max(field_sides.x - side, side - field_sides.y);
+		coc = max(coc, smoothstep(.0, falloff * 1.55, beyond) * lateral_blur);
+	}
+	float radius = min(26.0, coc * 15.0 * strength * perspective);
 	vec3 shaded = texture(scene_color, uv).rgb;
 	if (dof && radius > .7 && raw > .00001) {
 		vec2 aperture = vec2(1.0, .87) * radius * (VIEWPORT_SIZE.y / 576.0) / VIEWPORT_SIZE;
@@ -104,8 +113,13 @@ void fragment() {
 	float low_fog = 1.0 - smoothstep(.12, 1.65 + bank * .53, world.y);
 	float ground_fog = smoothstep(.30, 5.9, distant) * low_fog * (.15 + bank * .31);
 	float fog = (haze * .43 + ground_fog) * fog_density;
+	if (lake_air) {
+		float clear_water = smoothstep(.0, 6.0, distant);
+		fog = (haze * .34 + ground_fog * clear_water * .76) * fog_density;
+	}
 	float ember = exp(-length((world - lantern_position) * vec3(.29, .71, .31)));
-	vec3 mist = mix(vec3(.13, .154, .22), vec3(.30, .208, .15), clamp(ember * lantern_strength, 0.0, 1.0));
+	vec3 mist_color = lake_air ? vec3(.106, .121, .173) : vec3(.13, .154, .22);
+	vec3 mist = mix(mist_color, vec3(.30, .208, .15), clamp(ember * lantern_strength, 0.0, 1.0));
 	vec3 ray = world - CAMERA_POSITION_WORLD;
 	vec3 direction = normalize(ray);
 	vec3 toward_lamp = lantern_position - CAMERA_POSITION_WORLD;

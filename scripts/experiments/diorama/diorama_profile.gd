@@ -5,9 +5,9 @@ const CAMERA := {"pitch": 34.0, "yaw": 0.0, "distance": 16.0, "fov": 45.0, "heig
 const LIVING_FOV := 48.0
 const LAKE_CAMERA := {"pitch": 34.0, "yaw": 0.0, "distance": 19.76, "fov": 42.0, "height": 1.2}
 const LAKE_IMAGE := {
-	"dof_strength": 135.0, "focus_width": .4, "near_blur": 165.0, "far_blur": 150.0,
-	"focus_falloff": 2.5, "focus_tilt": 8.0, "fog": 84.0, "bloom": 64.0, "brightness": 107.0,
-	"contrast": 109.0, "saturation": 104.0, "ao": 95.0, "warm": 110.0, "reflections": 115.0,
+	"dof_strength": 114.0, "focus_width": .4, "near_blur": 118.0, "far_blur": 127.0,
+	"focus_falloff": 3.2, "focus_tilt": 8.0, "fog": 81.0, "bloom": 48.0, "brightness": 111.0,
+	"contrast": 104.0, "saturation": 108.0, "ao": 81.0, "warm": 100.0, "reflections": 108.0,
 }
 const IMAGE := {
 	"dof": true, "auto_focus": true, "dof_strength": 100.0, "focus_width": .75,

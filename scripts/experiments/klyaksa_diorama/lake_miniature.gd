@@ -5,6 +5,8 @@ const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
 const OPTICS := preload("res://scripts/experiments/diorama/tilt_shift.gdshader")
 const GRADE := preload("res://scripts/experiments/diorama/diorama_grade.gdshader")
+const Bed := preload("res://scripts/experiments/klyaksa_diorama/lake_bed.gd")
+const KNIGHT_LIGHT := preload("res://scripts/experiments/klyaksa_diorama/lake_knight_light.gdshader")
 const STONE := preload("res://scripts/experiments/klyaksa_diorama/shore_stone.gdshader")
 const LANTERN_POINTS := [Vector3(-6.9, .92, -12.4), Vector3(6.35, .78, -17.3)]
 const SAGE := [Color("#324642"), Color("#58624b"), Color("#77735c"), Color("#9a7954")]
@@ -16,6 +18,12 @@ var _environment: Environment
 var _moon: DirectionalLight3D
 var _lamps: Array[OmniLight3D] = []
 var _glass := StandardMaterial3D.new()
+var _knight_material := ShaderMaterial.new()
+var _ink_light := OmniLight3D.new()
+var _stones: Array[ShaderMaterial] = []
+var _foot_ripples := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
+var _last_step := Vector2.INF
+var _next_ripple := 0
 
 
 func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: ShaderMaterial) -> void:
@@ -30,11 +38,12 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	var world := lake.get_node("Light") as WorldEnvironment
 	world.environment = world.environment.duplicate()
 	_environment = world.environment
-	_environment.background_color = Color("#192439")
-	_environment.ambient_light_color = Color("#817f9a")
+	_environment.background_color = Color("#181e31")
+	_environment.ambient_light_color = Color("#858098")
 	_moon = lake.get_node("Moon")
-	_moon.light_color = Color("#bbc9eb")
-	_moon.rotation_degrees = Vector3(-38, -26, 0)
+	_moon.light_color = Color("#c4c9ed")
+	_moon.rotation_degrees = Vector3(-40, -146, 0)
+	_water.set_shader_parameter("moon_direction", _moon.global_basis.z)
 	_moon.directional_shadow_max_distance = 36.0
 	_glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glass.albedo_color = Color("#ffc279")
@@ -43,7 +52,15 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 925041
-	_add_banks(rng)
+	var foreground := _add_banks(rng)
+	var original := lake.get_node("Shore/WetShore") as MultiMeshInstance3D
+	_stones.assign([original.multimesh.mesh.material, foreground.multimesh.mesh.material])
+	for material: ShaderMaterial in _stones:
+		material.set_shader_parameter("wet_lake", true)
+	_water.set_shader_parameter("bed_map", Bed.bake([original, foreground]))
+	_water.set_shader_parameter("bed_bounds", Vector4(Bed.AREA.position.x, Bed.AREA.position.y,
+		Bed.AREA.size.x, Bed.AREA.size.y))
+	_prepare_actor_lighting(lake)
 	_add_reed_beds(rng)
 	for point: Vector3 in LANTERN_POINTS:
 		_add_lantern(point)
@@ -64,23 +81,96 @@ func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) ->
 	var warm := float(settings["warm"]) * .01
 	var cold := float(settings["cold"]) * .01
 	var shadows := int(settings["shadows"])
-	_moon.light_energy = cold * .92
+	_moon.light_energy = cold * .82
 	_moon.shadow_enabled = shadows > 0
 	_moon.shadow_blur = 1.7 if shadows == 1 else .9
-	_environment.ambient_light_energy = .31 + cold * .36
+	_environment.ambient_light_energy = .36 + cold * .35
 	_glass.emission_energy_multiplier = warm * 1.30
 	for lamp: OmniLight3D in _lamps:
 		lamp.light_energy = warm * 1.62
 	_focus.set_shader_parameter("lantern_position", LANTERN_POINTS[0])
 	_focus.set_shader_parameter("lantern_strength", warm * .68)
 	_water.set_shader_parameter("cold_light", cold)
+	_water.set_shader_parameter("stone_microrelief", int(settings["quality"]) >= 1)
 	_water.set_shader_parameter("warm_light", warm)
 	_water.set_shader_parameter("reflection_strength", settings["reflections"] * .01)
-	Framing.focus_on_field(_focus, camera, field, Vector3(0, .90, -1.32),
-		deg_to_rad(settings["focus_tilt"]), 4.30)
+	var center := Vector3(0, .9, -1.32)
+	Framing.focus_on_field(_focus, camera, field, center, deg_to_rad(settings["focus_tilt"]), 4.30)
+	var right := camera.global_basis.x
+	var side_limits := Vector2.ZERO
+	for point: Vector3 in field:
+		var side := right.dot(point - center)
+		side_limits = Vector2(minf(side_limits.x, side), maxf(side_limits.y, side))
+	_focus.set_shader_parameter("field_sides", side_limits + Vector2(-1.30, 1.30))
+	_focus.set_shader_parameter("lateral_blur", .57)
+	_focus.set_shader_parameter("lake_air", true)
+	_knight_material.set_shader_parameter("moon_light", cold)
 
 
-func _add_banks(rng: RandomNumberGenerator) -> void:
+func _prepare_actor_lighting(lake: Node3D) -> void:
+	var knight := lake.get_node("Knight") as Sprite3D
+	var ink := lake.get_node("Klyaksa") as Sprite3D
+	var atlas := knight.texture as AtlasTexture
+	_knight_material.shader = KNIGHT_LIGHT
+	_knight_material.set_shader_parameter("frames", atlas.atlas)
+	_knight_material.set_shader_parameter("texel", Vector2.ONE / atlas.atlas.get_size())
+	knight.material_override = _knight_material
+	_water.set_shader_parameter("knight_art", atlas.atlas)
+	_water.set_shader_parameter("ink_art", ink.texture)
+	_water.set_shader_parameter("ink_center", ink.global_position)
+	_water.set_shader_parameter("ink_extent", ink.texture.get_size() * ink.pixel_size)
+	_ink_light.position = ink.position
+	_ink_light.light_color = Color("#dc55d2")
+	_ink_light.omni_range = 10.1
+	_ink_light.omni_attenuation = 1.55
+	add_child(_ink_light)
+	var skyline := lake.get_node("Skyline") as MeshInstance3D
+	skyline.material_override = skyline.material_override.duplicate()
+	(skyline.material_override as ShaderMaterial).set_shader_parameter("lake_air", true)
+	for material: ShaderMaterial in _stones:
+		material.set_shader_parameter("ink_origin", ink.global_position)
+
+
+func sync_actors(knight: Sprite3D, camera: Camera3D, feet: Vector3, presence: float, delta: float) -> void:
+	var atlas := knight.texture as AtlasTexture
+	var atlas_size := atlas.atlas.get_size()
+	var uv := Rect2(atlas.region.position / atlas_size, atlas.region.size / atlas_size)
+	var frame := Vector4(uv.position.x, uv.position.y, uv.size.x, uv.size.y)
+	var basis := camera.global_basis
+	var toward := _ink_light.global_position - feet
+	var reflected_side := Vector2(toward.dot(basis.x), -toward.dot(basis.y)).normalized()
+	_knight_material.set_shader_parameter("frame_rect", frame)
+	_knight_material.set_shader_parameter("tint", knight.modulate)
+	_knight_material.set_shader_parameter("ink_side", reflected_side)
+	_knight_material.set_shader_parameter("ink_light", presence * exp(-toward.length() * .15) * .19)
+	_ink_light.light_energy = presence * 1.23
+	for material: ShaderMaterial in _stones:
+		material.set_shader_parameter("ink_strength", presence)
+	_water.set_shader_parameter("knight_center", knight.global_position)
+	_water.set_shader_parameter("knight_right", basis.x)
+	_water.set_shader_parameter("knight_up", basis.y)
+	_water.set_shader_parameter("camera_right", basis.x)
+	_water.set_shader_parameter("knight_cell", frame)
+	_water.set_shader_parameter("knight_extent", atlas.region.size * knight.pixel_size)
+	_update_foot_ripples(Vector2(feet.x, feet.z), delta)
+
+
+func _update_foot_ripples(feet: Vector2, delta: float) -> void:
+	for i: int in _foot_ripples.size():
+		var ripple := _foot_ripples[i]
+		ripple.z = minf(ripple.z + delta * 1.42, 1.0)
+		_foot_ripples[i] = ripple
+	if not _last_step.is_finite() or feet.distance_to(_last_step) > 2.8:
+		_last_step = feet
+	elif feet.distance_to(_last_step) >= .53:
+		_foot_ripples[_next_ripple] = Vector4(feet.x, feet.y, 0.0, .84)
+		_next_ripple = 1 - _next_ripple
+		_last_step = feet
+	_water.set_shader_parameter("knight_feet", feet)
+	_water.set_shader_parameter("foot_ripples", _foot_ripples)
+
+
+func _add_banks(rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 	var material := ShaderMaterial.new()
 	material.shader = STONE
 	var stone := SphereMesh.new()
@@ -112,6 +202,7 @@ func _add_banks(rng: RandomNumberGenerator) -> void:
 	var mesh := MultiMeshInstance3D.new()
 	mesh.multimesh = bank
 	add_child(mesh)
+	return mesh
 
 
 func _add_reed_beds(rng: RandomNumberGenerator) -> void:

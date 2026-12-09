@@ -105,6 +105,8 @@ func sync(arena: Arena, delta: float) -> void:
 	var ink_presence := 1.0 - smoothstep(.08, .86, arena.defeat_progress)
 	_contact_material.set_shader_parameter("strength", ink_presence)
 	water.set_shader_parameter("ink_presence", ink_presence)
+	if _miniature != null:
+		_miniature.sync_actors(knight, camera, feet, ink_presence, delta)
 	actor.attack_age = INF
 	if not arena.hazards.areas.is_empty():
 		actor.attack_age = arena.elapsed - float(arena.hazards.areas.back()["start"])

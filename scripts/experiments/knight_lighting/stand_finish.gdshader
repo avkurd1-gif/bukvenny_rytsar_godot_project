@@ -62,10 +62,11 @@ void fragment() {
 	color += mix(vec3(.207, .273, .407), vec3(.45, .29, .13), gold)
 		* edge * rim_light * (.20 + top * .23) * (.42 + readable_metal * .58);
 	if (finish == 3) {
-		// Blend into matte fabric at the hem, where the atlas already defines the folds.
-		float hem = smoothstep(.66, .795, frame_uv.y) * (1.0 - smoothstep(.825, .865, frame_uv.y));
-		vec3 matte_fabric = paint.rgb * (.79 + key_direction.y * .12);
-		color = mix(color, matte_fabric, hem * cloth * .92);
+		// The dark blue pixels at the hem belong to the fabric too.
+		// Use the atlas shading there to retain the original shape of its folds.
+		float painted_cape = step(max(paint.r, paint.g) * 1.22 + .003, paint.b);
+		float lower_cape = smoothstep(.60, .73, frame_uv.y) * (1.0 - step(.835, frame_uv.y));
+		color = mix(color, paint.rgb, painted_cape * lower_cape);
 	}
 	ALBEDO = color;
 	ALPHA = paint.a;

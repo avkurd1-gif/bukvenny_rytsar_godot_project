@@ -10,6 +10,7 @@ uniform vec3 far_light;
 uniform float cold_light = 1.0;
 uniform float warm_light = 1.0;
 uniform float reflection_strength = 1.0;
+uniform float fixed_time = -1.0;
 uniform sampler2D wave_normals : filter_linear_mipmap, repeat_enable;
 uniform sampler2D bed_map : filter_linear, repeat_disable;
 uniform vec4 bed_bounds = vec4(-17.0, -25.0, 34.0, 39.0);
@@ -69,12 +70,12 @@ float wave_packet(float distance_to_source, float age, float speed, float width)
 	return sin(ring * 3.1) * envelope;
 }
 
-vec2 surface_slope(vec2 p) {
+vec2 surface_slope(vec2 p, float time) {
 	// Two crossed, independently advected reads of the same tileable normal map.
 	vec2 broad = vec2(dot(p, vec2(.93, .36)), dot(p, vec2(-.36, .93)));
 	vec2 detail = vec2(dot(p, vec2(.49, -.87)), dot(p, vec2(.87, .49)));
-	vec2 swell = texture(wave_normals, broad * vec2(.36, .57) + TIME * vec2(.027, -.043)).rg * 2.0 - 1.0;
-	vec2 chop = texture(wave_normals, detail * vec2(.94, 1.56) + TIME * vec2(-.059, -.031)).rg * 2.0 - 1.0;
+	vec2 swell = texture(wave_normals, broad * vec2(.36, .57) + time * vec2(.027, -.043)).rg * 2.0 - 1.0;
+	vec2 chop = texture(wave_normals, detail * vec2(.94, 1.56) + time * vec2(-.059, -.031)).rg * 2.0 - 1.0;
 	return swell * .111 + vec2(-chop.y, chop.x) * .047;
 }
 
@@ -85,7 +86,8 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 	vec2 from_ink = p - ink_feet;
 	float d_ink = length(from_ink);
 	float d_feet = length(p - knight_feet);
-	vec2 slope = surface_slope(p);
+	float time = fixed_time < 0.0 ? TIME : fixed_time;
+	vec2 slope = surface_slope(p, time);
 
 	float wake = 0.0;
 	for (int i = 0; i < 2; i++) {
@@ -96,7 +98,7 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 		slope += offset / max(distance_to_step, .05) * packet * .24;
 		wake += abs(packet);
 	}
-	float spread = fract(TIME * .31);
+	float spread = fract(time * .31);
 	float ink_wake = wave_packet(max(d_ink - .80, 0.0), spread, 2.6, .32);
 	ink_wake *= (.62 + .38 * sin(from_ink.x * 2.9 - from_ink.y * 1.8)) * smoothstep(.16, .78, d_ink);
 	slope += from_ink / max(d_ink, .05) * ink_wake * .095;

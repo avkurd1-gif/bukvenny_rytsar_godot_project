@@ -62,9 +62,9 @@ func to_water(point: Vector2, bounds: Rect2) -> Vector3:
 	return Vector3(centered.x, 0, centered.y)
 
 
-func enable_miniature() -> void:
+func enable_miniature(standing_atlas: Texture2D = null) -> void:
 	actor.idle_pulse = false
-	_knight_frame.atlas = KnightStyle.texture(KnightFrames.ATLAS)
+	_knight_frame.atlas = standing_atlas if standing_atlas != null else KnightStyle.texture(KnightFrames.ATLAS)
 	_knight_frame.region = KnightFrames.region(_facing, false, 0.0, -1.0)
 	knight.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	knight.pixel_size = MINIATURE_PIXEL

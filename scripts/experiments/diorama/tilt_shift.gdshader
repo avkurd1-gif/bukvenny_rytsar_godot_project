@@ -21,6 +21,7 @@ uniform float lantern_strength = 1.0;
 uniform float lateral_blur = 0.0;
 uniform vec2 field_sides = vec2(-12.0, 12.0);
 uniform bool lake_air = false;
+uniform float fixed_time = -1.0;
 
 vec3 view_at(vec2 uv, float depth, mat4 inverse_projection) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -109,7 +110,8 @@ void fragment() {
 	}
 	float distant = field_planes.x - plane;
 	float haze = smoothstep(1.0, 15.0, distant);
-	float bank = noise_at(world.xz * vec2(.22, .39) + TIME * vec2(.025, -.075));
+	float time = fixed_time < 0.0 ? TIME : fixed_time;
+	float bank = noise_at(world.xz * vec2(.22, .39) + time * vec2(.025, -.075));
 	float low_fog = 1.0 - smoothstep(.12, 1.65 + bank * .53, world.y);
 	float ground_fog = smoothstep(.30, 5.9, distant) * low_fog * (.15 + bank * .31);
 	float fog = (haze * .43 + ground_fog) * fog_density;

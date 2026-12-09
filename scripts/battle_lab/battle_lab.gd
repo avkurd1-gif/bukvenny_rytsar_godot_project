@@ -2,6 +2,7 @@ extends Control
 
 enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY, DEFEAT }
 
+const KnightLighting := preload("res://scripts/experiments/knight_lighting/lighting_lab.gd")
 const View := preload("res://scripts/battle_lab/lab_view.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
 const Boss := preload("res://scripts/battle_lab/lab_boss.gd")
@@ -40,6 +41,7 @@ var forest: Forest
 var inkling: Inkling
 var slovozhor: Slovozhor
 var walk_preview: Node3D
+var lighting_preview: KnightLighting
 var comic_preview: BlankComic
 var question: Dictionary = {}
 var phase := Phase.MENU
@@ -101,6 +103,7 @@ func _ready() -> void:
 	view.diorama_requested.connect(start_diorama)
 	view.diorama_camera_requested.connect(start_diorama_camera)
 	view.miniature_lake_requested.connect(start_miniature_lake)
+	view.knight_lighting_requested.connect(start_knight_lighting)
 	view.comic_requested.connect(start_route_comic)
 	view.walk_requested.connect(start_route_walk)
 	view.walk_camera_requested.connect(start_route_walk.bind(true))
@@ -257,6 +260,16 @@ func start_miniature_lake(stage := -1) -> void:
 	_open_duel(KLYAKSA_DIORAMA, stage, false, true)
 
 
+func start_knight_lighting() -> void:
+	open_menu()
+	view.hide()
+	lighting_preview = KnightLighting.new()
+	lighting_preview.theme = view.theme
+	lighting_preview.back_requested.connect(open_menu, CONNECT_DEFERRED)
+	add_child(lighting_preview)
+	lighting_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
 func start_route_comic() -> void:
 	_open_comic(BlankComic.new(), start_route_walk)
 
@@ -315,6 +328,10 @@ func next_enemy() -> void:
 
 
 func open_menu() -> void:
+	if is_instance_valid(lighting_preview):
+		remove_child(lighting_preview)
+		lighting_preview.queue_free()
+		lighting_preview = null
 	if is_instance_valid(comic_preview):
 		remove_child(comic_preview)
 		comic_preview.queue_free()

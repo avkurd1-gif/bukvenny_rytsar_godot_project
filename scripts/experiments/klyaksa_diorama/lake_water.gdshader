@@ -10,6 +10,7 @@ uniform vec3 far_light;
 uniform float cold_light = 1.0;
 uniform float warm_light = 1.0;
 uniform float reflection_strength = 1.0;
+uniform sampler2D wave_normals : filter_linear_mipmap, repeat_enable;
 uniform sampler2D bed_map : filter_linear, repeat_disable;
 uniform vec4 bed_bounds = vec4(-17.0, -25.0, 34.0, 39.0);
 uniform sampler2D knight_art : source_color, filter_linear, repeat_disable;
@@ -49,12 +50,6 @@ vec4 reflected_actor(sampler2D art, vec4 cell, vec3 origin, vec3 ray, vec3 cente
 	return sample_color;
 }
 
-float ripple_band(float distance_to_source, float phase, float reach, float width) {
-	float radius = mix(.13, reach, phase);
-	float soft_edge = 1.0 - smoothstep(width * .32, width, abs(distance_to_source - radius));
-	return soft_edge * (1.0 - smoothstep(.30, 1.0, phase));
-}
-
 void vertex() {
 	basin = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
@@ -68,90 +63,113 @@ float lantern_glint(vec2 p, vec3 lantern, vec3 eye, vec3 wave_normal, float chop
 	return (glint + wake * .31) * (.17 + broken * .83) / (1.0 + .11 * dot(ray, ray));
 }
 
-vec3 miniature_surface(vec2 p, vec3 eye) {
-	float wash = lake_noise(p * vec2(.58, .69));
-	float flecks = lake_noise(p * vec2(5.2, 8.3));
-	float chop, fine, ripple;
-	lake_wave(p, chop, fine, ripple);
-	vec2 ink_feet = ink_center.xz;
-	float d_ink = length(p - ink_feet);
-	float d_feet = length(p - knight_feet);
-	float boots = ripple_band(d_feet, fract(TIME * .88), 1.04, .068) * .40;
-	for (int i = 0; i < 2; i++) {
-		float age = foot_ripples[i].z;
-		float dist = length(p - foot_ripples[i].xy);
-		boots += ripple_band(dist, clamp(age, 0.0, 1.0), 1.52, .073) * foot_ripples[i].w;
-	}
-	float ink_rings = (ripple_band(d_ink, fract(TIME * .37), 3.45, .13)
-		+ ripple_band(d_ink, fract(TIME * .37 + .48), 3.45, .105) * .53);
-	float disturbance = min(boots + ink_rings * .49, 1.0);
+float wave_packet(float distance_to_source, float age, float speed, float width) {
+	float ring = (distance_to_source - .12 - speed * age) / width;
+	float envelope = exp2(-ring * ring * 2.8) * (1.0 - age) * (1.0 - age);
+	return sin(ring * 3.1) * envelope;
+}
 
-	// The bed uses the height of the existing stones and a refracted read in
-	// world space. This preserves opaque water depth for the optical pass.
-	float shore = smoothstep(4.0, 11.9, abs(p.x) + max(p.y - 4.0, 0.0) * .8);
-	float depth_guess = mix(.78 + wash * .53, .15 + wash * .36, shore);
-	vec2 refracted = p - eye.xz * depth_guess * .28 + vec2(chop - .5, fine - .5) * .14;
-	vec2 bed_uv = (refracted - bed_bounds.xy) / bed_bounds.zw;
+vec2 surface_slope(vec2 p) {
+	// Two crossed, independently advected reads of the same tileable normal map.
+	vec2 broad = vec2(dot(p, vec2(.93, .36)), dot(p, vec2(-.36, .93)));
+	vec2 detail = vec2(dot(p, vec2(.49, -.87)), dot(p, vec2(.87, .49)));
+	vec2 swell = texture(wave_normals, broad * vec2(.36, .57) + TIME * vec2(.027, -.043)).rg * 2.0 - 1.0;
+	vec2 chop = texture(wave_normals, detail * vec2(.94, 1.56) + TIME * vec2(-.059, -.031)).rg * 2.0 - 1.0;
+	return swell * .111 + vec2(-chop.y, chop.x) * .047;
+}
+
+vec3 miniature_surface(vec2 p, vec3 eye) {
+	float current = lake_noise(p * .31 + vec2(-.91, .5));
+	float sand = lake_noise(p * vec2(5.8, 6.7));
+	vec2 ink_feet = ink_center.xz;
+	vec2 from_ink = p - ink_feet;
+	float d_ink = length(from_ink);
+	float d_feet = length(p - knight_feet);
+	vec2 slope = surface_slope(p);
+
+	float wake = 0.0;
+	for (int i = 0; i < 2; i++) {
+		vec4 step_wave = foot_ripples[i];
+		vec2 offset = p - step_wave.xy;
+		float distance_to_step = length(offset);
+		float packet = wave_packet(distance_to_step, step_wave.z, 1.42, .20) * step_wave.w;
+		slope += offset / max(distance_to_step, .05) * packet * .24;
+		wake += abs(packet);
+	}
+	float spread = fract(TIME * .31);
+	float ink_wake = wave_packet(max(d_ink - .80, 0.0), spread, 2.6, .32);
+	ink_wake *= (.62 + .38 * sin(from_ink.x * 2.9 - from_ink.y * 1.8)) * smoothstep(.16, .78, d_ink);
+	slope += from_ink / max(d_ink, .05) * ink_wake * .095;
+
+	float shore = smoothstep(2.5, 11.6, abs(p.x) + max(p.y - .7, 0.0) * .77);
+	float depth_guess = mix(1.05 + current * .50, .33 + current * .30, shore);
+	vec3 normal = normalize(vec3(slope.x, 1.0, slope.y));
+	vec3 through = refract(-eye, normal, .75);
+	// The horizontal parallax comes from Snell's law, with limited travel
+	// at grazing angles. The depth map is filtered separately from the waves.
+	vec2 shift = through.xz / max(.45, -through.y) * depth_guess;
+	vec2 bed_uv = (p + shift - bed_bounds.xy) / bed_bounds.zw;
 	float in_bed = step(0.0, bed_uv.x) * step(0.0, bed_uv.y)
 		* step(bed_uv.x, 1.0) * step(bed_uv.y, 1.0);
 	vec3 stone = texture(bed_map, bed_uv).rgb * in_bed;
-	float exposed = smoothstep(.015, .18, stone.r) * smoothstep(.01, .42, stone.b);
-	float column = mix(depth_guess, max(1.0 - stone.r * 1.25, .055), exposed);
+	float exposed = smoothstep(.025, .32, stone.r) * smoothstep(.015, .35, stone.b);
+	float column = mix(depth_guess, max(1.0 - stone.r * 1.25, .085), exposed);
 	float relief = 0.0;
 	if (stone_microrelief && exposed > .01) {
-		relief = clamp((stone.r - texture(bed_map, bed_uv + vec2(-.0038, -.0045)).r) * 2.4, -.35, .50);
+		float adjacent = texture(bed_map, bed_uv + moon_direction.xz * .0070).r;
+		relief = clamp((stone.r - adjacent) * 2.8, -.41, .43);
 	}
-	vec3 gravel = mix(vec3(.066, .080, .098), vec3(.136, .148, .155), flecks * .72 + wash * .28);
-	vec3 rock = mix(vec3(.111, .133, .157), vec3(.247, .254, .275), stone.g);
-	rock *= 1.02 + relief * 1.25 + flecks * .16;
+	vec3 gravel = mix(vec3(.019, .042, .057), vec3(.071, .110, .117), sand * .63 + current * .37);
+	vec3 rock = mix(vec3(.075, .096, .112), vec3(.237, .276, .256), stone.g);
+	rock *= .92 + relief * 1.31 + sand * .23;
 	vec3 floor_light = mix(gravel, rock, exposed);
-	vec3 absorption = exp(-column * vec3(2.40, 1.52, 1.18) / max(.44, eye.y));
-	vec3 water_body = mix(vec3(.054, .073, .105), vec3(.101, .125, .168), wash);
-	vec3 color = floor_light * absorption + water_body * (1.0 - absorption);
-	color += vec3(.050, .071, .106) * ripple * (.72 + shore * .28);
+	vec3 absorption = exp(-column * vec3(2.63, 1.28, 1.16) / max(.50, eye.y));
+	vec3 ink_blue = mix(vec3(.022, .035, .066), vec3(.037, .065, .100), current);
+	vec3 shallow = vec3(.047, .097, .109) * (.77 + current * .33);
+	vec3 pigment = mix(ink_blue, shallow, shore * .80);
+	vec3 color = floor_light * absorption + pigment * (1.0 - absorption);
 
-	// Smooth water reflects low-frequency light. Disturbed patches break the
-	// highlight into short streaks without painting the whole basin silver.
-	float roughness = clamp(.20 + wash * .35 + fine * .15 + disturbance * .28 - shore * .13, .15, .81);
-	vec3 n = normalize(vec3((chop - .5) * (.09 + roughness * .17),
-		1.0, (fine - .5) * (.068 + roughness * .19)));
-	float fresnel = .045 + .77 * pow(1.0 - clamp(dot(eye, n), 0.0, 1.0), 4.0);
-	vec3 ray = reflect(-eye, n);
-	float sheen = pow(max(dot(ray, moon_direction), 0.0), mix(51.0, 13.0, roughness));
-	float drift = p.x + 5.1 - p.y * .24 + (chop - .5) * 1.63;
-	float silver = exp(-abs(drift) * (.50 + roughness * .42))
-		* smoothstep(.40, .80, chop + ripple * .13) * (.61 + fine * .39);
-	vec3 sky = vec3(.087, .108, .166) + vec3(.020, .025, .049) * wash;
-	color = mix(color, sky, fresnel * (.54 + reflection_strength * .30));
-	color += vec3(.32, .38, .50) * (silver * (.68 - roughness * .20) + sheen * .075)
-		* cold_light * reflection_strength;
-	float lanterns = lantern_glint(p, shore_light, eye, n, chop)
-		+ lantern_glint(p, far_light, eye, n, chop) * .63;
-	color += vec3(.66, .32, .12) * lanterns * warm_light * reflection_strength;
+	float roughness = clamp(.24 + current * .23 + sand * .10 + wake * .25
+		+ abs(ink_wake) * .12 - shore * .05, .18, .77);
+	float grazing = 1.0 - clamp(dot(eye, normal), 0.0, 1.0);
+	float fresnel = .0204 + .9796 * pow(grazing, 5.0);
+	vec3 ray = reflect(-eye, normal);
+	vec3 sky = mix(vec3(.026, .035, .064), vec3(.102, .124, .179), smoothstep(.04, .72, ray.y));
+	color = mix(color, sky, clamp(fresnel * reflection_strength, 0.0, .88));
 
-	float ink_spill = exp(-d_ink * .57);
-	color += ink_spill * vec3(.103, .023, .10) * .88;
-	color += ink_rings * (.34 + fine * .66) * vec3(.118, .031, .118);
-	color += boots * (.33 + fine * .67) * vec3(.095, .124, .165);
-	vec2 near_boots = (p - knight_feet) * vec2(2.1, 2.9);
-	color *= 1.0 - .47 * exp(-dot(near_boots, near_boots) * 1.62);
+	// The light path is the specular response of crossed wave normals
+	// to the same directional moon used by the wet rocks.
+	float facing_moon = max(dot(ray, moon_direction), 0.0);
+	float sheen = pow(facing_moon, mix(46.0, 22.0, roughness));
+	float pin_light = pow(facing_moon, mix(238.0, 65.0, roughness));
+	vec3 moon_silver = vec3(.47, .54, .67) * (sheen * .24 + pin_light * .70);
+	color += moon_silver * cold_light * reflection_strength * (.50 + fresnel * 2.0)
+		* (.55 + sand * .45);
+	float lanterns = lantern_glint(p, shore_light, eye, normal, current)
+		+ lantern_glint(p, far_light, eye, normal, current) * .63;
+	color += vec3(.63, .30, .11) * lanterns * warm_light * reflection_strength;
+
+	float ink_spill = 1.0 / (1.0 + d_ink * d_ink * .72);
+	color += ink_spill * vec3(.114, .014, .092);
+	vec2 near_boots = (p - knight_feet) * vec2(1.76, 2.62);
+	vec2 ink_contact = from_ink * vec2(.41, 1.26);
+	color *= 1.0 - .52 * exp(-dot(near_boots, near_boots) * 1.84)
+		- .41 * exp(-dot(ink_contact, ink_contact) * 1.60);
 
 	if (reflection_strength > .01 && (d_feet < 5.0 || d_ink < 7.0)) {
 		vec3 sample_at = vec3(p.x, .006, p.y);
-		vec3 mirror = normalize(vec3(ray.x + (fine - .5) * .029, ray.y,
-			ray.z + (chop - .5) * .046));
-		float breakup = (1.0 - roughness * .68) * (.38 + .62 * smoothstep(.19, .79, chop));
+		float sheen_weight = (1.0 - roughness * .72) * (.66 + fresnel * 2.0);
 		if (d_feet < 5.0) {
-			vec4 reflected = reflected_actor(knight_art, knight_cell, sample_at, mirror,
+			vec4 mirrored = reflected_actor(knight_art, knight_cell, sample_at, ray,
 				knight_center, knight_right, knight_up, knight_extent);
-			color += reflected.rgb * reflected.a * reflection_strength * breakup * .225
-				* vec3(.63, .76, .93);
+			color += mirrored.rgb * mirrored.a * reflection_strength * sheen_weight * .36
+				* vec3(.67, .78, .95);
 		}
 		if (d_ink < 7.0) {
-			vec4 reflected = reflected_actor(ink_art, vec4(0.0, 0.0, 1.0, 1.0), sample_at,
-				mirror, ink_center, camera_right, vec3(0.0, 1.0, 0.0), ink_extent);
-			color += reflected.rgb * reflected.a * reflection_strength * breakup * .55
-				* vec3(.91, .57, .88);
+			vec4 mirrored = reflected_actor(ink_art, vec4(0.0, 0.0, 1.0, 1.0), sample_at,
+				ray, ink_center, camera_right, vec3(0.0, 1.0, 0.0), ink_extent);
+			color += mirrored.rgb * mirrored.a * reflection_strength * sheen_weight * .88
+				* vec3(.94, .46, .87);
 		}
 	}
 	return color;

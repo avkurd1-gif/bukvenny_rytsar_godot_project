@@ -116,7 +116,7 @@ func sync(arena: Arena, delta: float) -> void:
 	if actor.attack_age >= Arena.Art.RECOVERY_TIME and not warning.is_empty():
 		actor.attack_age = arena.elapsed - float(warning["at"])
 	actor.queue_redraw()
-	effects.animate(self, arena, feet, warning, GROUND_SCALE)
+	effects.animate(self, arena, feet, warning, GROUND_SCALE, _miniature != null)
 
 
 func sword_release_progress() -> float:

@@ -54,7 +54,7 @@ vec3 aperture_sample(vec2 uv, vec2 radius, vec3 base, float depth, mat4 inverse_
 		float rejection = smoothstep(-.095, -.026, separation) * (1.0 - smoothstep(.07, .19, separation));
 		vec3 sample_color = texture(scene_color, at).rgb;
 		float highlight = smoothstep(.49, .96, max(sample_color.r, max(sample_color.g, sample_color.b)));
-		weighted += sample_color * (1.0 + highlight * 1.45) * rejection;
+		weighted += sample_color * (1.0 + highlight * (lake_air ? .86 : 1.45)) * rejection;
 		mass += (1.0 + highlight * .50) * rejection;
 	}
 	return weighted / mass;
@@ -78,8 +78,8 @@ void fragment() {
 	float plane = dot((world - focus_center).xz, toward_eye);
 	float tilted_plane = plane + (world.y - focus_center.y) * tan(focus_tilt);
 	vec2 limits = (auto_focus ? field_planes : vec2(0.0)) + vec2(-focus_width, focus_width);
-	float near_coc = smoothstep(0.0, falloff, tilted_plane - limits.y) * near_blur;
-	float far_coc = smoothstep(0.0, falloff * 1.60, limits.x - tilted_plane) * far_blur;
+	float near_coc = smoothstep(0.0, falloff * (lake_air ? .72 : 1.0), tilted_plane - limits.y) * near_blur;
+	float far_coc = smoothstep(0.0, falloff * (lake_air ? 1.22 : 1.60), limits.x - tilted_plane) * far_blur;
 	// The focal slab follows the arena in world space. Scale the aperture by depth,
 	// and express its radius in image-height units across render resolutions.
 	float focal_depth = -(VIEW_MATRIX * vec4(focus_center, 1.0)).z;
@@ -90,7 +90,7 @@ void fragment() {
 		float beyond = max(field_sides.x - side, side - field_sides.y);
 		coc = max(coc, smoothstep(.0, falloff * 1.55, beyond) * lateral_blur);
 	}
-	float radius = min(26.0, coc * 15.0 * strength * perspective);
+	float radius = min(lake_air ? 33.0 : 26.0, coc * (lake_air ? 19.0 : 15.0) * strength * perspective);
 	vec3 shaded = texture(scene_color, uv).rgb;
 	if (dof && radius > .7 && raw > .00001) {
 		vec2 aperture = vec2(1.0, .87) * radius * (VIEWPORT_SIZE.y / 576.0) / VIEWPORT_SIZE;
@@ -115,7 +115,7 @@ void fragment() {
 	float fog = (haze * .43 + ground_fog) * fog_density;
 	if (lake_air) {
 		float clear_water = smoothstep(.0, 6.0, distant);
-		fog = (haze * .34 + ground_fog * clear_water * .76) * fog_density;
+		fog = (haze * .28 + ground_fog * clear_water * .67) * fog_density;
 	}
 	float ember = exp(-length((world - lantern_position) * vec3(.29, .71, .31)));
 	vec3 mist_color = lake_air ? vec3(.106, .121, .173) : vec3(.13, .154, .22);

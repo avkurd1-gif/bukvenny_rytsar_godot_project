@@ -23,15 +23,18 @@ void fragment() {
 	ALBEDO = facet * (.68 + fragment_noise * .25 + sediment * .19) * mix(.61, 1.0, wet) + moss;
 	ROUGHNESS = mix(.21, .79, wet);
 	if (wet_lake) {
-		float film = 1.0 - smoothstep(.015, .42, world.y - sediment * .09);
+		float film = 1.0 - smoothstep(.01, .59, world.y - sediment * .11);
 		float grain = sin(world.x * 17.0 + world.z * 13.0) * sin(world.z * 19.0 - world.y * 17.0);
 		vec3 seams = vec3(grain, sin(world.y * 21.0 + world.z * 13.0), -grain);
 		vec3 perturb = (VIEW_MATRIX * vec4(seams, 0.0)).xyz;
-		NORMAL = normalize(NORMAL + (perturb - NORMAL * dot(perturb, NORMAL)) * (.10 + grain * .035));
-		ALBEDO *= mix(vec3(.82, .88, .97), vec3(.96, .93, .93), wet) * (.88 + grain * .09);
-		ROUGHNESS = clamp(.76 - film * .27 + grain * .085, .39, .84);
-		SPECULAR = .32 + film * .17;
+		NORMAL = normalize(NORMAL + (perturb - NORMAL * dot(perturb, NORMAL)) * (.13 + grain * .04));
+		float lichens = smoothstep(.48, .82, sediment * .64 + fragment_noise * .36) * wet;
+		vec3 slate = facet * vec3(.50, .59, .74) * (.76 + sediment * .20 + fragment_noise * .17);
+		slate = mix(slate, vec3(.082, .124, .091) * (.71 + fragment_noise * .48), lichens * .47);
+		ALBEDO = slate * (1.0 - film * .18) * (.91 + grain * .085);
+		ROUGHNESS = clamp(.78 - film * .39 + grain * .094 + lichens * .14, .37, .88);
+		SPECULAR = (.23 + film * .21) * (1.0 - lichens * .54);
 		float spill = exp(-distance(world, ink_origin) * .44) * ink_strength;
-		EMISSION += spill * vec3(.108, .018, .096);
+		EMISSION += spill * vec3(.106, .012, .089);
 	}
 }

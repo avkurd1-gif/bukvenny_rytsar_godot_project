@@ -3,6 +3,7 @@ extends "res://scripts/battle_lab/klyaksa_duel.gd"
 const DioramaHUD := preload("res://scripts/experiments/klyaksa_diorama/diorama_hud.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 const DioramaArena := preload("res://scripts/experiments/klyaksa_diorama/diorama_arena.gd")
+const ARRIVAL_TIME := 1.65
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const PHASE_TWO_SPLASH_COUNT := 2
 const PHASE_TWO_DROP_SCALE := 1.25
@@ -15,6 +16,7 @@ var miniature := false
 var _camera_lab: CameraLab
 var _preflight := false
 var _resume_physics := true
+var _arrival: Tween
 
 
 func _ready() -> void:
@@ -44,6 +46,36 @@ func _ready() -> void:
 		hud.show_for_intro()
 		_refresh()
 		_open_camera()
+	elif miniature and practice_phase < 0:
+		_start_arrival()
+
+
+func restart() -> void:
+	if _arrival != null and _arrival.is_running():
+		_arrival.kill()
+	super.restart()
+	if miniature and practice_phase < 0 and is_instance_valid(_camera_lab):
+		_start_arrival()
+
+
+func _start_arrival() -> void:
+	intro.cancel()
+	phase_index = boss.stage
+	enemy_hp = boss.phase_hp(phase_index)
+	_reveal_arena()
+	_refresh()
+	var settings := _camera_lab.values.merged({"pitch": Profile.LAKE_CAMERA["pitch"]}, true)
+	_camera_lab._apply(settings)
+	_arrival_pose(0.0, settings)
+	_arrival = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_arrival.tween_method(_arrival_pose.bind(settings), 0.0, 1.0, ARRIVAL_TIME)
+	_arrival.tween_callback(_ask)
+
+
+func _arrival_pose(progress: float, settings: Dictionary) -> void:
+	var pose := {"pitch": float(settings["pitch"]) * progress,
+		"height": lerpf(3.65, float(settings["height"]), progress)}
+	_apply_view_settings(settings.merged(pose, true))
 
 
 func _load_config(lab_config: Dictionary) -> Dictionary:
@@ -68,7 +100,7 @@ func _load_config(lab_config: Dictionary) -> Dictionary:
 
 
 func _open_camera() -> void:
-	if _camera_lab.visible:
+	if _camera_lab.visible or (_arrival != null and _arrival.is_running()):
 		return
 	_resume_physics = is_physics_processing()
 	set_physics_process(false)

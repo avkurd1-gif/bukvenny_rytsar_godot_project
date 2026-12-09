@@ -10,6 +10,7 @@ const GROUND := .025
 const Drops := preload("res://scripts/experiments/klyaksa_diorama/ink_drop_sprites.gd")
 
 var _mesh := ImmediateMesh.new()
+var _drawing := false
 var _drops := Drops.new()
 
 
@@ -21,17 +22,18 @@ func _ready() -> void:
 	add_child(_drops)
 
 
-func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: float) -> void:
+func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: float, surface_wakes: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_mesh.clear_surfaces()
 	_drops.begin(world.camera)
-	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	_disc(feet, .40, Color("#070f1bc4"))
+	_drawing = false
+	if not surface_wakes:
+		_disc(feet, .40, Color("#070f1bc4"))
 
 	var clock := arena._clock
 	var wake := fposmod(clock * 2.7, 1.0)
-	if not arena.walk.is_zero_approx():
+	if not surface_wakes and not arena.walk.is_zero_approx():
 		_ring(feet + Vector3(-arena.walk.x, 0, -arena.walk.y) * wake * .52,
 			.19 + wake * .36, .014, Color(WATER, (1.0 - wake) * .60))
 	if not cue.is_empty():
@@ -55,7 +57,8 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 		var release: float = world.sword_release_progress()
 		var blade: Vector3 = world.sword_tip_at(feet, minf(arena.spell_progress, release))
 		_strike(blade, arena.spell_progress, release)
-	_mesh.surface_end()
+	if _drawing:
+		_mesh.surface_end()
 	_drops.finish()
 
 
@@ -218,6 +221,9 @@ func _floor_vector(angle: float) -> Vector3:
 
 
 func _triangle(a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
+	if not _drawing:
+		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+		_drawing = true
 	_mesh.surface_set_color(color)
 	_mesh.surface_add_vertex(a)
 	_mesh.surface_add_vertex(b)

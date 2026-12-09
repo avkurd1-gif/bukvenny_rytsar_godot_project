@@ -8,6 +8,7 @@ static func bake(shoals: Array[MultiMeshInstance3D]) -> ImageTexture:
 	# Rasterize the existing rock caps once. Their height and tint can then be
 	# sampled through the water without another camera or transparent depth pass.
 	var bed := Image.create_empty(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
+	_scatter_bottom(bed)
 	for bank: MultiMeshInstance3D in shoals:
 		var instances := bank.multimesh
 		var sphere := instances.mesh as SphereMesh
@@ -15,6 +16,39 @@ static func bake(shoals: Array[MultiMeshInstance3D]) -> ImageTexture:
 			var pose := bank.transform * instances.get_instance_transform(i)
 			_stamp(bed, pose, Vector2(sphere.radius, sphere.height * .5), instances.get_instance_color(i))
 	return ImageTexture.create_from_image(bed)
+
+
+static func _scatter_bottom(bed: Image) -> void:
+	# Silt pockets and eroded stones belong to the material height field.
+	# Keep islands of clear water between the submerged deposits.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 783941
+	for patch: int in 31:
+		var side := -1.0 if patch % 2 == 0 else 1.0
+		var center := Vector2(side * rng.randf_range(3.2, 11.0), rng.randf_range(-10.8, 10.1))
+		if patch < 10:
+			center = Vector2(rng.randf_range(-7.3, 7.3), rng.randf_range(.45, 9.9))
+		var ledge := rng.randf_range(-.65, -.37)
+		var neighbors := PackedVector3Array()
+		for index: int in rng.randi_range(12, 21):
+			var point := center + Vector2(rng.randfn(0.0, 1.19), rng.randfn(0.0, .80))
+			var width := rng.randf_range(.15, .55)
+			if not _clear_pocket(point, width, neighbors):
+				continue
+			neighbors.append(Vector3(point.x, point.y, width))
+			var height := width * rng.randf_range(.29, .57)
+			var turn := Basis(Vector3.UP, rng.randf_range(-PI, PI))
+			turn = turn.scaled_local(Vector3(1.0, 1.0, rng.randf_range(.69, 1.43)))
+			var pose := Transform3D(turn, Vector3(point.x, ledge - height * .36, point.y))
+			var gray := rng.randf_range(.22, .58)
+			_stamp(bed, pose, Vector2(width, height), Color(gray * .86, gray, gray * 1.07))
+
+
+static func _clear_pocket(point: Vector2, width: float, neighbors: PackedVector3Array) -> bool:
+	for stone: Vector3 in neighbors:
+		if point.distance_to(Vector2(stone.x, stone.y)) < (width + stone.z) * .81:
+			return false
+	return true
 
 
 static func _stamp(bed: Image, pose: Transform3D, radius: Vector2, stone: Color) -> void:

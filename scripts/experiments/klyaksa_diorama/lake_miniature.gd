@@ -33,6 +33,7 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	_focus.shader = OPTICS
 	_grade.shader = GRADE
 	_water.set_shader_parameter("miniature", true)
+	_water.set_shader_parameter("wave_normals", _water_normal_map())
 	_water.set_shader_parameter("shore_light", LANTERN_POINTS[0])
 	_water.set_shader_parameter("far_light", LANTERN_POINTS[1])
 	var world := lake.get_node("Light") as WorldEnvironment
@@ -41,8 +42,8 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	_environment.background_color = Color("#181e31")
 	_environment.ambient_light_color = Color("#858098")
 	_moon = lake.get_node("Moon")
-	_moon.light_color = Color("#c4c9ed")
-	_moon.rotation_degrees = Vector3(-40, -146, 0)
+	_moon.light_color = Color("#c4d2ec")
+	_moon.rotation_degrees = Vector3(-37, -158, 0)
 	_water.set_shader_parameter("moon_direction", _moon.global_basis.z)
 	_moon.directional_shadow_max_distance = 36.0
 	_glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -74,6 +75,26 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	shore._tree(Vector3(9.4, -.35, -14.9), Vector3(-.84, 5.3, -.36), bark, true)
 	shore._tree(Vector3(-5.4, -.38, -22.4), Vector3(-.40, 4.3, .18), bark, true)
 	shore._tree(Vector3(5.1, -.36, -22.2), Vector3(.43, 4.9, .12), bark, false)
+	for side: float in [-1.0, 1.0]:
+		var root := Vector3(side * 9.77, .08, 7.72)
+		shore._limb(root, root + Vector3(-side * .62, -.01, -.29), .078, .041, bark)
+		shore._limb(root + Vector3(-side * .62, -.01, -.29),
+			root + Vector3(-side * 1.05, -.13, -.64), .041, .009, bark)
+
+
+func _water_normal_map() -> NoiseTexture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = 61457
+	noise.frequency = .054
+	noise.fractal_octaves = 3
+	var normals := NoiseTexture2D.new()
+	normals.width = 128
+	normals.height = 128
+	normals.seamless = true
+	normals.as_normal_map = true
+	normals.bump_strength = 9.0
+	normals.noise = noise
+	return normals
 
 
 func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) -> void:
@@ -81,10 +102,10 @@ func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) ->
 	var warm := float(settings["warm"]) * .01
 	var cold := float(settings["cold"]) * .01
 	var shadows := int(settings["shadows"])
-	_moon.light_energy = cold * .82
+	_moon.light_energy = cold * .91
 	_moon.shadow_enabled = shadows > 0
 	_moon.shadow_blur = 1.7 if shadows == 1 else .9
-	_environment.ambient_light_energy = .36 + cold * .35
+	_environment.ambient_light_energy = .29 + cold * .34
 	_glass.emission_energy_multiplier = warm * 1.30
 	for lamp: OmniLight3D in _lamps:
 		lamp.light_energy = warm * 1.62
@@ -102,7 +123,7 @@ func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) ->
 		var side := right.dot(point - center)
 		side_limits = Vector2(minf(side_limits.x, side), maxf(side_limits.y, side))
 	_focus.set_shader_parameter("field_sides", side_limits + Vector2(-1.30, 1.30))
-	_focus.set_shader_parameter("lateral_blur", .57)
+	_focus.set_shader_parameter("lateral_blur", .92)
 	_focus.set_shader_parameter("lake_air", true)
 	_knight_material.set_shader_parameter("moon_light", cold)
 
@@ -206,13 +227,16 @@ func _add_banks(rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 func _add_reed_beds(rng: RandomNumberGenerator) -> void:
 	var reeds := SurfaceTool.new()
 	reeds.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for cluster: int in 75:
+	for cluster: int in 83:
 		var side := -1.0 if cluster % 2 == 0 else 1.0
 		var center := Vector3(side * rng.randf_range(4.4, 10.1), -.07, rng.randf_range(6.3, 10.8))
 		var reach := rng.randf_range(.46, 1.55)
 		if cluster > 42:
 			center = Vector3(rng.randf_range(-12.2, 12.2), -.16, rng.randf_range(-20.0, -14.1))
 			reach *= .66
+		if cluster >= 75:
+			center = Vector3(side * rng.randf_range(7.7, 9.9), -.08, rng.randf_range(6.7, 10.1))
+			reach *= .54
 		for i: int in 7:
 			var root := center + Vector3(rng.randf_range(-.29, .29), 0, rng.randf_range(-.24, .24))
 			var angle := rng.randf() * TAU

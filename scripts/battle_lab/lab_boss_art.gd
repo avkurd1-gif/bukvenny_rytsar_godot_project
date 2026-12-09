@@ -3,6 +3,7 @@ extends RefCounted
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const ATLAS := preload("res://assets/battle_lab/fighters/klaksa/front.png")
 const IDLE_HEIGHT := 116.0
+const WINDUP_TIME := .66
 const SWING_TIME := .20
 const RECOVERY_TIME := .44
 const Water := preload("res://scripts/battle_lab/lab_water_fx.gd")
@@ -26,7 +27,7 @@ static func draw_actor(canvas: CanvasItem, feet: Vector2, height: float,
 		tint = tint.lerp(GOLD, impact * .65)
 	elif attack_age < 0.0:
 		frame = Sprites.Pose.WINDUP
-		motion.x = 1.0 - smoothstep(0.0, .66, -attack_age)
+		motion.x = 1.0 - smoothstep(0.0, WINDUP_TIME, -attack_age)
 	elif attack_age < SWING_TIME:
 		frame = Sprites.Pose.SWING
 		motion.y = sin(attack_age / SWING_TIME * PI)

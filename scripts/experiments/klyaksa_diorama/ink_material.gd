@@ -3,6 +3,8 @@ extends RefCounted
 const Art := preload("res://scripts/battle_lab/lab_boss_art.gd")
 const FINISH := preload("res://scripts/experiments/klyaksa_diorama/ink_finish.gdshader")
 const RELIEF := preload("res://assets/battle_lab/fighters/klaksa/front_relief.res")
+const IDLE_ATLAS := preload("res://assets/battle_lab/fighters/klaksa/front_idle.png")
+const IDLE_RELIEF := preload("res://assets/battle_lab/fighters/klaksa/front_idle_relief.res")
 
 
 static func make() -> ShaderMaterial:
@@ -10,4 +12,6 @@ static func make() -> ShaderMaterial:
 	material.shader = FINISH
 	material.set_shader_parameter("relief_map", RELIEF)
 	material.set_shader_parameter("actor_texel", Vector2.ONE / Art.ATLAS.get_size())
+	material.set_shader_parameter("idle_relief_map", IDLE_RELIEF)
+	material.set_shader_parameter("idle_texel", Vector2.ONE / IDLE_ATLAS.get_size())
 	return material

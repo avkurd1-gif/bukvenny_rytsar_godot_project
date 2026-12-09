@@ -4,29 +4,37 @@ extends SceneTree
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const DIRECTORY := "res://assets/battle_lab/fighters/klaksa/"
 const CORE := [Vector2(103, 63), Vector2(102, 61), Vector2(106, 59), Vector2(104, 64)]
+const IDLE_CENTER := Vector2(70, 47)
+const IDLE_FRAME := Vector2i(128, 128)
 const NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 
 func _initialize() -> void:
-	var art := Image.load_from_file(ProjectSettings.globalize_path(DIRECTORY + "front.png"))
-	var frame_size := Vector2i(Sprites.TILE)
-	if art == null or art.get_size() != frame_size * Vector2i(CORE.size(), 1):
-		push_error("Unexpected dimensions for the Klyaksa atlas.")
-		quit(1)
-		return
+	var poses := _bake_atlas("front", Vector2i(Sprites.TILE), Vector2i(CORE.size(), 1), 1.0)
+	var idle := _bake_atlas("front_idle", IDLE_FRAME, Vector2i(4, 4), .79)
+	quit(0 if poses == OK and idle == OK else 1)
+
+
+func _bake_atlas(name: String, frame_size: Vector2i, grid: Vector2i, size_ratio: float) -> Error:
+	var art := Image.load_from_file(ProjectSettings.globalize_path(DIRECTORY + name + ".png"))
+	if art == null or art.get_size() != frame_size * grid:
+		push_error("Unexpected dimensions for the Klyaksa atlas: %s." % name)
+		return ERR_INVALID_DATA
 	var atlas := Image.create_empty(art.get_width(), art.get_height(), false, Image.FORMAT_RGBA8)
-	for pose: int in CORE.size():
-		var rect := Rect2i(Sprites.region(pose))
-		var surface := _bake_frame(art.get_region(rect), CORE[pose])
-		atlas.blit_rect(surface, Rect2i(Vector2i.ZERO, rect.size), rect.position)
-	var output := DIRECTORY + "front_relief.res"
+	for row: int in grid.y:
+		for column: int in grid.x:
+			var rect := Rect2i(Vector2i(column, row) * frame_size, frame_size)
+			var center: Vector2 = CORE[column] if grid.y == 1 else IDLE_CENTER
+			var surface := _bake_frame(art.get_region(rect), center, size_ratio)
+			atlas.blit_rect(surface, Rect2i(Vector2i.ZERO, rect.size), rect.position)
+	var output := DIRECTORY + name + "_relief.res"
 	var result := ResourceSaver.save(ImageTexture.create_from_image(atlas), output, ResourceSaver.FLAG_COMPRESS)
 	if result != OK:
 		push_error("Cannot save %s: %s" % [output, error_string(result)])
-	quit(0 if result == OK else 1)
+	return result
 
 
-func _bake_frame(art: Image, core: Vector2) -> Image:
+func _bake_frame(art: Image, core: Vector2, size_ratio: float) -> Image:
 	var size := art.get_size()
 	var height := PackedFloat32Array()
 	var distance := PackedFloat32Array()
@@ -51,9 +59,9 @@ func _bake_frame(art: Image, core: Vector2) -> Image:
 				continue
 			var pixel := art.get_pixel(x, y)
 			var lightness := _local_luminance(art, Vector2i(x, y), pixel.get_luminance())
-			var cap := (Vector2(x, y) - core) / Vector2(40, 35)
+			var cap := (Vector2(x, y) - core) / (Vector2(40, 35) * size_ratio)
 			var dome := maxf(0.0, 1.0 - cap.length_squared())
-			height[id] = 17.0 * dome * dome + lightness * 8.0
+			height[id] = (17.0 * dome * dome + lightness * 8.0) * size_ratio
 	var map := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	for y: int in range(1, size.y - 1):
 		for x: int in range(1, size.x - 1):
@@ -64,7 +72,7 @@ func _bake_frame(art: Image, core: Vector2) -> Image:
 			var chroma := maxf(pixel.r, pixel.b) - pixel.g
 			var wet := smoothstep(.14, .58, maxf(pixel.r, pixel.b))
 			var broad_surface := smoothstep(1.0, 5.0, distance[id])
-			var base := 1.0 - smoothstep(124.0, 137.0, y)
+			var base := 1.0 - smoothstep(124.0 * size_ratio, 137.0 * size_ratio, y)
 			var color_mask := smoothstep(.08, .33, chroma)
 			var highlights := 1.0 - smoothstep(.72, .96, pixel.get_luminance())
 			map.set_pixel(x, y, Color(normal.x * .5 + .5, normal.y * .5 + .5,

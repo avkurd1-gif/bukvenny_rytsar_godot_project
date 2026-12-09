@@ -104,6 +104,7 @@ func _ready() -> void:
 	view.diorama_camera_requested.connect(start_diorama_camera)
 	view.miniature_lake_requested.connect(start_miniature_lake)
 	view.knight_lighting_requested.connect(start_knight_lighting)
+	view.boss_lighting_requested.connect(start_knight_lighting.bind(true))
 	view.comic_requested.connect(start_route_comic)
 	view.walk_requested.connect(start_route_walk)
 	view.walk_camera_requested.connect(start_route_walk.bind(true))
@@ -260,10 +261,11 @@ func start_miniature_lake(stage := -1) -> void:
 	_open_duel(KLYAKSA_DIORAMA, stage, false, true)
 
 
-func start_knight_lighting() -> void:
+func start_knight_lighting(inspect_boss := false) -> void:
 	open_menu()
 	view.hide()
 	lighting_preview = KnightLighting.new()
+	lighting_preview.inspect_boss = inspect_boss
 	lighting_preview.theme = view.theme
 	lighting_preview.back_requested.connect(open_menu, CONNECT_DEFERRED)
 	add_child(lighting_preview)

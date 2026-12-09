@@ -13,6 +13,7 @@ const MINIATURE_PIXEL := .0183
 const GROUND_SCALE := .023
 const INK_CONTACT := preload("res://scripts/experiments/klyaksa_diorama/ink_contact.gdshader")
 const Miniature := preload("res://scripts/experiments/klyaksa_diorama/lake_miniature.gd")
+const InkMaterial := preload("res://scripts/experiments/klyaksa_diorama/ink_material.gd")
 
 @onready var camera: Camera3D = $Camera
 @onready var knight: Sprite3D = $Knight
@@ -64,6 +65,8 @@ func to_water(point: Vector2, bounds: Rect2) -> Vector3:
 
 func enable_miniature(standing_atlas: Texture2D = null, use_painted_material := true) -> void:
 	actor.idle_pulse = false
+	if use_painted_material:
+		actor.material = InkMaterial.make()
 	_knight_frame.atlas = standing_atlas if standing_atlas != null else KnightStyle.texture(KnightFrames.ATLAS)
 	_knight_frame.region = KnightFrames.region(_facing, false, 0.0, -1.0)
 	knight.billboard = BaseMaterial3D.BILLBOARD_DISABLED

@@ -7,10 +7,14 @@ const Duel := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Frames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
+const InkMaterial := preload("res://scripts/experiments/klyaksa_diorama/ink_material.gd")
 const BATTLE_CONFIG := "res://data/battle_lab/inkling_duel.json"
 const VIEW := Vector2i(1024, 576)
 const MODES := ["A · Исходный", "B · Мягкий свет", "C · Полированный металл", "D · Роспись фигурки"]
+const BOSS_MODES := ["A · Исходный", "B · Мягкий свет", "C · Влажный блеск", "D · Объёмные чернила"]
+const BOSS_CLIPS: Array[String] = ["Стойка", "Замах", "Удар", "Возврат", "Попадание", "Погружение", "Цикл атаки"]
 enum Clip { STILL, IDLE, WALK, ATTACK }
+enum InkClip { STILL, WINDUP, SWING, RECOVERY, HIT, SINK, ATTACK }
 const CONTROLS := [
 	[&"azimuth", "Свет слева / справа", -85.0, 85.0, -42.0, "°"],
 	[&"elevation", "Высота света", 5.0, 80.0, 39.0, "°"],
@@ -24,6 +28,7 @@ var stage: SubViewport
 var lake
 var detail_region: Rect2i
 var mode := 0
+var inspect_boss := false
 
 var _base_material: ShaderMaterial
 var _finish_material: ShaderMaterial
@@ -32,6 +37,7 @@ var _feet: Vector3
 var _animation: OptionButton
 var _facing_picker: OptionButton
 var _clip := Clip.STILL
+var _ink_clip := InkClip.STILL
 var _facing := 2
 var _animation_time := 0.0
 var _playing := true
@@ -79,15 +85,20 @@ func _build_stage() -> void:
 	lake.knight.modulate = Color("#dce8ff")
 	lake._miniature.sync_actors(lake.knight, lake.camera, _feet, 0.0)
 
-	_base_material = lake.knight.material_override
-	_atlas = lake.knight.texture
-	_finish_material = KnightMaterial.make(_atlas, KnightMaterial.LAKE_RELIEF)
-
-	var sprite_half: Vector2 = Frames.CELL * lake.knight.pixel_size * .5
-	var upper: Vector2 = lake.camera.unproject_position(
-		lake.knight.to_global(Vector3(-sprite_half.x, sprite_half.y, 0.0)))
-	var lower: Vector2 = lake.camera.unproject_position(
-		lake.knight.to_global(Vector3(sprite_half.x, -sprite_half.y, 0.0)))
+	var sprite: Sprite3D = lake.klyaksa if inspect_boss else lake.knight
+	if inspect_boss:
+		_finish_material = InkMaterial.make()
+	else:
+		_base_material = sprite.material_override
+		_atlas = sprite.texture
+		_finish_material = KnightMaterial.make(_atlas, KnightMaterial.LAKE_RELIEF)
+	var half_size := sprite.texture.get_size() * sprite.pixel_size * .5
+	var camera: Camera3D = lake.camera
+	var up := Vector3.UP if inspect_boss else camera.global_basis.y
+	var right := camera.global_basis.x
+	var extent := up * half_size.y - right * half_size.x
+	var upper := camera.unproject_position(sprite.global_position + extent)
+	var lower := camera.unproject_position(sprite.global_position - extent)
 	detail_region = Rect2i(Rect2(upper, lower - upper).grow(6.0)).intersection(Rect2i(Vector2i.ZERO, VIEW))
 
 
@@ -112,34 +123,39 @@ func _build_ui() -> void:
 
 	var header := HBoxContainer.new()
 	stack.add_child(header)
-	var title := _label(header, "Свет на рыцаре", 24)
+	var title := _label(header, "Свет на Кляксе" if inspect_boss else "Свет на рыцаре", 24)
 	title.add_theme_color_override("font_color", Color("#ffd487"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(header, "В Battle Lab", back_requested.emit)
 	var switcher := HFlowContainer.new()
 	stack.add_child(switcher)
 	var group := ButtonGroup.new()
-	for index: int in MODES.size():
-		var button := _button(switcher, MODES[index], select_mode.bind(index))
+	var modes := BOSS_MODES if inspect_boss else MODES
+	for index: int in modes.size():
+		var button := _button(switcher, modes[index], select_mode.bind(index))
 		button.toggle_mode = true
 		button.button_group = group
 		_buttons.append(button)
 
 	var animation_row := HFlowContainer.new()
 	stack.add_child(animation_row)
-	_animation = _options(animation_row, ["Один кадр", "Стойка", "Ходьба", "Атака"], Clip.STILL)
-	_animation.item_selected.connect(_select_clip)
-	_facing_picker = _options(animation_row, ["Спереди", "Левый бок", "Со спины", "Правый бок"], 2)
-	_facing_picker.item_selected.connect(func(index: int) -> void:
-		_facing = index
-		_animation_time = 0.0
-		_apply_pose())
+	if inspect_boss:
+		_animation = _options(animation_row, BOSS_CLIPS, InkClip.STILL)
+		_animation.item_selected.connect(_select_ink_clip)
+	else:
+		_animation = _options(animation_row, ["Один кадр", "Стойка", "Ходьба", "Атака"], Clip.STILL)
+		_animation.item_selected.connect(_select_clip)
+		_facing_picker = _options(animation_row, ["Спереди", "Левый бок", "Со спины", "Правый бок"], 2)
+		_facing_picker.item_selected.connect(func(index: int) -> void:
+			_facing = index
+			_animation_time = 0.0
+			_apply_pose())
 	var pause := _button(animation_row, "Пауза", Callable())
 	pause.toggle_mode = true
 	pause.toggled.connect(func(stopped: bool) -> void:
 		_playing = not stopped
 		pause.text = "Продолжить" if stopped else "Пауза"
-		set_process(_playing and _clip != Clip.STILL))
+		_update_playback())
 
 	_views = BoxContainer.new()
 	_views.add_theme_constant_override("separation", 12)
@@ -183,7 +199,8 @@ func _slider(entry: Array) -> void:
 	_controls.add_child(row)
 	var title := HBoxContainer.new()
 	row.add_child(title)
-	var caption := _label(title, String(entry[1]), 14)
+	var caption_text := "Блеск чернил" if inspect_boss and entry[0] == &"metal_highlights" else String(entry[1])
+	var caption := _label(title, caption_text, 14)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var unit: String = entry[5]
 	var value: float = entry[4]
@@ -207,7 +224,11 @@ func select_mode(index: int) -> void:
 	for slider: HSlider in _sliders.values():
 		slider.editable = index != 0
 	_mode_name.text = "A показывает исходное освещение. Регуляторы действуют в B–D." if index == 0 else "Регуляторы общие для B–D."
-	lake.knight.material_override = _base_material if index == 0 else _finish_material
+	if inspect_boss:
+		lake.actor.material = null if index == 0 else _finish_material
+		lake.actor.queue_redraw()
+	else:
+		lake.knight.material_override = _base_material if index == 0 else _finish_material
 	_apply_light()
 
 
@@ -242,12 +263,51 @@ func _select_clip(index: int) -> void:
 	_facing_picker.disabled = _clip == Clip.ATTACK
 	_animation_time = 0.0
 	_apply_pose()
-	set_process(_playing and _clip != Clip.STILL)
+	_update_playback()
+
+
+func _select_ink_clip(index: int) -> void:
+	_ink_clip = index as InkClip
+	_animation_time = 0.0
+	_apply_ink_pose()
+	_update_playback()
+
+
+func _update_playback() -> void:
+	var animated := _ink_clip >= InkClip.HIT if inspect_boss else _clip != Clip.STILL
+	set_process(_playing and animated)
 
 
 func _process(delta: float) -> void:
 	_animation_time += delta
-	_apply_pose()
+	if inspect_boss:
+		_apply_ink_pose()
+	else:
+		_apply_pose()
+
+
+func _apply_ink_pose() -> void:
+	var actor = lake.actor
+	var art := InkMaterial.Art
+	actor.clock = 1.35 + _animation_time
+	actor.attack_age = INF
+	actor.flare = 0.0
+	actor.defeat = 0.0
+	match _ink_clip:
+		InkClip.WINDUP:
+			actor.attack_age = -.23
+		InkClip.SWING:
+			actor.attack_age = art.SWING_TIME * .5
+		InkClip.RECOVERY:
+			actor.attack_age = (art.SWING_TIME + art.RECOVERY_TIME) * .5
+		InkClip.HIT:
+			actor.flare = 1.0 - clampf(fposmod(_animation_time, 1.10) / .55, 0.0, 1.0)
+		InkClip.SINK:
+			actor.defeat = minf(fposmod(_animation_time, 2.85) / 2.4, 1.0)
+		InkClip.ATTACK:
+			actor.attack_age = fposmod(_animation_time, 1.55) - .55
+	actor.queue_redraw()
+	_redraw_stage()
 
 
 func _apply_pose() -> void:

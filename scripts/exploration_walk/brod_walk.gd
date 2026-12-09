@@ -8,6 +8,9 @@ signal fullscreen_requested
 const Player := preload("res://scripts/exploration_walk/brod_walk_player.gd")
 const HUD := preload("res://scripts/exploration_3d/brod_3d_hud.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
+const KNIGHT_SHADOW := preload("res://scripts/exploration_walk/brod_knight_shadow.gdshader")
+const COLD_KNIGHT := Color(.96, .91, .79)
+const WARM_KNIGHT := Color(1.0, .68, .63)
 const WATER := preload("res://scripts/exploration_walk/brod_walk_water.gdshader")
 const LAYOUT := "res://assets/exploration/brod_walk_v12/layout.json"
 const START := Vector3(0, 0, 13.7)
@@ -27,6 +30,7 @@ var arena_preview := false
 @onready var hero: Player = $Knight
 @onready var camera: Camera3D = $Camera
 @onready var hud: HUD = $Interface
+@onready var moon: DirectionalLight3D = $Moon
 @onready var lantern: OmniLight3D = $TavernLantern
 @onready var atmosphere: ShaderMaterial = $Camera/DepthAtmosphere.material_override
 @onready var grade: ShaderMaterial = $Weather/Grade.material
@@ -34,6 +38,7 @@ var arena_preview := false
 @onready var reflection_camera: Camera3D = $Reflection/Camera
 var _action: Control
 var _camera_lab: CameraLab
+var _hero_shadow: ShaderMaterial
 
 var near_tavern := false
 var near_exit := false
@@ -57,6 +62,8 @@ func _ready() -> void:
 		set_physics_process(false)
 		reflection_view.size = Vector2i(448, 252)
 		return
+	if hero.uses_simplified_art:
+		_prepare_knight_lighting()
 	for wall: Array in layout["obstacles"]:
 		_wall(Vector2(wall[0], wall[1]), Vector2(wall[2], wall[3]), $Collisions)
 	_wall(Vector2(-5.60, -2.5), Vector2(.5, 44.0), $Collisions)
@@ -186,6 +193,37 @@ func _follow(weight: float) -> void:
 	camera.look_at_from_position(_target + offset, _target)
 	atmosphere.set_shader_parameter("focus_position", hero.global_position)
 	align_water_reflection(_target)
+	if _hero_shadow != null:
+		_update_knight_lighting(pos)
+
+
+func _prepare_knight_lighting() -> void:
+	# Keep the sole line on the billboard origin even when the camera tilts.
+	hero.visual.position.y = .028
+	hero.visual.offset.y = 28.0
+	hero.visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ground := PlaneMesh.new()
+	ground.size = Vector2(2.0, 2.0)
+	_hero_shadow = ShaderMaterial.new()
+	_hero_shadow.shader = KNIGHT_SHADOW
+	_hero_shadow.render_priority = 2
+	var shadow := MeshInstance3D.new()
+	shadow.mesh = ground
+	shadow.position.y = .037
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.material_override = _hero_shadow
+	hero.add_child(shadow)
+
+
+func _update_knight_lighting(feet: Vector3) -> void:
+	var from_lantern := feet + Vector3.UP * .72 - lantern.global_position
+	var warmth := 1.0 - smoothstep(1.8, 6.8, from_lantern.length())
+	hero.visual.modulate = COLD_KNIGHT.lerp(WARM_KNIGHT, warmth)
+	var moon_ray := -moon.global_basis.z
+	var moon_ground := Vector2(moon_ray.x, moon_ray.z).normalized()
+	var lantern_ground := Vector2(from_lantern.x, from_lantern.z).normalized()
+	var away := moon_ground.lerp(lantern_ground, warmth * .85)
+	_hero_shadow.set_shader_parameter("direction", away.normalized())
 
 
 func align_water_reflection(target: Vector3) -> void:

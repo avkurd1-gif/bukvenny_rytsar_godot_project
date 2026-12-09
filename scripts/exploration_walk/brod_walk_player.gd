@@ -12,6 +12,7 @@ const SPEED := 2.7
 @onready var visual: Sprite3D = $Visual
 
 var facing := 3
+var uses_simplified_art := false
 var _texture := AtlasTexture.new()
 var _walk_time := 0.0
 var _idle_time := 0.0
@@ -20,7 +21,8 @@ var _walking := false
 
 
 func _ready() -> void:
-	_texture.atlas = SIMPLIFIED_ATLAS if KnightStyle.is_simplified() else ATLAS
+	uses_simplified_art = KnightStyle.is_simplified()
+	_texture.atlas = SIMPLIFIED_ATLAS if uses_simplified_art else ATLAS
 	_texture.filter_clip = true
 	visual.texture = _texture
 	_set_frame(false, 0)

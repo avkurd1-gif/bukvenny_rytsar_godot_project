@@ -7,9 +7,9 @@ const HEIGHT := 159.0
 const IDLE_TILE := Vector2(128.0, 128.0)
 const IDLE_ANCHOR := Vector2(64.0, 111.0)
 const IDLE_HEIGHT := 95.0
-const IDLE_COLUMNS := 4
-const IDLE_FRAME_COUNT := 16
-const IDLE_FPS := 10.0
+const IDLE_COLUMNS := 8
+const IDLE_FRAME_COUNT := 64
+const IDLE_FPS := 28.0
 
 var flare := 0.0
 var defeat := 0.0

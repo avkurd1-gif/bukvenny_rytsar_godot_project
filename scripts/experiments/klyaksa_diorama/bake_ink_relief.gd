@@ -11,7 +11,7 @@ const NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 func _initialize() -> void:
 	var poses := _bake_atlas("front", Vector2i(Sprites.TILE), Vector2i(CORE.size(), 1), 1.0)
-	var idle := _bake_atlas("front_idle", IDLE_FRAME, Vector2i(4, 4), .79)
+	var idle := _bake_atlas("front_idle_smooth", IDLE_FRAME, Vector2i(8, 8), .79)
 	quit(0 if poses == OK and idle == OK else 1)
 
 

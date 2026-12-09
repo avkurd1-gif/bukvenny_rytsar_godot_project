@@ -6,6 +6,7 @@ const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const FRAME := Vector2i(64, 64)
 const COLUMNS := 13
 const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
+const SIMPLIFIED_ATLAS := preload("res://assets/battle_lab/fighters/knight/simplified/brod_walk.png")
 const SPEED := 2.7
 
 @onready var visual: Sprite3D = $Visual
@@ -19,7 +20,7 @@ var _walking := false
 
 
 func _ready() -> void:
-	_texture.atlas = KnightStyle.texture(ATLAS)
+	_texture.atlas = SIMPLIFIED_ATLAS if KnightStyle.is_simplified() else ATLAS
 	_texture.filter_clip = true
 	visual.texture = _texture
 	_set_frame(false, 0)

@@ -3,7 +3,7 @@ extends "res://scripts/battle_lab/klyaksa_duel.gd"
 const DioramaHUD := preload("res://scripts/experiments/klyaksa_diorama/diorama_hud.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 const DioramaArena := preload("res://scripts/experiments/klyaksa_diorama/diorama_arena.gd")
-const ARRIVAL_TIME := 1.65
+const ARRIVAL_TIME := 3.0
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const PHASE_TWO_SPLASH_COUNT := 2
 const PHASE_TWO_DROP_SCALE := 1.25

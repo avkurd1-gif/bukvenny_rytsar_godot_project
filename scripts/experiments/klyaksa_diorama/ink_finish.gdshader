@@ -3,8 +3,10 @@ render_mode unshaded;
 
 uniform sampler2D relief_map : filter_linear, repeat_disable;
 uniform sampler2D idle_relief_map : filter_linear, repeat_disable;
+uniform sampler2D attack_relief_map : filter_linear, repeat_disable;
 uniform vec2 actor_texel;
 uniform vec2 idle_texel;
+uniform vec2 attack_texel;
 uniform vec3 key_direction = vec3(-.5200, .6293, .5775);
 uniform float metal_highlights = 1.0;
 uniform float volume = 1.0;
@@ -20,9 +22,15 @@ void vertex() {
 void fragment() {
 	// The same canvas draws bubbles and the collapse pool with other textures.
 	bool idle_atlas = all(lessThan(abs(TEXTURE_PIXEL_SIZE - idle_texel), vec2(.00001)));
-	if (idle_atlas || all(lessThan(abs(TEXTURE_PIXEL_SIZE - actor_texel), vec2(.00001)))) {
+	bool attack_atlas = all(lessThan(abs(TEXTURE_PIXEL_SIZE - attack_texel), vec2(.00001)));
+	if (idle_atlas || attack_atlas || all(lessThan(abs(TEXTURE_PIXEL_SIZE - actor_texel), vec2(.00001)))) {
 		vec4 art = texture(TEXTURE, UV);
-		vec4 surface = idle_atlas ? texture(idle_relief_map, UV) : texture(relief_map, UV);
+		vec4 surface;
+		if (attack_atlas) {
+			surface = texture(attack_relief_map, UV);
+		} else {
+			surface = idle_atlas ? texture(idle_relief_map, UV) : texture(relief_map, UV);
+		}
 		float amount = surface.b;
 		float wet = surface.a;
 		float curvature = finish == 1 ? .75 : (finish == 2 ? 1.05 : 1.28);

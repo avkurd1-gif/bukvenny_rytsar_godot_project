@@ -7,17 +7,20 @@ const CORE := [Vector2(103, 63), Vector2(102, 61), Vector2(106, 59), Vector2(104
 const IDLE_CENTER := Vector2(70, 47)
 const IDLE_FRAME := Vector2i(128, 128)
 const IDLE_RELIEF_FRAME := Vector2i(48, 48)
+const ATTACK_FRAME := Vector2i(156, 114)
 const NEIGHBORS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 
 func _initialize() -> void:
 	var pose_frame := Vector2i(Sprites.TILE)
-	var poses := _bake_atlas("front", pose_frame, pose_frame, Vector2i(CORE.size(), 1), 1.0)
-	var idle := _bake_atlas("front_idle_smooth", IDLE_FRAME, IDLE_RELIEF_FRAME, Vector2i(8, 8), .79)
-	quit(0 if poses == OK and idle == OK else 1)
+	var poses := _bake_atlas("front", pose_frame, pose_frame, Vector2i(CORE.size(), 1), 1.0, CORE)
+	var idle := _bake_atlas("front_idle_smooth", IDLE_FRAME, IDLE_RELIEF_FRAME, Vector2i(8, 8), .79, [IDLE_CENTER])
+	var attack := _bake_atlas("tentacle_attack", ATTACK_FRAME, Vector2i(48, 36), Vector2i(4, 4), .79, [Vector2(85, 40)])
+	quit(0 if poses == OK and idle == OK and attack == OK else 1)
 
 
-func _bake_atlas(name: String, frame_size: Vector2i, relief_size: Vector2i, grid: Vector2i, size_ratio: float) -> Error:
+func _bake_atlas(name: String, frame_size: Vector2i, relief_size: Vector2i, grid: Vector2i,
+		size_ratio: float, centers: Array) -> Error:
 	var art := Image.load_from_file(ProjectSettings.globalize_path(DIRECTORY + name + ".png"))
 	if art == null or art.get_size() != frame_size * grid:
 		push_error("Unexpected dimensions for the Klyaksa atlas: %s." % name)
@@ -26,7 +29,7 @@ func _bake_atlas(name: String, frame_size: Vector2i, relief_size: Vector2i, grid
 	for row: int in grid.y:
 		for column: int in grid.x:
 			var rect := Rect2i(Vector2i(column, row) * frame_size, frame_size)
-			var center: Vector2 = CORE[column] if grid.y == 1 else IDLE_CENTER
+			var center: Vector2 = centers[mini(column, centers.size() - 1)]
 			var surface := _bake_frame(art.get_region(rect), center, size_ratio)
 			if relief_size != frame_size:
 				surface.resize(relief_size.x, relief_size.y, Image.INTERPOLATE_TRILINEAR)

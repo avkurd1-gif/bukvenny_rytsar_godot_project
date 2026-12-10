@@ -39,10 +39,10 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 	if not cue.is_empty():
 		var warning_time := arena._warning_time(cue)
 		var progress := clampf(1.0 - (float(cue["at"]) - arena.elapsed) / warning_time, 0, 1)
-		_attack(world, arena, cue, progress, true, ground_scale)
+		_attack(world, arena, cue, progress, true, ground_scale, not surface_wakes)
 	for impact: Dictionary in arena.hazards.areas:
 		var progress := clampf(inverse_lerp(float(impact["start"]), float(impact["end"]), arena.elapsed), 0, 1)
-		_attack(world, arena, impact, progress, false, ground_scale)
+		_attack(world, arena, impact, progress, false, ground_scale, not surface_wakes)
 	for drop: Dictionary in arena.bullets:
 		var point: Vector3 = world.to_water(drop["position"], arena.bounds)
 		var velocity: Vector2 = drop["velocity"]
@@ -62,7 +62,8 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 	_drops.finish()
 
 
-func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: bool, ground_scale: float) -> void:
+func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: bool,
+		ground_scale: float, mesh_tentacles: bool) -> void:
 	var clock := arena._clock
 	var potency := lerpf(.53, 1.0, progress) if warning else 1.0 - smoothstep(.46, 1.0, progress)
 	if cue["swing"] == "lane":
@@ -78,7 +79,7 @@ func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: boo
 		var count := maxi(3, ceili(length / 69.0))
 		for beat: int in count:
 			_bubbles(from.lerp(to, (beat + .5) / count), radius * .83, clock + beat * .35, potency)
-		if not warning:
+		if mesh_tentacles and not warning:
 			_tentacle(from, to, radius * .52, sin(progress * PI) * .83 + .15, potency, 1.0 if vertical else -1.0)
 		return
 
@@ -89,17 +90,18 @@ func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: boo
 	if overhead:
 		_disc(point, radius, Color("#130b20", potency * .78))
 		_ring(point, radius * (.91 + .05 * sin(clock * 6.0)), .019, Color(LILAC, potency * .69))
-		var root := Vector3(3.1 * side, 0, -4.35)
-		if warning:
-			var stretch := smoothstep(.23, .95, progress)
-			if stretch > .03:
-				_tentacle(root, root.lerp(point, stretch), .30, (1.2 + stretch * 2.5) * (1.0 - .64 * smoothstep(.84, 1.0, progress)),
-					potency, side, 1.0 - smoothstep(.88, 1.0, progress))
-		else:
-			_tentacle(root, point.lerp(root, smoothstep(.16, 1.0, progress) * .87), .31, .78 + progress * 1.8, potency, side)
+		if mesh_tentacles:
+			var root := Vector3(3.1 * side, 0, -4.35)
+			if warning:
+				var stretch := smoothstep(.23, .95, progress)
+				if stretch > .03:
+					_tentacle(root, root.lerp(point, stretch), .30, (1.2 + stretch * 2.5) * (1.0 - .64 * smoothstep(.84, 1.0, progress)),
+						potency, side, 1.0 - smoothstep(.88, 1.0, progress))
+			else:
+				_tentacle(root, point.lerp(root, smoothstep(.16, 1.0, progress) * .87), .31, .78 + progress * 1.8, potency, side)
 	else:
 		_bubbles(point, radius, clock, potency)
-		if not warning:
+		if mesh_tentacles and not warning:
 			var reach := smoothstep(.0, .22, progress) * (1.0 - smoothstep(.45, 1.0, progress))
 			_tentacle(point, point + Vector3(.59 * side, reach * 2.38, -.34) * reach, radius * .48, reach * .28, potency, side)
 	if not warning:

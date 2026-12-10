@@ -88,6 +88,7 @@ func _build_stage() -> void:
 	var sprite: Sprite3D = lake.klyaksa if inspect_boss else lake.knight
 	if inspect_boss:
 		_finish_material = InkMaterial.make()
+		lake.actor.animated_attack = true
 	else:
 		_base_material = sprite.material_override
 		_atlas = sprite.texture

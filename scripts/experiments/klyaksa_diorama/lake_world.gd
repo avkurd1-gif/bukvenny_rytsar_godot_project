@@ -67,6 +67,7 @@ func enable_miniature(standing_atlas: Texture2D = null, use_painted_material := 
 	actor.idle_pulse = false
 	if use_painted_material:
 		actor.animated_idle = true
+		actor.animated_attack = true
 		actor.material = InkMaterial.make()
 	_knight_frame.atlas = standing_atlas if standing_atlas != null else KnightStyle.texture(KnightFrames.ATLAS)
 	_knight_frame.region = KnightFrames.region(_facing, false, 0.0, -1.0)
@@ -114,11 +115,18 @@ func sync(arena: Arena, delta: float) -> void:
 	else:
 		_miniature.sync_actors(knight, camera, feet, delta)
 	actor.attack_age = INF
+	actor.attack_lead = Arena.Art.WINDUP_TIME
+	actor.attack_duration = Arena.Art.RECOVERY_TIME
 	if not arena.hazards.areas.is_empty():
-		actor.attack_age = arena.elapsed - float(arena.hazards.areas.back()["start"])
+		var impact: Dictionary = arena.hazards.areas.back()
+		actor.attack_age = arena.elapsed - float(impact["start"])
+		if actor.animated_attack:
+			actor.attack_duration = maxf(.001, float(impact["end"]) - float(impact["start"]))
 	var warning := arena._next_attack()
-	if actor.attack_age >= Arena.Art.RECOVERY_TIME and not warning.is_empty():
+	if actor.attack_age >= actor.attack_duration and not warning.is_empty():
 		actor.attack_age = arena.elapsed - float(warning["at"])
+		if actor.animated_attack:
+			actor.attack_lead = maxf(.001, arena._warning_time(warning))
 	actor.advance_idle(delta)
 	actor.queue_redraw()
 	effects.animate(self, arena, feet, warning, GROUND_SCALE, _miniature != null)

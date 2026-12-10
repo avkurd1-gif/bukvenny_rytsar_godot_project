@@ -10,6 +10,12 @@ const IDLE_HEIGHT := 95.0
 const IDLE_COLUMNS := 8
 const IDLE_FRAME_COUNT := 64
 const IDLE_FPS := 28.0
+const ATTACK_TILE := Vector2(156.0, 114.0)
+const ATTACK_ANCHOR := Vector2(78.0, 108.0)
+const ATTACK_COLUMNS := 4
+const ATTACK_FRAME_COUNT := 16
+const ATTACK_IMPACT_FRAME := 6
+const ATTACK_HEIGHT := 100.0
 
 var flare := 0.0
 var defeat := 0.0
@@ -17,6 +23,9 @@ var clock := 0.0
 var attack_age := INF
 var idle_pulse := true
 var animated_idle := false
+var animated_attack := false
+var attack_lead := Art.WINDUP_TIME
+var attack_duration := Art.RECOVERY_TIME
 var _idle_time := 0.0
 
 
@@ -29,20 +38,39 @@ func advance_idle(delta: float) -> void:
 
 func _plays_idle() -> bool:
 	return animated_idle and defeat <= 0.0 and flare <= 0.0 and (
-		attack_age <= -Art.WINDUP_TIME or attack_age >= Art.RECOVERY_TIME)
+		attack_age < -attack_lead or attack_age >= attack_duration)
 
 
 func _idle_frame() -> int:
 	return mini(floori(_idle_time * IDLE_FPS), IDLE_FRAME_COUNT - 1)
 
 
+func _attack_frame() -> int:
+	if not animated_attack or defeat > 0.0 or flare > 0.0:
+		return -1
+	if attack_age < -attack_lead or attack_age >= attack_duration:
+		return -1
+	if attack_age < 0.0:
+		var phase := inverse_lerp(-attack_lead, 0.0, attack_age)
+		return mini(floori(phase * ATTACK_IMPACT_FRAME), ATTACK_IMPACT_FRAME - 1)
+	var recovery := attack_age / attack_duration
+	return mini(ATTACK_IMPACT_FRAME + floori(recovery * (ATTACK_FRAME_COUNT - ATTACK_IMPACT_FRAME)),
+		ATTACK_FRAME_COUNT - 1)
+
+
 func _draw() -> void:
-	if _plays_idle():
-		var frame := _idle_frame()
-		@warning_ignore("integer_division")
-		var tile := Vector2(frame % IDLE_COLUMNS, frame / IDLE_COLUMNS)
-		var sprite_scale := HEIGHT * .91 / IDLE_HEIGHT
-		var destination := Rect2((FEET - IDLE_ANCHOR * sprite_scale).round(), (IDLE_TILE * sprite_scale).round())
-		draw_texture_rect_region(InkMaterial.IDLE_ATLAS, destination, Rect2(tile * IDLE_TILE, IDLE_TILE))
+	var attack := _attack_frame()
+	if attack >= 0:
+		_draw_frame(InkMaterial.ATTACK_ATLAS, attack, ATTACK_COLUMNS, ATTACK_TILE, ATTACK_ANCHOR, ATTACK_HEIGHT)
+	elif _plays_idle():
+		_draw_frame(InkMaterial.IDLE_ATLAS, _idle_frame(), IDLE_COLUMNS, IDLE_TILE, IDLE_ANCHOR, IDLE_HEIGHT)
 	else:
 		Art.draw_actor(self, FEET, HEIGHT, flare, defeat, clock, attack_age, idle_pulse)
+
+
+func _draw_frame(atlas: Texture2D, frame: int, columns: int, tile: Vector2, anchor: Vector2, height: float) -> void:
+	@warning_ignore("integer_division")
+	var cell := Vector2(frame % columns, frame / columns)
+	var sprite_scale := HEIGHT * .91 / height
+	var destination := Rect2((FEET - anchor * sprite_scale).round(), (tile * sprite_scale).round())
+	draw_texture_rect_region(atlas, destination, Rect2(cell * tile, tile))

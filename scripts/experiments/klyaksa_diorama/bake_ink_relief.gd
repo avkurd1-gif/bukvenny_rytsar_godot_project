@@ -3,7 +3,9 @@ extends SceneTree
 
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const DIRECTORY := "res://assets/battle_lab/fighters/klaksa/"
+const INKLING_DIRECTORY := "res://assets/battle_lab/fighters/blot/"
 const CORE := [Vector2(103, 63), Vector2(102, 61), Vector2(106, 59), Vector2(104, 64)]
+const INKLING_CORE := [Vector2(99, 91), Vector2(98, 103), Vector2(106, 103), Vector2(99, 92)]
 const IDLE_CENTER := Vector2(70, 47)
 const IDLE_FRAME := Vector2i(128, 128)
 const IDLE_RELIEF_FRAME := Vector2i(48, 48)
@@ -16,12 +18,14 @@ func _initialize() -> void:
 	var poses := _bake_atlas("front", pose_frame, pose_frame, Vector2i(CORE.size(), 1), 1.0, CORE)
 	var idle := _bake_atlas("front_idle_smooth", IDLE_FRAME, IDLE_RELIEF_FRAME, Vector2i(8, 8), .79, [IDLE_CENTER])
 	var attack := _bake_atlas("tentacle_attack", ATTACK_FRAME, Vector2i(48, 36), Vector2i(4, 4), .79, [Vector2(85, 40)])
-	quit(0 if poses == OK and idle == OK and attack == OK else 1)
+	var inkling := _bake_atlas("front", pose_frame, Vector2i(64, 50), Vector2i(4, 1), .91,
+		INKLING_CORE, INKLING_DIRECTORY)
+	quit(0 if poses == OK and idle == OK and attack == OK and inkling == OK else 1)
 
 
 func _bake_atlas(name: String, frame_size: Vector2i, relief_size: Vector2i, grid: Vector2i,
-		size_ratio: float, centers: Array) -> Error:
-	var art := Image.load_from_file(ProjectSettings.globalize_path(DIRECTORY + name + ".png"))
+		size_ratio: float, centers: Array, directory := DIRECTORY) -> Error:
+	var art := Image.load_from_file(ProjectSettings.globalize_path(directory + name + ".png"))
 	if art == null or art.get_size() != frame_size * grid:
 		push_error("Unexpected dimensions for the Klyaksa atlas: %s." % name)
 		return ERR_INVALID_DATA
@@ -34,7 +38,7 @@ func _bake_atlas(name: String, frame_size: Vector2i, relief_size: Vector2i, grid
 			if relief_size != frame_size:
 				surface.resize(relief_size.x, relief_size.y, Image.INTERPOLATE_TRILINEAR)
 			atlas.blit_rect(surface, Rect2i(Vector2i.ZERO, relief_size), Vector2i(column, row) * relief_size)
-	var output := DIRECTORY + name + "_relief.res"
+	var output := directory + name + "_relief.res"
 	var result := ResourceSaver.save(ImageTexture.create_from_image(atlas), output, ResourceSaver.FLAG_COMPRESS)
 	if result != OK:
 		push_error("Cannot save %s: %s" % [output, error_string(result)])

@@ -2,6 +2,10 @@ extends "res://scripts/battle_lab/inkling_arena.gd"
 
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
 const KnightFrames := preload("res://scripts/experiments/diorama/knight_frames.gd")
+const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
+const KNIGHT_EDGE := preload("res://scripts/experiments/klyaksa_diorama/lake_knight_light.gdshader")
+const InkMaterial := preload("res://scripts/experiments/klyaksa_diorama/ink_material.gd")
+const INKLING_RELIEF := preload("res://assets/battle_lab/fighters/blot/front_relief.res")
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const Drizzle := preload("res://scripts/experiments/brod_exit/drizzle.gd")
 const Scenery := preload("res://scripts/experiments/brod_exit/exit_scenery.gd")
@@ -12,7 +16,8 @@ const VILLAGE := preload("res://scenes/exploration/TikhiyBrodWalk.tscn")
 const VIEW_SIZE := Vector2i(1024, 576)
 const WORLD_SCALE := 1.30
 const GROUND_HEIGHT := .16
-const KNIGHT_PIXEL := .020
+const KNIGHT_PIXEL := .016
+const PUDDLE_HEIGHT := .138
 const GROUND_SCALE := Vector2(.011, .021)
 const CREATURE_FEET := Vector2(128, 143)
 const GROUND_CENTER := Vector3(.28, 0, Walk.EXIT_Z)
@@ -29,6 +34,8 @@ var _camera: Camera3D
 var _scenery: Scenery
 var _drizzle: Drizzle
 var _knight_texture := AtlasTexture.new()
+var _knight_material: ShaderMaterial
+var _warm_light := 1.0
 var _walk_time := 0.0
 var _idle_time := 0.0
 
@@ -64,15 +71,23 @@ func _ready() -> void:
 	village._make_puddle([-2.8, -20.3, 2.8, 1.65, false])
 	for puddle: Node3D in village.get_node("Puddles").get_children():
 		if absf(puddle.position.z - GROUND_CENTER.z) < 6.0:
-			puddle.position.y = .138
+			puddle.position.y = PUDDLE_HEIGHT
 	_knight_texture.atlas = KnightStyle.texture(KnightFrames.ATLAS)
 	_knight_texture.region = KnightFrames.region(2, false, 0.0, -1.0)
 	_knight_texture.filter_clip = true
 	village.hero.visual.texture = _knight_texture
 	village.hero.visual.pixel_size = KNIGHT_PIXEL
 	village.hero.visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	village.hero.visual.shaded = true
+	village.hero.visual.shaded = false
 	village.hero.visual.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	if _knight_texture.atlas == KnightFrames.ATLAS:
+		_knight_material = KnightMaterial.make(_knight_texture, KnightMaterial.LAKE_RELIEF)
+	else:
+		_knight_material = ShaderMaterial.new()
+		_knight_material.shader = KNIGHT_EDGE
+		_knight_material.set_shader_parameter("frames", _knight_texture.atlas)
+		_knight_material.set_shader_parameter("texel", Vector2.ONE / _knight_texture.atlas.get_size())
+	village.hero.visual.material_override = _knight_material
 
 	var display := TextureRect.new()
 	display.texture = _world_view.get_texture()
@@ -109,6 +124,11 @@ func _build_creature() -> void:
 	var portrait := _actor_view(Vector2i(256, 192))
 	_creature_art = Node2D.new()
 	_creature_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var finish := ShaderMaterial.new()
+	finish.shader = InkMaterial.FINISH
+	finish.set_shader_parameter("actor_texel", Vector2.ONE / InklingArt.ATLAS.get_size())
+	finish.set_shader_parameter("relief_map", INKLING_RELIEF)
+	_creature_art.material = finish
 	_creature_art.draw.connect(_paint_creature)
 	portrait.add_child(_creature_art)
 	_creature = Sprite3D.new()
@@ -117,6 +137,7 @@ func _build_creature() -> void:
 	_creature.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	_creature.pixel_size = .016
 	_creature.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
+	_creature.set_layer_mask_value(2, true)
 	village.add_child(_creature)
 
 
@@ -149,8 +170,16 @@ func apply_view_settings(values: Dictionary) -> float:
 	village.reflection_view.size = Vector2i(448, 252) if quality > 1 else Vector2i(320, 180)
 	var focus := village.atmosphere
 	Profile.apply_optics(focus, village.grade, values)
+	focus.set_shader_parameter("lake_air", true)
+	focus.set_shader_parameter("lateral_blur", .78)
 	focus.set_shader_parameter("lantern_position", _scenery.lantern.global_position)
-	focus.set_shader_parameter("lantern_strength", values["warm"] * .01)
+	_warm_light = float(values["warm"]) * .01
+	focus.set_shader_parameter("lantern_strength", _warm_light * .68)
+	var cold := float(values["cold"]) * .01
+	_knight_material.set_shader_parameter("moon_light", cold)
+	if _knight_material.shader == KnightMaterial.SHADER:
+		_knight_material.set_shader_parameter("rim_light", .72 + cold * .38)
+		_knight_material.set_shader_parameter("metal_highlights", 1.0 + cold * .22)
 	_scenery.configure(values)
 	_drizzle.warmth = values["warm"] * .01
 	for puddle: Dictionary in village._waters:
@@ -172,7 +201,13 @@ func apply_camera_pose(values: Dictionary) -> float:
 	var fov := Framing.apply(_camera, values, anchor, corners)
 	Framing.focus_on_field(village.atmosphere, _camera, corners, center + Vector3.UP * .84,
 		deg_to_rad(values["focus_tilt"]), 3.17)
+	var side_limits := Vector2.ZERO
+	for corner: Vector3 in corners:
+		var side := _camera.global_basis.x.dot(corner - center)
+		side_limits = Vector2(minf(side_limits.x, side), maxf(side_limits.y, side))
+	village.atmosphere.set_shader_parameter("field_sides", side_limits + Vector2(-1.30, 1.30))
 	village.align_water_reflection(anchor)
+	village.reflection_camera.position.y += PUDDLE_HEIGHT * WORLD_SCALE * 2.0
 	_drizzle.lantern_uv = _camera.unproject_position(_scenery.lantern.global_position) / Vector2(_world_view.size)
 	return fov
 
@@ -182,8 +217,8 @@ func _process(delta: float) -> void:
 	scale = Vector2.ONE
 	if not is_visible_in_tree() or settings.is_empty():
 		return
+	_scenery.animate(_local_at(_enemy_feet()), 1.0 - smoothstep(.10, .72, defeat_progress))
 	_animate_knight(delta)
-	_scenery.animate(_local_at(_enemy_feet()), _clock, 1.0 - smoothstep(.10, .72, defeat_progress))
 	_creature_art.queue_redraw()
 	_ground.queue_redraw()
 	_air.queue_redraw()
@@ -211,12 +246,20 @@ func _animate_knight(delta: float) -> void:
 	var charge := maxf(0.0, sin(spell_progress * PI)) if spell_progress >= 0.0 else 0.0
 	KnightFrames.place(hero.visual, _camera, hero.global_position, WORLD_SCALE)
 	var to_lamp := _scenery.lantern.global_position - hero.global_position
-	var warm := exp(-to_lamp.length_squared() * .028) * .27 * _drizzle.warmth
+	var warm := exp(-to_lamp.length_squared() * .028) * .27 * _warm_light
 	var resting_tint := Color("#e8f0ff").lerp(Color("#ffdb9c"), clampf(warm, 0.0, .6))
 	var pigment := resting_tint.lerp(Color("#ffd588"), charge * .67).lerp(Color("#f68abe"), hurt * .76)
 	if knight.invulnerability > 0.0 and floori(knight.invulnerability * 16.0) % 2 == 0:
 		pigment.a = .56
-	hero.visual.modulate = pigment
+	var toward_ink := _scenery.ink.global_position - hero.global_position
+	var camera_basis := _camera.global_basis
+	var ink_side := Vector2(toward_ink.dot(camera_basis.x), -toward_ink.dot(camera_basis.y)).normalized()
+	KnightMaterial.set_frame(_knight_material, _knight_texture)
+	_knight_material.set_shader_parameter("tint", pigment)
+	_knight_material.set_shader_parameter("ink_side", ink_side)
+	_knight_material.set_shader_parameter("ink_light", exp(-toward_ink.length() * .22) * .19)
+	if _knight_material.shader == KnightMaterial.SHADER:
+		_knight_material.set_shader_parameter("lantern_warmth", warm)
 
 
 func _paint_ground() -> void:

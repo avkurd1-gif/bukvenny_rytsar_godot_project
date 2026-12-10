@@ -17,6 +17,7 @@ func _ready() -> void:
 	_camera_lab.battle_save_path = "user://brod_exit_diorama.cfg"
 	_camera_lab.extended_diorama = true
 	_camera_lab.living_diorama = true
+	_camera_lab.battle_overrides = Profile.LAKE_CAMERA.merged(Profile.LIVING_IMAGE)
 	_camera_lab.battle_title = "Выход из Тихого Брода"
 	_camera_lab.changed.connect(_apply_view_settings)
 	_camera_lab.accepted.connect(_close_camera)

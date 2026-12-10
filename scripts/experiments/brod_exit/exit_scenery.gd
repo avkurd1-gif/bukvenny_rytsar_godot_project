@@ -9,6 +9,7 @@ var moon: DirectionalLight3D
 var lantern: OmniLight3D
 var ink: OmniLight3D
 var _ambient: Environment
+var _edge_lights: Array[OmniLight3D] = []
 
 
 func build(village: Walk) -> void:
@@ -40,24 +41,27 @@ func build(village: Walk) -> void:
 	_build_backwater()
 
 	moon = village.get_node("Moon")
-	moon.light_color = Color("#99b1e6")
-	moon.rotation_degrees = Vector3(-55, -29, 0)
+	moon.light_color = Color("#d1def6")
+	moon.rotation_degrees = Vector3(-41, -32, 0)
 	moon.directional_shadow_max_distance = 31.0
 	moon.shadow_blur = 1.6
 	var world := village.get_node("Twilight") as WorldEnvironment
 	world.environment = world.environment.duplicate()
 	_ambient = world.environment
-	_ambient.background_color = Color("#242b47")
-	_ambient.ambient_light_color = Color("#667ea9")
-	_ambient.ambient_light_energy = .66
+	_ambient.background_color = Color("#181e31")
+	_ambient.ambient_light_color = Color("#8b91af")
+	_ambient.ambient_light_energy = .58
+	stone_material.set_shader_parameter("moon_direction", moon.global_basis.z)
 
-	lantern = _lantern(Vector3(-4.9, 0, -21.7), 3.25, 9.2)
-	_lantern(Vector3(-3.15, 0, -27.15), .64, 4.2)
-	_lantern(Vector3(3.2, 0, -27.15), .65, 4.2)
+	lantern = _lantern(Vector3(-4.9, 0, -21.7), 3.7, 10.3)
+	_lantern(Vector3(-3.15, 0, -27.15), .95, 5.2)
+	_lantern(Vector3(3.2, 0, -27.15), .77, 4.9)
+	_add_edge_light(Vector3(4.8, 1.9, -20.2), 1.35, 5.9)
+	_add_edge_light(Vector3(-2.1, 2.7, -29.1), 1.20, 7.2)
 	ink = OmniLight3D.new()
-	ink.light_color = Color("#d526b9")
-	ink.omni_range = 4.1
-	ink.omni_attenuation = 1.75
+	ink.light_color = Color("#dc55d2")
+	ink.omni_range = 5.1
+	ink.omni_attenuation = 1.58
 	add_child(ink)
 
 
@@ -65,26 +69,40 @@ func configure(values: Dictionary) -> void:
 	var cold := float(values["cold"]) * .01
 	var warm := float(values["warm"]) * .01
 	var quality := int(values["shadows"])
-	moon.light_energy = .92 * cold
+	moon.light_energy = 1.10 * cold
 	moon.shadow_enabled = quality > 0
 	moon.shadow_blur = 1.65 if quality == 1 else .8
-	_ambient.ambient_light_energy = .32 + cold * .39
+	_ambient.ambient_light_energy = .27 + cold * .31
 	for lamp: Node in get_children():
-		if lamp is OmniLight3D and lamp != ink:
+		if lamp is OmniLight3D and lamp.has_meta("base_energy"):
 			lamp.light_energy = float(lamp.get_meta("base_energy")) * warm
 			lamp.shadow_enabled = quality > 1 and lamp == lantern
+	for edge: OmniLight3D in _edge_lights:
+		edge.light_energy = float(edge.get_meta("cold_energy")) * cold
 	var reflections := float(values["reflections"]) * .01
 	stone_material.set_shader_parameter("warmth", warm)
 	stone_material.set_shader_parameter("reflection_strength", reflections)
 	stone_material.set_shader_parameter("ambient_contact", values["ao"] * .01)
+	stone_material.set_shader_parameter("cold_light", cold)
 
 
-func animate(at: Vector3, clock: float, presence: float) -> void:
+func animate(at: Vector3, presence: float) -> void:
 	ink.position = at + Vector3.UP * .44
-	ink.light_energy = (.91 + sin(clock * 5.1) * .09) * presence
+	ink.light_energy = 1.20 * presence
 	stone_material.set_shader_parameter("lantern_position", lantern.global_position)
 	stone_material.set_shader_parameter("ink_position", ink.global_position)
 	stone_material.set_shader_parameter("magic", presence)
+
+
+func _add_edge_light(at: Vector3, energy: float, reach: float) -> void:
+	var light := OmniLight3D.new()
+	light.position = at
+	light.light_color = Color("#bbcce9")
+	light.omni_range = reach
+	light.omni_attenuation = 1.75
+	light.set_meta("cold_energy", energy)
+	add_child(light)
+	_edge_lights.append(light)
 
 
 func _build_bridge(blocks: Array[Dictionary], random: RandomNumberGenerator) -> void:
@@ -127,10 +145,11 @@ func _lantern(at: Vector3, energy: float, reach: float) -> OmniLight3D:
 	iron.albedo_color = Color("#322624")
 	iron.roughness = .52
 	var glass := StandardMaterial3D.new()
+	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glass.albedo_color = Color("#ffc46b")
 	glass.emission_enabled = true
-	glass.emission = Color("#ffe1ad")
-	glass.emission_energy_multiplier = 1.15
+	glass.emission = Color("#ffb064")
+	glass.emission_energy_multiplier = 1.4
 	_box(at + Vector3(-.26, .98, 0), Vector3(.15, 2.0, .17), wood)
 	_box(at + Vector3(-.01, 1.93, 0), Vector3(.71, .12, .16), wood)
 	_box(at + Vector3(.24, 1.62, 0), Vector3(.15, .26, .15), glass)

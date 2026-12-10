@@ -6,6 +6,8 @@ varying vec3 facet;
 uniform bool wet_lake = false;
 uniform vec3 ink_origin = vec3(0.0, 1.69, -4.1);
 uniform float ink_strength = 1.0;
+uniform vec3 moon_direction;
+uniform float moon_glint = 0.0;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -36,5 +38,11 @@ void fragment() {
 		SPECULAR = (.23 + film * .21) * (1.0 - lichens * .54);
 		float spill = exp(-distance(world, ink_origin) * .44) * ink_strength;
 		EMISSION += spill * vec3(.106, .012, .089);
+		vec3 moon = normalize((VIEW_MATRIX * vec4(moon_direction, 0.0)).xyz);
+		vec3 half_vector = normalize(moon + VIEW);
+		float silver = pow(max(dot(NORMAL, half_vector), 0.0), mix(30.0, 9.0, film));
+		float above_water = smoothstep(.025, .24, world.y);
+		float broken_film = .31 + .69 * smoothstep(.39, .87, fragment_noise * .47 + film * .53);
+		EMISSION += vec3(.24, .33, .53) * silver * above_water * broken_film * (1.0 - lichens * .57) * moon_glint;
 	}
 }

@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled, depth_draw_never;
 uniform sampler2D sky : source_color, filter_nearest, repeat_disable;
 
 uniform bool lake_air = false;
+uniform float moon_lift = 0.0;
 varying float opening_extension;
 
 void vertex() {
@@ -32,6 +33,12 @@ void fragment() {
 			float skyline = smoothstep(-.24, .12, original_y);
 			ALBEDO = mix(vec3(.067, .082, .131), ALBEDO, skyline);
 		}
+		// Light the air behind the canopy. Keep the tree silhouettes dark.
+		float sky_value = dot(forest, vec3(.2126, .7152, .0722));
+		float through_trees = smoothstep(.032, .22, sky_value);
+		vec2 halo = (vec2(UV.x, original_y) - vec2(.32, .14)) * vec2(3.35, 3.8);
+		float above_shore = 1.0 - smoothstep(.29, .60, original_y);
+		ALBEDO += vec3(.08, .125, .225) * exp(-dot(halo, halo)) * through_trees * above_shore * moon_lift;
 		ALPHA = (1.0 - smoothstep(.30, .70, original_y)) * .78;
 	}
 }

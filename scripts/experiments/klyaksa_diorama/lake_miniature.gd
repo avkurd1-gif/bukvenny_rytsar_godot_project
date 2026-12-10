@@ -11,12 +11,17 @@ const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knigh
 const STONE := preload("res://scripts/experiments/klyaksa_diorama/shore_stone.gdshader")
 const LANTERN_POINTS := [Vector3(-6.9, .92, -12.4), Vector3(6.35, .78, -17.3)]
 const SAGE := [Color("#324642"), Color("#58624b"), Color("#77735c"), Color("#9a7954")]
+const BANK_LIGHT_LAYER := 6
 
 var _focus: ShaderMaterial
 var _grade: ShaderMaterial
 var _water: ShaderMaterial
 var _environment: Environment
 var _moon: DirectionalLight3D
+var _shore_key: SpotLight3D
+var _shore_fill: SpotLight3D
+var _far_bank: SpotLight3D
+var _skyline: ShaderMaterial
 var _lamps: Array[OmniLight3D] = []
 var _glass := StandardMaterial3D.new()
 var _knight_material: ShaderMaterial
@@ -41,9 +46,9 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	world.environment = world.environment.duplicate()
 	_environment = world.environment
 	_environment.background_color = Color("#181e31")
-	_environment.ambient_light_color = Color("#858098")
+	_environment.ambient_light_color = Color("#8b91af")
 	_moon = lake.get_node("Moon")
-	_moon.light_color = Color("#c4d2ec")
+	_moon.light_color = Color("#d1def6")
 	_moon.rotation_degrees = Vector3(-37, -158, 0)
 	_water.set_shader_parameter("moon_direction", _moon.global_basis.z)
 	_moon.directional_shadow_max_distance = 36.0
@@ -59,6 +64,7 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	_stones.assign([original.multimesh.mesh.material, foreground.multimesh.mesh.material])
 	for material: ShaderMaterial in _stones:
 		material.set_shader_parameter("wet_lake", true)
+		material.set_shader_parameter("moon_direction", _moon.global_basis.z)
 	_water.set_shader_parameter("bed_map", Bed.bake([original, foreground]))
 	_water.set_shader_parameter("bed_bounds", Vector4(Bed.AREA.position.x, Bed.AREA.position.y,
 		Bed.AREA.size.x, Bed.AREA.size.y))
@@ -81,6 +87,28 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 		shore._limb(root, root + Vector3(-side * .62, -.01, -.29), .078, .041, bark)
 		shore._limb(root + Vector3(-side * .62, -.01, -.29),
 			root + Vector3(-side * 1.05, -.13, -.64), .041, .009, bark)
+	for geometry: Node in shore.get_children():
+		if geometry is GeometryInstance3D:
+			geometry.set_layer_mask_value(BANK_LIGHT_LAYER, true)
+	foreground.set_layer_mask_value(BANK_LIGHT_LAYER, true)
+	_shore_key = _bank_light("ShoreKey", Vector3(-7.3, 5.2, 1.8), Vector3(-10.8, .15, -3.2), Color("#c6d9fc"))
+	_shore_fill = _bank_light("ShoreFill", Vector3(7.7, 4.7, 3.6), Vector3(11.0, .35, -1.6), Color("#b1c6f4"))
+	_far_bank = _bank_light("FarBank", Vector3(-3.1, 5.6, -16.9), Vector3(-6.3, .50, -22.5), Color("#a0b7ec"))
+
+
+func _bank_light(label: String, origin: Vector3, target: Vector3, tint: Color) -> SpotLight3D:
+	var light := SpotLight3D.new()
+	light.name = label
+	light.position = origin
+	light.light_color = tint
+	light.light_cull_mask = 1 << (BANK_LIGHT_LAYER - 1)
+	light.spot_range = 14.0
+	light.spot_attenuation = 1.15
+	light.spot_angle = 51.0
+	light.spot_angle_attenuation = .82
+	add_child(light)
+	light.look_at(target)
+	return light
 
 
 func _water_normal_map() -> NoiseTexture2D:
@@ -103,13 +131,19 @@ func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) ->
 	var warm := float(settings["warm"]) * .01
 	var cold := float(settings["cold"]) * .01
 	var shadows := int(settings["shadows"])
-	_moon.light_energy = cold * .91
+	_moon.light_energy = cold * 1.10
 	_moon.shadow_enabled = shadows > 0
 	_moon.shadow_blur = 1.7 if shadows == 1 else .9
-	_environment.ambient_light_energy = .29 + cold * .34
-	_glass.emission_energy_multiplier = warm * 1.30
+	_environment.ambient_light_energy = .27 + cold * .31
+	_shore_key.light_energy = cold * 4.90
+	_shore_fill.light_energy = cold * 2.85
+	_far_bank.light_energy = cold * 3.10
+	_skyline.set_shader_parameter("moon_lift", cold)
+	for material: ShaderMaterial in _stones:
+		material.set_shader_parameter("moon_glint", cold)
+	_glass.emission_energy_multiplier = warm * 1.56
 	for lamp: OmniLight3D in _lamps:
-		lamp.light_energy = warm * 1.62
+		lamp.light_energy = warm * 1.94
 	_focus.set_shader_parameter("lantern_position", LANTERN_POINTS[0])
 	_focus.set_shader_parameter("lantern_strength", warm * .68)
 	_water.set_shader_parameter("cold_light", cold)
@@ -127,6 +161,9 @@ func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) ->
 	_focus.set_shader_parameter("lateral_blur", .92)
 	_focus.set_shader_parameter("lake_air", true)
 	_knight_material.set_shader_parameter("moon_light", cold)
+	if _knight_material.shader == KnightMaterial.SHADER:
+		_knight_material.set_shader_parameter("rim_light", .72 + cold * .38)
+		_knight_material.set_shader_parameter("metal_highlights", 1.0 + cold * .22)
 
 
 func _prepare_actor_lighting(lake: Node3D, painted_knight: bool) -> void:
@@ -152,8 +189,9 @@ func _prepare_actor_lighting(lake: Node3D, painted_knight: bool) -> void:
 	_ink_light.light_energy = 1.23
 	add_child(_ink_light)
 	var skyline := lake.get_node("Skyline") as MeshInstance3D
-	skyline.material_override = skyline.material_override.duplicate()
-	(skyline.material_override as ShaderMaterial).set_shader_parameter("lake_air", true)
+	_skyline = skyline.material_override.duplicate() as ShaderMaterial
+	skyline.material_override = _skyline
+	_skyline.set_shader_parameter("lake_air", true)
 	for material: ShaderMaterial in _stones:
 		material.set_shader_parameter("ink_origin", ink.global_position)
 
@@ -265,6 +303,7 @@ func _add_reed_beds(rng: RandomNumberGenerator) -> void:
 	mesh.mesh = reeds.commit()
 	mesh.material_override = material
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.set_layer_mask_value(BANK_LIGHT_LAYER, true)
 	add_child(mesh)
 
 

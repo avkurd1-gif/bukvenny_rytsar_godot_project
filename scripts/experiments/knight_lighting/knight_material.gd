@@ -2,7 +2,7 @@ extends RefCounted
 
 const SHADER := preload("res://scripts/experiments/knight_lighting/stand_finish.gdshader")
 const LAKE_RELIEF := preload("res://assets/battle_lab/fighters/knight/brod_exit_128_relief.res")
-const WALK_RELIEF := preload("res://assets/battle_lab/fighters/knight/diorama_relief.res")
+const WALK_RELIEF := preload("res://assets/battle_lab/fighters/knight/brod_walk_relief.res")
 const DEFAULT_DIRECTION := Vector3(-.5200, .6293, .5775)
 
 

@@ -6,7 +6,7 @@ const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const FRAME := Vector2i(64, 64)
 const COLUMNS := 13
-const ATLAS := preload("res://assets/battle_lab/fighters/knight/diorama.png")
+const ATLAS := preload("res://assets/battle_lab/fighters/knight/brod_walk.png")
 const SIMPLIFIED_ATLAS := preload("res://assets/battle_lab/fighters/knight/simplified/brod_walk.png")
 const SPEED := 2.7
 

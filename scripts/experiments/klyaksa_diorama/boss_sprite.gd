@@ -5,13 +5,17 @@ const InkMaterial := preload("res://scripts/experiments/klyaksa_diorama/ink_mate
 const FEET := Vector2(128.0, 172.0)
 const HEIGHT := 159.0
 const IDLE_TILE := Vector2(128.0, 128.0)
+const IDLE_BASE_Y := 109.0
 const IDLE_ANCHOR := Vector2(64.0, 111.0)
 const IDLE_HEIGHT := 95.0
+const IDLE_BASE_GAP := (IDLE_ANCHOR.y - IDLE_BASE_Y) * HEIGHT * .91 / IDLE_HEIGHT
 const IDLE_COLUMNS := 8
 const IDLE_FRAME_COUNT := 64
 const IDLE_FPS := 28.0
 const ATTACK_TILE := Vector2(156.0, 114.0)
-const ATTACK_ANCHOR := Vector2(78.0, 108.0)
+const ATTACK_CENTER_X := 78.0
+## Bottom of the central body in each frame, excluding the side splashes.
+const ATTACK_BASE_Y := [108, 108, 108, 108, 108, 109, 108, 108, 110, 110, 110, 110, 112, 112, 112, 112]
 const ATTACK_COLUMNS := 4
 const ATTACK_FRAME_COUNT := 16
 const ATTACK_IMPACT_FRAME := 6
@@ -61,11 +65,17 @@ func _attack_frame() -> int:
 func _draw() -> void:
 	var attack := _attack_frame()
 	if attack >= 0:
-		_draw_frame(InkMaterial.ATTACK_ATLAS, attack, ATTACK_COLUMNS, ATTACK_TILE, ATTACK_ANCHOR, ATTACK_HEIGHT)
+		var base_gap := IDLE_BASE_GAP * ATTACK_HEIGHT / (HEIGHT * .91)
+		var anchor := Vector2(ATTACK_CENTER_X, ATTACK_BASE_Y[attack] + base_gap)
+		_draw_frame(InkMaterial.ATTACK_ATLAS, attack, ATTACK_COLUMNS, ATTACK_TILE, anchor, ATTACK_HEIGHT)
 	elif _plays_idle():
 		_draw_frame(InkMaterial.IDLE_ATLAS, _idle_frame(), IDLE_COLUMNS, IDLE_TILE, IDLE_ANCHOR, IDLE_HEIGHT)
 	else:
-		Art.draw_actor(self, FEET, HEIGHT, flare, defeat, clock, attack_age, idle_pulse)
+		var feet := FEET
+		# The legacy reaction pose already anchors its base to the supplied feet.
+		if animated_idle and flare > 0.0 and defeat <= 0.0:
+			feet.y -= IDLE_BASE_GAP
+		Art.draw_actor(self, feet, HEIGHT, flare, defeat, clock, attack_age, idle_pulse)
 
 
 func _draw_frame(atlas: Texture2D, frame: int, columns: int, tile: Vector2, anchor: Vector2, height: float) -> void:

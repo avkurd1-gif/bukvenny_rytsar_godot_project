@@ -8,7 +8,7 @@ const DIRECTORY := "res://assets/battle_lab/fighters/knight/"
 
 func _initialize() -> void:
 	var lake := _bake("brod_exit_128", 128, 25, 9)
-	var walk := _bake("diorama", 64, 13, 8)
+	var walk := _bake("brod_walk", 64, 13, 8)
 	quit(0 if lake == OK and walk == OK else 1)
 
 

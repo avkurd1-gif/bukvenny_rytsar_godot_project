@@ -142,6 +142,11 @@ func sword_tip_at(feet: Vector3, progress: float) -> Vector3:
 	return KnightFrames.blade_tip(camera, feet, MINIATURE_PIXEL, progress)
 
 
+func face_enemy() -> void:
+	_facing = 2
+	_idle_time = 0.0
+
+
 func _animate_knight(arena: Arena, delta: float) -> void:
 	var moving := arena.walk.length_squared() > .01
 	if arena.spell_progress >= 0.0:

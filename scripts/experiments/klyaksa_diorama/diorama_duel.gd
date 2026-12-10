@@ -62,6 +62,14 @@ func restart() -> void:
 		_start_arrival(not visible)
 
 
+func answer(letter: String) -> void:
+	var waiting_for_answer := state == State.WORD
+	super.answer(letter)
+	if waiting_for_answer and (state == State.SHOT or state == State.REVEAL):
+		arena.walk = Vector2.ZERO
+		(arena as DioramaArena).lake.face_enemy()
+
+
 func _start_arrival(first_entry := false) -> void:
 	intro.cancel()
 	phase_index = boss.stage

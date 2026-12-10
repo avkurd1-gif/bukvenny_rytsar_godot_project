@@ -8,8 +8,10 @@ const GRADE := preload("res://scripts/experiments/diorama/diorama_grade.gdshader
 const Bed := preload("res://scripts/experiments/klyaksa_diorama/lake_bed.gd")
 const KNIGHT_LIGHT := preload("res://scripts/experiments/klyaksa_diorama/lake_knight_light.gdshader")
 const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
+const KnightFrames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const STONE := preload("res://scripts/experiments/klyaksa_diorama/shore_stone.gdshader")
 const LANTERN_POINTS := [Vector3(-6.9, .92, -12.4), Vector3(6.35, .78, -17.3)]
+const MOON_ON_SKYLINE := Vector2(225.0 / 1024.0, 35.0 / 125.0)
 const SAGE := [Color("#324642"), Color("#58624b"), Color("#77735c"), Color("#9a7954")]
 const BANK_LIGHT_LAYER := 6
 
@@ -134,6 +136,7 @@ func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) ->
 	_moon.light_energy = cold * 1.10
 	_moon.shadow_enabled = shadows > 0
 	_moon.shadow_blur = 1.7 if shadows == 1 else .9
+	_water.set_shader_parameter("knight_shadow_quality", shadows)
 	_environment.ambient_light_energy = .27 + cold * .31
 	_shore_key.light_energy = cold * 4.90
 	_shore_fill.light_energy = cold * 2.85
@@ -189,6 +192,10 @@ func _prepare_actor_lighting(lake: Node3D, painted_knight: bool) -> void:
 	_ink_light.light_energy = 1.23
 	add_child(_ink_light)
 	var skyline := lake.get_node("Skyline") as MeshInstance3D
+	var sky_size := (skyline.mesh as QuadMesh).size
+	var moon_offset := (MOON_ON_SKYLINE - Vector2(.5, .5)) * sky_size
+	var moon_position := skyline.to_global(Vector3(moon_offset.x, -moon_offset.y, 0.0))
+	_water.set_shader_parameter("knight_moon_direction", (moon_position - lake.global_position).normalized())
 	_skyline = skyline.material_override.duplicate() as ShaderMaterial
 	skyline.material_override = _skyline
 	_skyline.set_shader_parameter("lake_air", true)
@@ -206,9 +213,10 @@ func sync_actors(knight: Sprite3D, camera: Camera3D, feet: Vector3, delta: float
 	_knight_material.set_shader_parameter("tint", knight.modulate)
 	_knight_material.set_shader_parameter("ink_side", reflected_side)
 	_knight_material.set_shader_parameter("ink_light", exp(-toward.length() * .15) * .19)
-	_water.set_shader_parameter("knight_center", knight.global_position)
+	# Project the world-space silhouette from the boots, independently of camera tilt.
+	var upright_center := feet + Vector3.UP * (KnightFrames.FEET.y - atlas.region.size.y * .5) * knight.pixel_size
+	_water.set_shader_parameter("knight_center", upright_center)
 	_water.set_shader_parameter("knight_right", basis.x)
-	_water.set_shader_parameter("knight_up", basis.y)
 	_water.set_shader_parameter("camera_right", basis.x)
 	_water.set_shader_parameter("knight_cell", frame)
 	_water.set_shader_parameter("knight_extent", atlas.region.size * knight.pixel_size)

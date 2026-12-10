@@ -19,9 +19,10 @@ uniform sampler2D ink_art : filter_linear, repeat_disable;
 uniform vec4 knight_cell;
 uniform vec3 knight_center;
 uniform vec3 knight_right;
-uniform vec3 knight_up;
 uniform vec2 knight_extent = vec2(2.34);
 uniform vec2 knight_feet;
+uniform vec3 knight_moon_direction = vec3(-.54, .10, -.84);
+uniform int knight_shadow_quality = 1;
 uniform vec4 foot_ripples[2];
 uniform vec3 ink_center = vec3(0.0, 1.69, -4.1);
 uniform vec2 ink_extent = vec2(7.424, 6.612);
@@ -29,26 +30,49 @@ uniform vec3 camera_right = vec3(1., 0., 0.);
 uniform vec3 moon_direction = vec3(-.32, .62, -.71);
 
 #include "res://scripts/exploration_walk/lake_water_surface.gdshaderinc"
-vec4 reflected_actor(sampler2D art, vec4 cell, vec3 origin, vec3 ray, vec3 center,
+vec3 actor_projection(vec3 origin, vec3 ray, vec3 center,
 		vec3 right, vec3 up, vec2 extent) {
 	vec3 facing = cross(right, up);
 	float cosine = dot(ray, facing);
 	if (abs(cosine) < .025) {
-		return vec4(0.0);
+		return vec3(-1.0);
 	}
 	float travel = dot(center - origin, facing) / cosine;
-	if (travel <= 0.0 || travel > 14.0) {
-		return vec4(0.0);
-	}
 	vec3 offset = origin + ray * travel - center;
 	vec2 uv = vec2(dot(offset, right), -dot(offset, up)) / extent + .5;
-	if (any(lessThan(uv, vec2(.003))) || any(greaterThan(uv, vec2(.997)))) {
+	return vec3(uv, travel);
+}
+
+vec4 reflected_actor(sampler2D art, vec4 cell, vec3 hit, float falloff) {
+	if (hit.z <= 0.0 || hit.z > 14.0 || any(lessThan(hit.xy, vec2(.003))) || any(greaterThan(hit.xy, vec2(.997)))) {
 		return vec4(0.0);
 	}
-	vec4 sample_color = texture(art, cell.xy + uv * cell.zw);
+	vec4 sample_color = texture(art, cell.xy + hit.xy * cell.zw);
 	// A reflected point higher up a figure is seen farther from the waterline.
-	sample_color.a *= smoothstep(.03, .76, uv.y) * (1.0 - smoothstep(7.0, 14.0, travel));
+	sample_color.a *= smoothstep(.03, falloff, hit.y) * (1.0 - smoothstep(7.0, 14.0, hit.z));
 	return sample_color;
+}
+
+float knight_alpha(vec2 uv) {
+	vec2 inside = step(vec2(.004), uv) * (1.0 - step(vec2(.996), uv));
+	return texture(knight_art, knight_cell.xy + clamp(uv, vec2(.004), vec2(.996)) * knight_cell.zw).a
+		* inside.x * inside.y;
+}
+
+float knight_moon_shadow(vec3 origin) {
+	vec3 hit = actor_projection(origin, knight_moon_direction, knight_center, knight_right,
+		vec3(0.0, 1.0, 0.0), knight_extent);
+	if (hit.z <= 0.0 || hit.z > 20.0 || any(lessThan(hit.xy, vec2(-.12))) || any(greaterThan(hit.xy, vec2(1.12)))) {
+		return 0.0;
+	}
+	float separation = smoothstep(.35, 15.0, hit.z);
+	vec2 blur = mix(vec2(.010, .013), vec2(.083, .042), separation);
+	blur *= knight_shadow_quality == 1 ? 1.0 : .67;
+	float mask = knight_alpha(hit.xy) * .32;
+	mask += (knight_alpha(hit.xy + blur) + knight_alpha(hit.xy - blur)) * .17;
+	vec2 cross_blur = vec2(-blur.x, blur.y);
+	mask += (knight_alpha(hit.xy + cross_blur) + knight_alpha(hit.xy - cross_blur)) * .17;
+	return mask * (1.0 - smoothstep(5.5, 20.0, hit.z) * .91);
 }
 
 void vertex() {
@@ -136,8 +160,14 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 	float grazing = 1.0 - clamp(dot(eye, normal), 0.0, 1.0);
 	float fresnel = .0204 + .9796 * pow(grazing, 5.0);
 	vec3 ray = reflect(-eye, normal);
+	vec3 sample_at = vec3(p.x, .006, p.y);
 	vec3 sky = mix(vec3(.026, .035, .064), vec3(.102, .124, .179), smoothstep(.04, .72, ray.y));
 	color = mix(color, sky, clamp(fresnel * reflection_strength, 0.0, .88));
+	float cast_shadow = 0.0;
+	if (knight_shadow_quality > 0 && d_feet < 19.0 && cold_light > .01) {
+		cast_shadow = knight_moon_shadow(sample_at);
+	}
+	color *= 1.0 - cast_shadow * min(cold_light, 1.0) * .56;
 
 	// The light path is the specular response of crossed wave normals
 	// to the same directional moon used by the wet rocks.
@@ -146,7 +176,7 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 	float pin_light = pow(facing_moon, mix(238.0, 65.0, roughness));
 	vec3 moon_silver = vec3(.47, .54, .67) * (sheen * .24 + pin_light * .70);
 	color += moon_silver * cold_light * reflection_strength * (.50 + fresnel * 2.0)
-		* (.55 + sand * .45);
+		* (.55 + sand * .45) * (1.0 - cast_shadow * .90);
 	float lanterns = lantern_glint(p, shore_light, eye, normal, current)
 		+ lantern_glint(p, far_light, eye, normal, current) * .63;
 	color += vec3(.63, .30, .11) * lanterns * warm_light * reflection_strength;
@@ -158,18 +188,21 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 	color *= 1.0 - .52 * exp(-dot(near_boots, near_boots) * 1.84)
 		- .41 * exp(-dot(ink_contact, ink_contact) * 1.60);
 
-	if (reflection_strength > .01 && (d_feet < 5.0 || d_ink < 7.0)) {
-		vec3 sample_at = vec3(p.x, .006, p.y);
+	if (reflection_strength > .01 && (d_feet < 6.5 || d_ink < 7.0)) {
 		float sheen_weight = (1.0 - roughness * .72) * (.66 + fresnel * 2.0);
-		if (d_feet < 5.0) {
-			vec4 mirrored = reflected_actor(knight_art, knight_cell, sample_at, ray,
-				knight_center, knight_right, knight_up, knight_extent);
-			color += mirrored.rgb * mirrored.a * reflection_strength * sheen_weight * .36
-				* vec3(.67, .78, .95);
+		if (d_feet < 6.5) {
+			vec3 ripple_normal = normalize(vec3(slope.x * .34, 1.0, slope.y * .46));
+			vec3 knight_ray = reflect(-eye, ripple_normal);
+			vec3 hit = actor_projection(sample_at, knight_ray, knight_center, knight_right,
+				vec3(0.0, 1.0, 0.0), knight_extent);
+			vec4 mirrored = reflected_actor(knight_art, knight_cell, hit, .24);
+			float fade = 1.0 - smoothstep(4.5, 6.5, d_feet);
+			color += mirrored.rgb * mirrored.a * reflection_strength * sheen_weight * .74 * fade
+				* vec3(.73, .84, .96);
 		}
 		if (d_ink < 7.0) {
-			vec4 mirrored = reflected_actor(ink_art, vec4(0.0, 0.0, 1.0, 1.0), sample_at,
-				ray, ink_center, camera_right, vec3(0.0, 1.0, 0.0), ink_extent);
+			vec3 hit = actor_projection(sample_at, ray, ink_center, camera_right, vec3(0.0, 1.0, 0.0), ink_extent);
+			vec4 mirrored = reflected_actor(ink_art, vec4(0.0, 0.0, 1.0, 1.0), hit, .76);
 			color += mirrored.rgb * mirrored.a * reflection_strength * sheen_weight * .88
 				* vec3(.94, .46, .87);
 		}

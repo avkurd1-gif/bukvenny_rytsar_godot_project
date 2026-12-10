@@ -5,6 +5,8 @@ signal opening_frame_ready
 const DioramaHUD := preload("res://scripts/experiments/klyaksa_diorama/diorama_hud.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 const DioramaArena := preload("res://scripts/experiments/klyaksa_diorama/diorama_arena.gd")
+const BossSprite := preload("res://scripts/experiments/klyaksa_diorama/boss_sprite.gd")
+const OPENING_VIEW_TIME := 4.0
 const ARRIVAL_TIME := 3.0
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const PHASE_TWO_SPLASH_COUNT := 2
@@ -68,13 +70,19 @@ func _start_arrival(first_entry := false) -> void:
 	_refresh()
 	var settings := _camera_lab.values.merged({"pitch": Profile.LAKE_CAMERA["pitch"]}, true)
 	_camera_lab._apply(settings)
+	var battle := arena as DioramaArena
+	var actor := battle.lake.actor as BossSprite
+	actor.opening_attack_time = INF
 	var arrival := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	arrival.pause()
+	arrival.tween_interval(OPENING_VIEW_TIME)
+	arrival.tween_property(actor, "opening_attack_time", BossSprite.OPENING_ATTACK_TIME,
+		BossSprite.OPENING_ATTACK_TIME).from(0.0).set_trans(Tween.TRANS_LINEAR)
+	arrival.tween_callback(actor.set.bind("opening_attack_time", INF))
 	arrival.tween_method(_arrival_pose.bind(settings), 0.0, 1.0, ARRIVAL_TIME)
 	arrival.tween_callback(_ask)
 	_arrival = arrival
 	var viewport_renders := DisplayServer.get_name() != "headless"
-	var battle := arena as DioramaArena
 	if first_entry and viewport_renders:
 		hide()
 		# Render the final view off-screen first so its shaders are ready during the tilt.

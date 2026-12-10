@@ -181,7 +181,9 @@ func start_slovozhor(stage := -1) -> void:
 
 func _open_duel(scene: PackedScene, stage := -1, open_camera := false, miniature := false) -> void:
 	open_menu()
-	view.hide()
+	var wait_for_opening_frame := miniature and stage < 0 and not open_camera
+	if not wait_for_opening_frame:
+		view.hide()
 	inkling = scene.instantiate()
 	if inkling is Klyaksa:
 		inkling.practice_phase = stage
@@ -190,6 +192,8 @@ func _open_duel(scene: PackedScene, stage := -1, open_camera := false, miniature
 		inkling.open_camera_first = open_camera
 	if inkling is Diorama:
 		inkling.miniature = miniature
+		if wait_for_opening_frame:
+			inkling.opening_frame_ready.connect(view.hide, CONNECT_ONE_SHOT)
 	inkling.immortal = view.immortal_toggle.button_pressed
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)

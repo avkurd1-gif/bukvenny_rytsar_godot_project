@@ -37,6 +37,15 @@ func enable_miniature() -> void:
 	lake.enable_miniature()
 
 
+func render_opening_frame() -> void:
+	lake.sync(self, 0.0)
+	_world_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+func finish_opening_render() -> void:
+	_world_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+
+
 func apply_view_settings(settings: Dictionary) -> float:
 	if _miniature:
 		var quality := int(settings["quality"])

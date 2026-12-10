@@ -1,5 +1,7 @@
 extends "res://scripts/battle_lab/klyaksa_duel.gd"
 
+signal opening_frame_ready
+
 const DioramaHUD := preload("res://scripts/experiments/klyaksa_diorama/diorama_hud.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 const DioramaArena := preload("res://scripts/experiments/klyaksa_diorama/diorama_arena.gd")
@@ -47,18 +49,18 @@ func _ready() -> void:
 		_refresh()
 		_open_camera()
 	elif miniature and practice_phase < 0:
-		_start_arrival()
+		_start_arrival(true)
 
 
 func restart() -> void:
-	if _arrival != null and _arrival.is_running():
+	if _arrival != null and _arrival.is_valid():
 		_arrival.kill()
 	super.restart()
 	if miniature and practice_phase < 0 and is_instance_valid(_camera_lab):
-		_start_arrival()
+		_start_arrival(not visible)
 
 
-func _start_arrival() -> void:
+func _start_arrival(first_entry := false) -> void:
 	intro.cancel()
 	phase_index = boss.stage
 	enemy_hp = boss.phase_hp(phase_index)
@@ -66,10 +68,36 @@ func _start_arrival() -> void:
 	_refresh()
 	var settings := _camera_lab.values.merged({"pitch": Profile.LAKE_CAMERA["pitch"]}, true)
 	_camera_lab._apply(settings)
+	var arrival := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	arrival.pause()
+	arrival.tween_method(_arrival_pose.bind(settings), 0.0, 1.0, ARRIVAL_TIME)
+	arrival.tween_callback(_ask)
+	_arrival = arrival
+	var viewport_renders := DisplayServer.get_name() != "headless"
+	var battle := arena as DioramaArena
+	if first_entry and viewport_renders:
+		hide()
+		# Render the final view off-screen first so its shaders are ready during the tilt.
+		battle.render_opening_frame()
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree() or not arrival.is_valid():
+			return
 	_arrival_pose(0.0, settings)
-	_arrival = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_arrival.tween_method(_arrival_pose.bind(settings), 0.0, 1.0, ARRIVAL_TIME)
-	_arrival.tween_callback(_ask)
+	if first_entry:
+		if viewport_renders:
+			battle.render_opening_frame()
+			await RenderingServer.frame_post_draw
+			if not is_inside_tree() or not arrival.is_valid():
+				return
+		show()
+		opening_frame_ready.emit()
+	if viewport_renders:
+		# Start the clock only after the opening pose has appeared on screen.
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree() or not arrival.is_valid():
+			return
+		battle.finish_opening_render()
+	arrival.play()
 
 
 func _arrival_pose(progress: float, settings: Dictionary) -> void:
@@ -100,7 +128,7 @@ func _load_config(lab_config: Dictionary) -> Dictionary:
 
 
 func _open_camera() -> void:
-	if _camera_lab.visible or (_arrival != null and _arrival.is_running()):
+	if _camera_lab.visible or (_arrival != null and _arrival.is_valid()):
 		return
 	_resume_physics = is_physics_processing()
 	set_physics_process(false)

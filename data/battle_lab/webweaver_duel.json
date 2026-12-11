@@ -30,6 +30,7 @@
     {
       "name": "Паутинная решётка",
       "duration": 4.9,
+      "attack_settings": {"tempo": 0.90, "contour_web_warnings": true, "show_aim_warning": false},
       "patterns": [
         {"steps": [
           {"at": 1.15, "kind": "area", "box": [0.0, 0.69, 1.0, 0.12], "duration": 0.67, "damage": 13},
@@ -48,6 +49,7 @@
     {
       "name": "Охотничий кокон",
       "duration": 5.35,
+      "attack_settings": {"tempo": 0.90, "contour_web_warnings": true, "show_aim_warning": false, "target_web_areas": true},
       "patterns": [
         {"steps": [
           {"at": 1.14, "kind": "area", "box": [0.35, 0.55, 0.30, 0.45], "duration": 1.68, "damage": 14},

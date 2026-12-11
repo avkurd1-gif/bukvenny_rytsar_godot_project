@@ -183,7 +183,7 @@ func _begin_wave() -> void:
 	var phase_data: Dictionary = config["phases"][phase_index]
 	var patterns: Array = phase_data["patterns"]
 	var attack: Dictionary = patterns[_wave_index % patterns.size()]
-	_start_wave(attack, float(phase_data["duration"]))
+	_start_wave(attack.merged(phase_data.get("attack_settings", {}), true), float(phase_data["duration"]))
 
 
 func _start_wave(attack: Dictionary, seconds: float) -> void:

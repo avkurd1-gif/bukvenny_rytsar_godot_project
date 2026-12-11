@@ -1,126 +1,122 @@
 extends Node3D
 
+const BARK := preload("res://scripts/experiments/brod_exit/forest_bark.gdshader")
+const CLEARING_TREE := Vector3(.50, 0.0, -38.0)
+
 var _random := RandomNumberGenerator.new()
 var _bark: Array[Dictionary] = []
 var _crowns: Array[Dictionary] = []
-var _grass: Array[Dictionary] = []
-var _rocks: Array[Dictionary] = []
+var _bark_material := ShaderMaterial.new()
 
 
 func _ready() -> void:
 	_random.seed = 50342
-	for row: int in 3:
-		for column: int in 15:
-			var x := (column - 7) * 1.65 + _random.randf_range(-.67, .67)
-			var z := -27.1 - row * 4.0 + _random.randf_range(-1.3, .8)
-			if row == 0 and absf(x) < 1.5:
+	_tree(Vector3(-5.72, .02, -24.0), 6.9, .92, .92)
+	_tree(Vector3(5.62, .02, -24.7), 6.1, .84, .62)
+	_tree(Vector3(6.20, .04, -19.3), 5.2, 1.0, .46)
+	_tree(Vector3(-6.62, .02, -20.6), 5.8, .91, .94)
+	# Taller silhouettes on the banks frame the view through to the far path.
+	_tree(Vector3(-8.04, .03, -27.1), 7.5, .76, .52)
+	_tree(Vector3(-6.03, .04, -28.8), 6.05, .70, .44)
+	_tree(Vector3(-10.23, .03, -28.9), 8.15, .16, .27)
+	_tree(Vector3(7.84, .04, -26.6), 7.1, .67, .39)
+	_tree(Vector3(10.03, .03, -24.9), 6.8, .74, .44)
+	_tree(Vector3(6.75, .04, -29.8), 7.2, .58, .24)
+	_tree(Vector3(12.50, .02, -29.2), 8.35, .15, .25)
+	for row: int in 2:
+		for column: int in 9:
+			var x := (column - 4) * 2.45 + _random.randf_range(-.7, .7)
+			if absf(x) < 1.8:
 				continue
-			_tree(Vector3(x, 0, z), _random.randf_range(3.2, 6.8), column % 4 != 0)
-	_tree(Vector3(-5.65, 0, -22.45), 5.2, false)
-	_tree(Vector3(5.55, 0, -25.10), 4.7, false)
-	_tree(Vector3(6.7, 0, -19.35), 4.1, false)
-	for side: int in [-1, 1]:
-		for i: int in 72:
-			var point := Vector3(side * _random.randf_range(4.7, 7.3), .10, _random.randf_range(-29.5, -15.1))
-			_scatter(point)
-		for index: int in 18:
-			var at := Vector3(side * _random.randf_range(4.29, 4.86), .148, _random.randf_range(-25.8, -15.6))
-			_tuft(at, _random.randf_range(.13, .31))
-	for i: int in 63:
-		_scatter(Vector3(_random.randf_range(-8, 8), .085, _random.randf_range(-36.0, -25.3)))
+			var z := -31.7 - row * 4.5 + _random.randf_range(-1.3, .8)
+			var corruption := .62 if row == 0 and column in [2, 6] else 0.0
+			_tree(Vector3(x, 0, z), _random.randf_range(5.0, 9.0), corruption, .17)
+	_tree(CLEARING_TREE, 5.85, .27, .29)
 
 	var trunk := CylinderMesh.new()
-	trunk.top_radius = .29
+	trunk.top_radius = .31
 	trunk.bottom_radius = .50
 	trunk.radial_segments = 8
 	trunk.rings = 1
 	trunk.height = 1.0
-	_batch(trunk, _bark, .88, true)
-	_batch(_crown_mesh(), _crowns, .93, false)
+	_bark_material.shader = BARK
+	_batch(trunk, _bark, _bark_material, true)
 
-	var rock := SphereMesh.new()
-	rock.radial_segments = 7
-	rock.rings = 3
-	rock.radius = .5
-	rock.height = 1.0
-	_batch(rock, _rocks, .79, true)
-	_batch(_tuft_mesh(), _grass, .95, false)
+	var leaves := StandardMaterial3D.new()
+	leaves.vertex_color_use_as_albedo = true
+	leaves.roughness = .96
+	leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_batch(_crown_mesh(), _crowns, leaves, false)
 
 
-func _tree(at: Vector3, height: float, conifer: bool) -> void:
-	var tip := at + Vector3(_random.randf_range(-.66, .7), height, _random.randf_range(-.43, .43))
-	var bend := at.lerp(tip, .48) + Vector3(_random.randf_range(-.22, .22), .04, 0)
-	var bark := Color("#28232e").lerp(Color("#544137"), _random.randf() * .48)
-	_limb(at, bend, height * .096, bark)
-	_limb(bend, tip, height * .059, bark.darkened(.12))
-	if conifer:
-		for storey: int in 4:
-			var center := at.lerp(tip, .44 + storey * .146)
-			var width := height * (.209 - storey * .033) * _random.randf_range(.89, 1.11)
-			var needles := Color("#142022").lerp(Color("#283a31"), _random.randf() * .76)
-			_place(_crowns, center, Vector3(width, height * .31, width * .89), _random.randf() * TAU, needles)
-	else:
-		for j: int in 5:
-			var compass := Vector3.RIGHT.rotated(Vector3.UP, _random.randf() * TAU)
-			var fork := at.lerp(tip, .45 + .072 * j)
-			var mid := fork + compass * height * _random.randf_range(.14, .26) + Vector3.UP * .30
-			var end := mid + compass.rotated(Vector3.UP, _random.randf_range(-.33, .33)) * height * .10 + Vector3.UP * .51
-			_limb(fork, mid, height * .030, bark)
-			_limb(mid, end, height * .016, bark)
-			if j % 3 != 0:
-				var leaves := Color("#25302b").lerp(Color("#565039"), _random.randf_range(.2, .61))
-				var angle := _random.randf() * TAU
-				var crown_size := height / 4.0
-				_place(_crowns, end, Vector3(.66, .64, .62) * crown_size, angle, leaves)
-				_place(_crowns, end + compass * .44 * crown_size - Vector3.UP * .12,
-					Vector3(.45, .46, .42) * crown_size, angle + .45, leaves.darkened(.16))
-		for j: int in 3:
-			var angle := TAU * j / 3.0
-			var end := at + Vector3(cos(angle), .04, sin(angle)) * .64
-			_limb(at + Vector3.UP * .25, end, .17, bark)
+func configure(values: Dictionary) -> void:
+	var infected := bool(values["corruption"])
+	_bark_material.set_shader_parameter("infection_amount",
+		float(values["corruption_patches"]) * .01 if infected else 0.0)
+	_bark_material.set_shader_parameter("infection_light", float(values["corruption_light"]) * .01)
+	_bark_material.set_shader_parameter("infection_pulse", float(values["corruption_pulse"]) * .01)
 
 
-func _scatter(at: Vector3) -> void:
-	var span := _random.randf_range(.17, .58)
-	_tuft(at, span)
-	if _random.randf() < .61:
-		var stone := Color("#454650").lerp(Color("#77716a"), _random.randf_range(.1, .63))
-		_place(_rocks, at + Vector3(.19, .01, -.07), Vector3(span, span * .53, span * .79),
-			_random.randf() * TAU, stone)
-		if _random.randf() < .36:
-			_place(_rocks, at + Vector3(.19, span * .23, -.075), Vector3(span * .45, span * .14, span * .41),
-				_random.randf() * TAU, Color("#555d38"))
+func _tree(at: Vector3, height: float, infected: float, autumn: float) -> void:
+	var lean := -signf(at.x) * height * .08
+	var tip := at + Vector3(lean * 1.6, height, _random.randf_range(-.65, .34))
+	var bend := at.lerp(tip, .48) + Vector3(-lean * .66, .04, _random.randf_range(-.27, .33))
+	var bark := Color("#39272b").lerp(Color("#4b3430"), _random.randf() * .57)
+	var seed := _random.randf()
+	_limb(at, bend, height * .137, bark, infected, seed)
+	_limb(bend, tip, height * .085, bark.darkened(.10), infected * .90, seed + .08)
+	for j: int in 5:
+		var azimuth := j * TAU / 5.0 + seed * TAU
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, azimuth)
+		var fork := bend.lerp(tip, .055 + .162 * j)
+		var end := fork + axis * height * _random.randf_range(.27, .39) + Vector3.UP * height * .19
+		var elbow := fork.lerp(end, .57) + Vector3.DOWN * .21
+		_limb(fork, elbow, height * .047, bark, infected * .76, seed + j * .073)
+		_limb(elbow, end, height * .026, bark, infected * .42, seed + j * .073)
+		var twig := end + axis.rotated(Vector3.UP, .78) * height * .16 + Vector3.UP * .44
+		_limb(elbow.lerp(end, .47), twig, height * .018, bark, infected * .27, seed + j * .128)
+		if j % 3 != 1:
+			var foliage := Color("#19262b").lerp(Color("#73502c"), autumn * _random.randf_range(.50, 1.0))
+			var span := height * _random.randf_range(.16, .22)
+			var side := axis.cross(Vector3.UP)
+			for cluster: int in 4:
+				var spread := span * (float(cluster) - 1.5) * .28
+				var at_crown := end + side * spread + axis * _random.randf_range(-.31, .45)
+				at_crown.y += _random.randf_range(-.55, .46)
+				var extent := Vector3(span, span * .61, span * .86) * _random.randf_range(.65, 1.12)
+				_place_crown(at_crown, extent, azimuth + cluster * .72, foliage.darkened(cluster * .07))
+			_place_crown(twig, Vector3(span, span * .59, span * .83) * .79, azimuth, foliage)
+	for j: int in 3:
+		var angle := TAU * j / 3.0 + seed * TAU
+		var root_tip := at + Vector3(cos(angle), .025, sin(angle)) * height * .13
+		_limb(at + Vector3.UP * .24, root_tip, height * .056, bark, infected * .74, seed + j * .07)
 
 
-func _tuft(at: Vector3, size: float) -> void:
-	var grass := Color("#37463b").lerp(Color("#7b8658"), _random.randf() * .77)
-	_place(_grass, at, Vector3(size * 1.06, size * 1.30, size), _random.randf() * TAU, grass)
+func _place_crown(at: Vector3, size: Vector3, yaw: float, tint: Color) -> void:
+	_crowns.append({"transform": Transform3D(Basis(Vector3.UP, yaw).scaled_local(size), at), "color": tint})
 
 
-func _place(batch: Array[Dictionary], at: Vector3, size: Vector3, yaw: float, tint: Color) -> void:
-	batch.append({"transform": Transform3D(Basis(Vector3.UP, yaw).scaled_local(size), at), "color": tint})
-
-
-func _limb(start: Vector3, end: Vector3, width: float, tint: Color) -> void:
+func _limb(start: Vector3, end: Vector3, width: float, tint: Color, infected: float, seed: float) -> void:
 	var up := start.direction_to(end)
 	var tangent := up.cross(Vector3.BACK).normalized()
 	var basis := Basis(tangent, up, tangent.cross(up)).scaled_local(Vector3(width, start.distance_to(end), width))
-	_bark.append({"transform": Transform3D(basis, (start + end) * .5), "color": tint})
+	_bark.append({"transform": Transform3D(basis, (start + end) * .5), "color": tint,
+		"infection": Color(infected, fposmod(seed, 1.0), 0.0, 1.0)})
 
 
-func _batch(mesh: Mesh, entries: Array[Dictionary], roughness: float, casts_shadow: bool) -> void:
+func _batch(mesh: Mesh, entries: Array[Dictionary], material: Material, casts_shadow: bool) -> void:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
+	multimesh.use_custom_data = material == _bark_material
 	multimesh.mesh = mesh
 	multimesh.instance_count = entries.size()
 	for i: int in entries.size():
-		multimesh.set_instance_transform(i, entries[i]["transform"])
-		multimesh.set_instance_color(i, entries[i]["color"])
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = roughness
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var entry := entries[i]
+		multimesh.set_instance_transform(i, entry["transform"])
+		multimesh.set_instance_color(i, entry["color"])
+		if multimesh.use_custom_data:
+			multimesh.set_instance_custom_data(i, entry["infection"])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = multimesh
 	node.layers = 3
@@ -131,43 +127,26 @@ func _batch(mesh: Mesh, entries: Array[Dictionary], roughness: float, casts_shad
 
 
 func _crown_mesh() -> ArrayMesh:
+	# Several sprays of individual leaves give the trees a broken, airy silhouette.
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i: int in 24:
-		var next := (i + 1) % 24
-		var lower := _crown_ring(i, -.33, .85, .17)
-		var adjacent := _crown_ring(next, -.33, .85, .17)
-		var middle := _crown_ring(i, .09, .53, .13)
-		var forward := _crown_ring(next, .09, .53, .13)
-		var high := _crown_ring(i, .35, .29, .08)
-		var high_adjacent := _crown_ring(next, .35, .29, .08)
-		for point: Vector3 in [lower, middle, forward, lower, forward, adjacent, middle, high, high_adjacent,
-				middle, high_adjacent, forward, high, Vector3(.1, .63, -.14), high_adjacent]:
-			mesh.add_vertex(point)
-	mesh.generate_normals()
-	return mesh.commit()
-
-
-func _crown_ring(index: int, height: float, width: float, irregularity: float) -> Vector3:
-	var angle := index * TAU / 24.0
-	var radius := width + irregularity * sin(index * 2.98 + height * 8.0)
-	return Vector3(cos(angle) * radius, height + irregularity * sin(index * 4.3), sin(angle) * radius)
-
-
-func _tuft_mesh() -> ArrayMesh:
-	var mesh := SurfaceTool.new()
-	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i: int in 6:
-		var axis := Vector3(cos(i * 2.4), 0, sin(i * 2.4))
-		var side := axis.cross(Vector3.UP)
-		var lower := .09 * axis
-		var middle := axis * (.18 + .052 * i) + Vector3.UP * (.44 + .037 * i)
-		var top := middle + (axis * .27 + Vector3.UP * .32)
-		var a := lower + side * .086
-		var b := lower - side * .086
-		var c := middle + side * .048
-		var d := middle - side * .048
-		for point: Vector3 in [a, b, d, a, d, c, c, d, top]:
+	var random := RandomNumberGenerator.new()
+	random.seed = 18745
+	for i: int in 74:
+		var azimuth := random.randf() * TAU
+		var radius := sqrt(random.randf()) * .50
+		var at := Vector3(cos(azimuth) * radius, random.randf_range(-.40, .40), sin(azimuth) * radius)
+		var heading := Vector3(cos(azimuth + 1.0), random.randf_range(-.72, .57), sin(azimuth + 1.0)).normalized()
+		var lateral := heading.cross(Vector3.UP).normalized().rotated(heading, random.randf_range(-.70, .70))
+		var length := random.randf_range(.075, .159)
+		var width := length * random.randf_range(.25, .48)
+		var stem := at - heading * length * .53
+		var tip := at + heading * length * .62
+		var ridge := at + Vector3.UP * .014
+		var tint := Color.WHITE.lerp(Color(.46, .38, .32), random.randf_range(.0, .61))
+		for point: Vector3 in [stem, ridge, at + lateral * width, ridge, tip, at + lateral * width,
+				stem, at - lateral * width, ridge, ridge, at - lateral * width, tip]:
+			mesh.set_color(tint)
 			mesh.add_vertex(point)
 	mesh.generate_normals()
 	return mesh.commit()

@@ -20,6 +20,8 @@ signal comic_requested
 signal walk_requested
 signal walk_camera_requested
 signal exit_duel_requested
+signal library_diorama_requested
+signal putanik_diorama_requested
 signal exit_camera_requested
 signal forest_requested
 signal menu_requested
@@ -147,6 +149,8 @@ func _build_menu() -> void:
 	_button(stages, "Пустой комикс", comic_requested.emit)
 	_button(stages, "Ходилка", walk_requested.emit)
 	_button(stages, "Бой у выхода", exit_duel_requested.emit)
+	_button(stages, "Библиотека — диорама", library_diorama_requested.emit)
+	_button(stages, "Подземная лаборатория", putanik_diorama_requested.emit)
 	var cameras := HFlowContainer.new()
 	menu.add_child(cameras)
 	_button(cameras, "Камера ходилки", walk_camera_requested.emit)

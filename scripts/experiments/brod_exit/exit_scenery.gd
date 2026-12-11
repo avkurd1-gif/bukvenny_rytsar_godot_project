@@ -1,15 +1,27 @@
 extends Node3D
 
 const Walk := preload("res://scripts/exploration_walk/brod_walk.gd")
+const OPPOSITE_HOUSE := preload("res://scripts/experiments/brod_exit/opposite_house.gd")
+const FOREST := preload("res://scripts/experiments/brod_exit/forest_edge.gd")
 const STONE := preload("res://scripts/experiments/brod_exit/wet_stone.gdshader")
 const WATER := preload("res://scripts/experiments/klyaksa_diorama/lake_water.gdshader")
+const CENTRAL_RUIN := AABB(FOREST.CLEARING_TREE + Vector3(-1.41, -.01, -1.56), Vector3(2.82, 3.02, 3.12))
 
 var stone_material := ShaderMaterial.new()
 var moon: DirectionalLight3D
 var lantern: OmniLight3D
+var _lantern_beam: SpotLight3D
+var _forest: FOREST
+var _right_house: OPPOSITE_HOUSE
+var _infection_lights: Array[OmniLight3D] = []
 var ink: OmniLight3D
 var _ambient: Environment
-var _edge_lights: Array[OmniLight3D] = []
+var _glass: StandardMaterial3D
+var _backwater: ShaderMaterial
+var _warmth := 1.0
+var _flicker := .52
+var _ink_strength := 1.0
+var _ink_attack := .36
 
 
 func build(village: Walk) -> void:
@@ -35,124 +47,181 @@ func build(village: Walk) -> void:
 			var at := Vector3(bank * random.randf_range(4.62, 5.34), .18, random.randf_range(-27.0, -16.0))
 			_add_stone(ruins, at, Vector3(.38, random.randf_range(.13, .42), .35), random.randf_range(-.5, .5), .55)
 
-	_build_bridge(ruins, random)
 	_add_batch(stone, ground, false)
 	_add_batch(stone, ruins, true)
 	_build_backwater()
+	var buildings := village.get_node("Village/Buildings") as MeshInstance3D
+	_remove_central_ruin(buildings)
+	_right_house = OPPOSITE_HOUSE.new()
+	_right_house.name = "OppositeHouse"
+	add_child(_right_house)
+	_right_house.build(buildings.mesh)
+	_add_infection_light(Vector3(-4.42, 1.41, -17.90), 2.22)
+	_add_infection_light(OPPOSITE_HOUSE.FACADE_PATCH + Vector3(-.18, -.11, .08), 2.05)
+	_forest = FOREST.new()
+	add_child(_forest)
 
 	moon = village.get_node("Moon")
-	moon.light_color = Color("#d1def6")
-	moon.rotation_degrees = Vector3(-41, -32, 0)
-	moon.directional_shadow_max_distance = 31.0
-	moon.shadow_blur = 1.6
+	moon.directional_shadow_max_distance = 42.0
+	moon.shadow_blur = 1.65
 	var world := village.get_node("Twilight") as WorldEnvironment
 	world.environment = world.environment.duplicate()
 	_ambient = world.environment
-	_ambient.background_color = Color("#181e31")
-	_ambient.ambient_light_color = Color("#8b91af")
-	_ambient.ambient_light_energy = .58
-	stone_material.set_shader_parameter("moon_direction", moon.global_basis.z)
+	_ambient.background_color = Color("#101a28")
+	_ambient.ambient_light_color = Color("#788ba7")
+	(village.get_node("TavernLantern") as OmniLight3D).hide()
 
-	lantern = _lantern(Vector3(-4.9, 0, -21.7), 3.7, 10.3)
-	_lantern(Vector3(-3.15, 0, -27.15), .95, 5.2)
-	_lantern(Vector3(3.2, 0, -27.15), .77, 4.9)
-	_add_edge_light(Vector3(4.8, 1.9, -20.2), 1.35, 5.9)
-	_add_edge_light(Vector3(-2.1, 2.7, -29.1), 1.20, 7.2)
+	lantern = _lantern(Vector3(-4.9, 0, -21.7))
+	_lantern_beam = SpotLight3D.new()
+	_lantern_beam.position = lantern.position
+	_lantern_beam.spot_angle = 43.0
+	_lantern_beam.spot_angle_attenuation = 1.4
+	_lantern_beam.spot_attenuation = 1.45
+	add_child(_lantern_beam)
+	var road := to_global(lantern.position + Vector3(1.28, -1.53, 2.65))
+	_lantern_beam.look_at(road)
 	ink = OmniLight3D.new()
-	ink.light_color = Color("#dc55d2")
-	ink.omni_range = 5.1
-	ink.omni_attenuation = 1.58
+	ink.light_color = Color("#e849e1")
+	ink.omni_attenuation = 1.65
 	add_child(ink)
+
+
+func _remove_central_ruin(buildings: MeshInstance3D) -> void:
+	# The distant ruin is part of the village's shared masonry surface.
+	var source := buildings.mesh as ArrayMesh
+	for surface: int in source.get_surface_count():
+		var material := source.surface_get_material(surface)
+		if material == null or material.resource_name != "tile_2":
+			continue
+		var data := source.surface_get_arrays(surface)
+		var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX] if data[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if indices.is_empty():
+			indices.resize(points.size())
+			for i: int in indices.size():
+				indices[i] = i
+		var kept := PackedInt32Array()
+		for i: int in range(0, indices.size(), 3):
+			var a := indices[i]
+			var b := indices[i + 1]
+			var c := indices[i + 2]
+			if CENTRAL_RUIN.has_point(points[a]) and CENTRAL_RUIN.has_point(points[b]) and CENTRAL_RUIN.has_point(points[c]):
+				continue
+			kept.append(a)
+			kept.append(b)
+			kept.append(c)
+		if kept.size() == indices.size():
+			return
+		data[Mesh.ARRAY_INDEX] = kept
+		var edited := source.duplicate() as ArrayMesh
+		edited.shadow_mesh = null
+		edited.surface_remove(surface)
+		var new_surface := edited.get_surface_count()
+		edited.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+		edited.surface_set_material(new_surface, material)
+		edited.surface_set_name(new_surface, source.surface_get_name(surface))
+		buildings.mesh = edited
+		return
 
 
 func configure(values: Dictionary) -> void:
 	var cold := float(values["cold"]) * .01
-	var warm := float(values["warm"]) * .01
 	var quality := int(values["shadows"])
-	moon.light_energy = 1.10 * cold
+	moon.rotation_degrees = Vector3(-float(values["moon_elevation"]), values["moon_azimuth"], 0)
+	moon.light_color = values["moon_color"]
+	moon.light_energy = 1.85 * cold
 	moon.shadow_enabled = quality > 0
-	moon.shadow_blur = 1.65 if quality == 1 else .8
-	_ambient.ambient_light_energy = .27 + cold * .31
-	for lamp: Node in get_children():
-		if lamp is OmniLight3D and lamp.has_meta("base_energy"):
-			lamp.light_energy = float(lamp.get_meta("base_energy")) * warm
-			lamp.shadow_enabled = quality > 1 and lamp == lantern
-	for edge: OmniLight3D in _edge_lights:
-		edge.light_energy = float(edge.get_meta("cold_energy")) * cold
-	var reflections := float(values["reflections"]) * .01
-	stone_material.set_shader_parameter("warmth", warm)
-	stone_material.set_shader_parameter("reflection_strength", reflections)
-	stone_material.set_shader_parameter("ambient_contact", values["ao"] * .01)
-	stone_material.set_shader_parameter("cold_light", cold)
-
-
-func animate(at: Vector3, presence: float) -> void:
-	ink.position = at + Vector3.UP * .44
-	ink.light_energy = 1.20 * presence
+	moon.shadow_blur = 3.1 if quality == 1 else 1.4
+	moon.shadow_opacity = .82
+	_backwater.set_shader_parameter("moon_direction", moon.global_basis.z)
+	_backwater.set_shader_parameter("cold_light", cold * .30)
+	_backwater.set_shader_parameter("reflection_strength", values["reflections"] * .0042)
+	_ambient.ambient_light_energy = float(values["ambient"]) * .01
+	lantern.light_color = (values["lantern_color"] as Color).lerp(Color("#ff8c29"), .58)
+	_lantern_beam.light_color = lantern.light_color
+	_lantern_beam.spot_range = float(values["lantern_range"]) * 1.04
+	_forest.configure(values)
+	_right_house.configure_infection(values)
+	var infection := float(values["corruption_light"]) * .01 if values["corruption"] and values["corruption_patches"] > 0 else 0.0
+	for lamp: OmniLight3D in _infection_lights:
+		lamp.visible = infection > .001
+		lamp.light_energy = infection * .86
+	stone_material.set_shader_parameter("moon_direction", moon.global_basis.z)
+	stone_material.set_shader_parameter("moon_color", moon.light_color)
+	stone_material.set_shader_parameter("cold", cold)
 	stone_material.set_shader_parameter("lantern_position", lantern.global_position)
+	stone_material.set_shader_parameter("lantern_color", lantern.light_color)
+	lantern.omni_range = values["lantern_range"]
+	_warmth = float(values["warm"]) * .01
+	_flicker = float(values["flicker"]) * .01
+	_ink_strength = float(values["ink_light"]) * .01
+	_ink_attack = float(values["ink_attack"]) * .01
+	ink.omni_range = values["ink_range"]
+	stone_material.set_shader_parameter("wetness_strength", values["wetness"] * .01)
+	stone_material.set_shader_parameter("reflection_strength", values["glints"] * .01 * values["reflections"] * .01)
+	stone_material.set_shader_parameter("ambient_contact", values["ao"] * .01)
+	stone_material.set_shader_parameter("corruption_range", values["corruption_range"])
+	stone_material.set_shader_parameter("corruption_strength", values["corruption_light"] * .01 if values["corruption"] else 0.0)
+	_glass.albedo_color = (values["lantern_color"] as Color).lerp(Color("#ffe1a0"), .55)
+
+
+func animate(at: Vector3, presence: float, attack: float, clock: float, stains: PackedVector4Array) -> void:
+	ink.position = at + Vector3.UP * .44
+	ink.light_energy = 1.68 * _ink_strength * presence * (1.0 + attack * _ink_attack)
+	var flutter := sin(clock * 4.1 + sin(clock * 1.17)) * .051 + sin(clock * 9.7) * .029
+	var strength := _warmth * (1.0 + flutter * _flicker)
+	lantern.light_energy = 6.9 * strength
+	_lantern_beam.light_energy = 9.0 * strength
+	_glass.emission_energy_multiplier = 2.6 * strength
+	stone_material.set_shader_parameter("lamp_wetness", strength)
 	stone_material.set_shader_parameter("ink_position", ink.global_position)
-	stone_material.set_shader_parameter("magic", presence)
+	stone_material.set_shader_parameter("magic", ink.light_energy * .51)
+	stone_material.set_shader_parameter("stains", stains)
 
 
-func _add_edge_light(at: Vector3, energy: float, reach: float) -> void:
-	var light := OmniLight3D.new()
-	light.position = at
-	light.light_color = Color("#bbcce9")
-	light.omni_range = reach
-	light.omni_attenuation = 1.75
-	light.set_meta("cold_energy", energy)
-	add_child(light)
-	_edge_lights.append(light)
-
-
-func _build_bridge(blocks: Array[Dictionary], random: RandomNumberGenerator) -> void:
-	for pillar: float in [-6.0, -3.0, 0.0, 3.0, 6.0]:
-		for level: int in 7:
-			_add_stone(blocks, Vector3(pillar + random.randf_range(-.045, .045), .17 + level * .33, -28.35),
-				Vector3(.67, .352, 1.02), random.randf_range(-.035, .035), random.randf_range(.36, .76))
-	for span: float in [-4.5, -1.5, 1.5, 4.5]:
-		for piece: int in 11:
-			var angle := PI * piece / 10.0
-			var at := Vector3(span + cos(angle) * 1.47, 2.02 + sin(angle) * 1.39, -28.35)
-			var transform := Transform3D(Basis(Vector3.BACK, angle - PI * .5).scaled_local(Vector3(.46, .40, .98)), at)
-			blocks.append({"transform": transform, "tone": random.randf_range(.39, .74)})
-	for block: int in 23:
-		if block in [1, 7, 18]:
-			continue
-		var at := Vector3((block - 11.0) * .56, 3.60 + random.randf_range(-.070, .075), -28.35)
-		_add_stone(blocks, at, Vector3(.57, .33, 1.16), random.randf_range(-.025, .025), .53)
+func _add_infection_light(at: Vector3, reach: float) -> void:
+	var lamp := OmniLight3D.new()
+	lamp.position = at
+	lamp.light_color = Color("#ab49db")
+	lamp.omni_range = reach
+	lamp.omni_attenuation = 2.25
+	lamp.light_specular = .45
+	add_child(lamp)
+	_infection_lights.append(lamp)
 
 
 func _build_backwater() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(18, 11)
-	var material := ShaderMaterial.new()
-	material.shader = WATER
-	material.set_shader_parameter("ink_presence", 0.0)
+	_backwater = ShaderMaterial.new()
+	_backwater.shader = WATER
+	_backwater.set_shader_parameter("ink_center", Vector3(0, 0, 60))
+	_backwater.set_shader_parameter("warm_light", 0.0)
+	_backwater.set_shader_parameter("knight_shadow_quality", 0)
 	var surface := MeshInstance3D.new()
 	surface.mesh = plane
 	surface.position = Vector3(0, .132, -34.2)
 	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	surface.material_override = material
+	surface.material_override = _backwater
 	add_child(surface)
 
 
-func _lantern(at: Vector3, energy: float, reach: float) -> OmniLight3D:
+func _lantern(at: Vector3) -> OmniLight3D:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color("#332523")
 	wood.roughness = .86
 	var iron := StandardMaterial3D.new()
 	iron.albedo_color = Color("#322624")
 	iron.roughness = .52
-	var glass := StandardMaterial3D.new()
-	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glass.albedo_color = Color("#ffc46b")
-	glass.emission_enabled = true
-	glass.emission = Color("#ffb064")
-	glass.emission_energy_multiplier = 1.4
+	_glass = StandardMaterial3D.new()
+	_glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glass.albedo_color = Color("#ffc46b")
+	_glass.emission_enabled = true
+	_glass.emission = Color("#ffb064")
+	_glass.emission_energy_multiplier = 1.4
 	_box(at + Vector3(-.26, .98, 0), Vector3(.15, 2.0, .17), wood)
 	_box(at + Vector3(-.01, 1.93, 0), Vector3(.71, .12, .16), wood)
-	_box(at + Vector3(.24, 1.62, 0), Vector3(.15, .26, .15), glass)
+	_box(at + Vector3(.24, 1.62, 0), Vector3(.15, .26, .15), _glass)
 	_box(at + Vector3(.24, 1.78, 0), Vector3(.28, .079, .28), iron)
 	_box(at + Vector3(.24, 1.46, 0), Vector3(.24, .068, .24), iron)
 	for x: float in [-.092, .092]:
@@ -161,9 +230,7 @@ func _lantern(at: Vector3, energy: float, reach: float) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.position = at + Vector3(.31, 1.59, .10)
 	light.light_color = Color("#ffc46b")
-	light.omni_range = reach
 	light.omni_attenuation = 1.56
-	light.set_meta("base_energy", energy)
 	add_child(light)
 	return light
 
@@ -175,6 +242,7 @@ func _box(at: Vector3, extent: Vector3, material: Material) -> void:
 	node.mesh = mesh
 	node.position = at
 	node.material_override = material
+	node.layers = 3
 	add_child(node)
 
 
@@ -195,7 +263,9 @@ func _add_batch(mesh: Mesh, blocks: Array[Dictionary], cast_shadow: bool) -> voi
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = batch
 	visual.material_override = stone_material
-	if not cast_shadow:
+	if cast_shadow:
+		visual.layers = 3
+	else:
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(visual)
 

@@ -6,8 +6,6 @@ const DioramaHUD := preload("res://scripts/experiments/klyaksa_diorama/diorama_h
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 const DioramaArena := preload("res://scripts/experiments/klyaksa_diorama/diorama_arena.gd")
 const BossSprite := preload("res://scripts/experiments/klyaksa_diorama/boss_sprite.gd")
-const OPENING_VIEW_TIME := 4.0
-const ARRIVAL_TIME := 3.0
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const PHASE_TWO_SPLASH_COUNT := 2
 const PHASE_TWO_DROP_SCALE := 1.25
@@ -76,35 +74,30 @@ func _start_arrival(first_entry := false) -> void:
 	enemy_hp = boss.phase_hp(phase_index)
 	_reveal_arena()
 	_refresh()
-	var settings := _camera_lab.values.merged({"pitch": Profile.LAKE_CAMERA["pitch"]}, true)
-	_camera_lab._apply(settings)
 	var battle := arena as DioramaArena
 	var actor := battle.lake.actor as BossSprite
 	actor.opening_attack_time = INF
-	var arrival := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_camera_lab._apply(_camera_lab.values.merged(Profile.BATTLE_ANGLES, true))
+	_apply_arrival_pitch(Profile.OPENING_PITCH)
+	var arrival := create_tween().set_ignore_time_scale(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	arrival.pause()
-	arrival.tween_interval(OPENING_VIEW_TIME)
+	arrival.tween_interval(Profile.OPENING_HOLD_TIME)
 	arrival.tween_property(actor, "opening_attack_time", BossSprite.OPENING_ATTACK_TIME,
 		BossSprite.OPENING_ATTACK_TIME).from(0.0).set_trans(Tween.TRANS_LINEAR)
 	arrival.tween_callback(actor.set.bind("opening_attack_time", INF))
-	arrival.tween_method(_arrival_pose.bind(settings), 0.0, 1.0, ARRIVAL_TIME)
+	arrival.tween_method(_apply_arrival_pitch, Profile.OPENING_PITCH, Profile.BATTLE_PITCH,
+		Profile.ARRIVAL_TILT_TIME)
 	arrival.tween_callback(_ask)
 	_arrival = arrival
 	var viewport_renders := DisplayServer.get_name() != "headless"
 	if first_entry and viewport_renders:
 		hide()
-		# Render the final view off-screen first so its shaders are ready during the tilt.
+		# Draw the opening composition off-screen before handing over from the menu.
 		battle.render_opening_frame()
 		await RenderingServer.frame_post_draw
 		if not is_inside_tree() or not arrival.is_valid():
 			return
-	_arrival_pose(0.0, settings)
 	if first_entry:
-		if viewport_renders:
-			battle.render_opening_frame()
-			await RenderingServer.frame_post_draw
-			if not is_inside_tree() or not arrival.is_valid():
-				return
 		show()
 		opening_frame_ready.emit()
 	if viewport_renders:
@@ -116,10 +109,10 @@ func _start_arrival(first_entry := false) -> void:
 	arrival.play()
 
 
-func _arrival_pose(progress: float, settings: Dictionary) -> void:
-	var pose := {"pitch": float(settings["pitch"]) * progress,
-		"height": lerpf(3.65, float(settings["height"]), progress)}
-	_apply_view_settings(settings.merged(pose, true))
+func _apply_arrival_pitch(pitch: float) -> void:
+	var field := arena as DioramaArena
+	var pose := _camera_lab.values.merged({"pitch": pitch, "yaw": Profile.BATTLE_YAW}, true)
+	field.lake.apply_camera_pose(pose, field.bounds, field.knight.radius)
 
 
 func _load_config(lab_config: Dictionary) -> Dictionary:

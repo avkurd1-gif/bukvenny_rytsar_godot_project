@@ -6,6 +6,7 @@ uniform float exposure = 1.08;
 uniform float image_contrast = 1.08;
 uniform float saturation = 1.08;
 uniform float bloom = .55;
+uniform float vignette = 0.0;
 
 void fragment() {
 	vec3 base = textureLod(scene_color, SCREEN_UV, 0.0).rgb;
@@ -24,5 +25,7 @@ void fragment() {
 	float peak = max(base.r, max(base.g, base.b));
 	float shoulder = max(peak - .66, 0.0);
 	base *= (min(peak, .66) + shoulder / (1.0 + shoulder * 2.7)) / max(peak, .00001);
+	float edge = smoothstep(.47, 1.0, length((SCREEN_UV - .5) * vec2(1.38, 1.54)));
+	base *= 1.0 - edge * vignette;
 	COLOR = vec4(base, 1.0);
 }

@@ -21,6 +21,8 @@ const TavernComic := preload("res://scripts/experiments/brod_exit/tavern_comic.g
 const BROD_EXIT_DUEL := preload("res://scenes/experiments/BrodExitDuel.tscn")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
+const PUTANIK_DIORAMA := preload("res://scenes/experiments/PutanikDiorama.tscn")
+const LIBRARY_DIORAMA := preload("res://scenes/experiments/LibraryDiorama.tscn")
 const PUTANIK_DUEL := preload("res://scenes/experiments/PutanikDuel.tscn")
 const SLOVOZHOR_DUEL := preload("res://scenes/experiments/SlovozhorDuel.tscn")
 const DictionarySource := preload("res://scripts/word_manager.gd")
@@ -97,6 +99,8 @@ func _ready() -> void:
 	view.start_requested.connect(start_run)
 	view.inkling_requested.connect(start_inkling)
 	view.webweaver_requested.connect(start_webweaver)
+	view.library_diorama_requested.connect(start_library_diorama)
+	view.putanik_diorama_requested.connect(start_putanik_diorama)
 	view.putanik_requested.connect(start_putanik)
 	view.slovozhor_requested.connect(start_slovozhor)
 	view.boss_requested.connect(start_boss)
@@ -132,6 +136,10 @@ func _ready() -> void:
 	elif args.has("--battle-lab-diorama"):
 		view.select_boss()
 		start_diorama_camera()
+	elif args.has("--battle-lab-library"):
+		start_library_diorama()
+	elif args.has("--battle-lab-putanik-diorama"):
+		start_putanik_diorama()
 
 
 func _fit_window() -> void:
@@ -163,8 +171,16 @@ func start_webweaver() -> void:
 	_open_duel(WEBWEAVER_DUEL)
 
 
+func start_library_diorama() -> void:
+	_open_duel(LIBRARY_DIORAMA)
+
+
 func start_putanik() -> void:
 	_open_duel(PUTANIK_DUEL)
+
+
+func start_putanik_diorama() -> void:
+	_open_duel(PUTANIK_DIORAMA)
 
 
 func start_slovozhor(stage := -1) -> void:
@@ -181,7 +197,7 @@ func start_slovozhor(stage := -1) -> void:
 
 func _open_duel(scene: PackedScene, stage := -1, open_camera := false, miniature := false) -> void:
 	open_menu()
-	var wait_for_opening_frame := miniature and stage < 0 and not open_camera
+	var wait_for_opening_frame := (miniature and stage < 0 or scene in [BROD_EXIT_DUEL, LIBRARY_DIORAMA, PUTANIK_DIORAMA]) and not open_camera
 	if not wait_for_opening_frame:
 		view.hide()
 	inkling = scene.instantiate()
@@ -192,8 +208,8 @@ func _open_duel(scene: PackedScene, stage := -1, open_camera := false, miniature
 		inkling.open_camera_first = open_camera
 	if inkling is Diorama:
 		inkling.miniature = miniature
-		if wait_for_opening_frame:
-			inkling.opening_frame_ready.connect(view.hide, CONNECT_ONE_SHOT)
+	if wait_for_opening_frame:
+		inkling.opening_frame_ready.connect(view.hide, CONNECT_ONE_SHOT)
 	inkling.immortal = view.immortal_toggle.button_pressed
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)

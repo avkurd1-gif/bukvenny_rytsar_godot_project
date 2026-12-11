@@ -21,10 +21,13 @@ var is_walk := false
 var extended_diorama := false
 var living_diorama := false
 var battle_save_path := LAKE_SAVE
+var previous_defaults: Dictionary = {}
 var battle_title := "Чёрное озеро"
 var battle_overrides: Dictionary
+var image_groups: Dictionary
 var walk_camera_defaults: Dictionary
 var values: Dictionary
+var _colors: Dictionary[String, ColorPickerButton]
 var _sliders: Dictionary[String, HSlider]
 var _readouts: Dictionary[String, Label]
 var _formats: Dictionary[String, String]
@@ -105,6 +108,18 @@ func _ready() -> void:
 		_add_image_toggle("auto_focus", "Автофокус по арене")
 		for item: Array in DioramaProfile.IMAGE_SLIDERS:
 			_add_slider(_image_fields, item[0], item[1], item[2], item[3])
+		for title: String in image_groups:
+			_image_fields.add_child(_label(title, 18, GOLD))
+			for item: Array in image_groups[title]:
+				var key: String = item[0]
+				var caption: String = item[1]
+				match typeof(battle_overrides.get(key)):
+					TYPE_BOOL:
+						_add_image_toggle(key, caption)
+					TYPE_COLOR:
+						_add_color(key, caption)
+					_:
+						_add_slider(_image_fields, key, caption, item[2], item[3])
 	else:
 		_add_slider(_image_fields, "fog", "Плотность тумана", "%d%%", Vector3(0, 180, 5))
 		_add_slider(_image_fields, "brightness", "Яркость", "%d%%", Vector3(55, 155, 5))
@@ -179,6 +194,9 @@ func _load_settings() -> Dictionary:
 		return _defaults()
 	var saved: Variant = file.get_value("camera", "values", {})
 	if saved is Dictionary:
+		for key: String in previous_defaults:
+			if saved.get(key) == previous_defaults[key]:
+				saved.erase(key)
 		return saved
 	if not is_walk and saved is Vector3 and saved.is_finite() and saved.y > 0:
 		return _lake_preset(clampf(saved.x, 15.0, 42.0), saved.y, saved.z)
@@ -256,6 +274,25 @@ func _add_image_toggle(key: String, title: String) -> void:
 	_toggles[key] = toggle
 
 
+func _add_color(key: String, title: String) -> void:
+	var row := HBoxContainer.new()
+	_image_fields.add_child(row)
+	var caption := _label(title, 16, PALE)
+	caption.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(caption)
+	var picker := ColorPickerButton.new()
+	picker.edit_alpha = false
+	picker.custom_minimum_size = Vector2(49, 30)
+	picker.color_changed.connect(_color_changed.bind(key))
+	row.add_child(picker)
+	_colors[key] = picker
+
+
+func _color_changed(color: Color, key: String) -> void:
+	values[key] = color
+	changed.emit(values)
+
+
 func _option_changed(item: int, key: String) -> void:
 	values[key] = item
 	changed.emit(values)
@@ -285,6 +322,10 @@ func _apply(settings: Dictionary) -> void:
 		if settings.get(key) is bool:
 			values[key] = settings[key]
 		_toggles[key].set_pressed_no_signal(values[key])
+	for key: String in _colors:
+		if settings.get(key) is Color:
+			values[key] = settings[key]
+		_colors[key].color = values[key]
 	changed.emit(values)
 
 

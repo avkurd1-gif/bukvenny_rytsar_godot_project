@@ -8,6 +8,10 @@ const GOLD := Color("#ffd178")
 const WATER := Color("#8bb8ec")
 const GROUND := .025
 const Drops := preload("res://scripts/experiments/klyaksa_diorama/ink_drop_sprites.gd")
+const TentacleArt := preload("res://scripts/battle_lab/lab_ink_tentacle.gd")
+const RIBBON_EDGES := [-1.0, -.77, -.43, -.30, .11, .75, 1.0]
+const RIBBON_COLORS := [TentacleArt.OUTLINE, TentacleArt.LIT_INK, TentacleArt.REFLECTION,
+	TentacleArt.LIT_INK, TentacleArt.BODY, TentacleArt.OUTLINE]
 
 var _mesh := ImmediateMesh.new()
 var _drawing := false
@@ -39,10 +43,10 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 	if not cue.is_empty():
 		var warning_time := arena._warning_time(cue)
 		var progress := clampf(1.0 - (float(cue["at"]) - arena.elapsed) / warning_time, 0, 1)
-		_attack(world, arena, cue, progress, true, ground_scale, not surface_wakes)
+		_attack(world, arena, cue, progress, true, ground_scale)
 	for impact: Dictionary in arena.hazards.areas:
 		var progress := clampf(inverse_lerp(float(impact["start"]), float(impact["end"]), arena.elapsed), 0, 1)
-		_attack(world, arena, impact, progress, false, ground_scale, not surface_wakes)
+		_attack(world, arena, impact, progress, false, ground_scale)
 	for drop: Dictionary in arena.bullets:
 		var point: Vector3 = world.to_water(drop["position"], arena.bounds)
 		var velocity: Vector2 = drop["velocity"]
@@ -63,9 +67,10 @@ func animate(world, arena: Arena, feet: Vector3, cue: Dictionary, ground_scale: 
 
 
 func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: bool,
-		ground_scale: float, mesh_tentacles: bool) -> void:
+		ground_scale: float) -> void:
 	var clock := arena._clock
 	var potency := lerpf(.53, 1.0, progress) if warning else 1.0 - smoothstep(.46, 1.0, progress)
+	var eye: Vector3 = world.camera.global_position
 	if cue["swing"] == "lane":
 		var lane := Hazards.box(cue["box"], arena.bounds)
 		var vertical: bool = cue["axis"] == "v"
@@ -79,8 +84,9 @@ func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: boo
 		var count := maxi(3, ceili(length / 69.0))
 		for beat: int in count:
 			_bubbles(from.lerp(to, (beat + .5) / count), radius * .83, clock + beat * .35, potency)
-		if mesh_tentacles and not warning:
-			_tentacle(from, to, radius * .52, sin(progress * PI) * .83 + .15, potency, 1.0 if vertical else -1.0)
+		if not warning:
+			_tentacle(eye, from, to, radius * .52, sin(progress * PI) * .83 + .15,
+				potency, 1.0 if vertical else -1.0)
 		return
 
 	var point: Vector3 = world.to_water(cue["center"], arena.bounds)
@@ -90,20 +96,21 @@ func _attack(world, arena: Arena, cue: Dictionary, progress: float, warning: boo
 	if overhead:
 		_disc(point, radius, Color("#130b20", potency * .78))
 		_ring(point, radius * (.91 + .05 * sin(clock * 6.0)), .019, Color(LILAC, potency * .69))
-		if mesh_tentacles:
-			var root := Vector3(3.1 * side, 0, -4.35)
-			if warning:
-				var stretch := smoothstep(.23, .95, progress)
-				if stretch > .03:
-					_tentacle(root, root.lerp(point, stretch), .30, (1.2 + stretch * 2.5) * (1.0 - .64 * smoothstep(.84, 1.0, progress)),
-						potency, side, 1.0 - smoothstep(.88, 1.0, progress))
-			else:
-				_tentacle(root, point.lerp(root, smoothstep(.16, 1.0, progress) * .87), .31, .78 + progress * 1.8, potency, side)
+		var root := Vector3(3.1 * side, 0, -4.35)
+		if warning:
+			var stretch := smoothstep(.23, .95, progress)
+			if stretch > .03:
+				_tentacle(eye, root, root.lerp(point, stretch), .30, (1.2 + stretch * 2.5) * (1.0 - .64 * smoothstep(.84, 1.0, progress)),
+					potency, side, 1.0 - smoothstep(.88, 1.0, progress))
+		else:
+			_tentacle(eye, root, point.lerp(root, smoothstep(.16, 1.0, progress) * .87),
+				.31, .78 + progress * 1.8, potency, side)
 	else:
 		_bubbles(point, radius, clock, potency)
-		if mesh_tentacles and not warning:
+		if not warning:
 			var reach := smoothstep(.0, .22, progress) * (1.0 - smoothstep(.45, 1.0, progress))
-			_tentacle(point, point + Vector3(.59 * side, reach * 2.38, -.34) * reach, radius * .48, reach * .28, potency, side)
+			_tentacle(eye, point, point + Vector3(.76 * side, 2.38, -.34) * reach,
+				radius * .62 * reach, reach * .42, potency, side)
 	if not warning:
 		var burst := int(cue.get("splash_burst", 1))
 		var size_scale := arena._radius(cue) / float(arena.settings["projectile_radius"])
@@ -133,32 +140,35 @@ func _splash(at: Vector3, radius: float, age: float, fade: float, burst: int, si
 		_drops.draw_drop(point, axis * .67 + Vector3.UP, maxf(.04, radius * .13 * fade) * size_scale, fade)
 
 
-func _tentacle(from: Vector3, to: Vector3, width: float, crest: float, fade: float, side: float, raised_tip := 0.0) -> void:
-	if fade < .015 or (from.distance_squared_to(to) < .001 and crest < .02):
+func _tentacle(eye: Vector3, from: Vector3, to: Vector3, width: float, crest: float,
+		fade: float, side: float, raised_tip := 0.0) -> void:
+	if fade < .015 or width < .015 or (from.distance_squared_to(to) < .001 and crest < .02):
 		return
 	var previous := PackedVector3Array()
-	for section: int in range(19):
-		var t := section / 18.0
+	# A flat, painted ribbon remains at the attack's world position and still
+	# depth-tests against characters and rocks.
+	var curve := minf(.48, from.distance_to(to) * .35) * side
+	for section: int in range(15):
+		var t := section / 14.0
 		var angle := PI * t
 		var point := from.lerp(to, t) + Vector3.UP * (pow(sin(angle), .85) * crest + raised_tip * t * 1.25)
-		point.x += sin(angle * 1.42) * side * .48
-		var tangent := (to - from + Vector3.UP * (crest * cos(angle) * PI + raised_tip)).normalized()
-		var right := tangent.cross(Vector3.FORWARD if absf(tangent.y) > .89 else Vector3.UP).normalized()
-		var up := tangent.cross(right)
-		var radius := width * maxf(.06, pow(1.0 - t, .72))
-		var rim := PackedVector3Array()
-		for edge: int in 7:
-			var rotation := TAU * edge / 7.0
-			rim.append(point + (right * cos(rotation) + up * sin(rotation)) * radius)
+		point.x += sin(angle * 1.42) * curve
+		point.y += GROUND
+		var tangent := to - from + Vector3(curve * cos(angle * 1.42) * PI * 1.42,
+			crest * cos(angle) * PI + raised_tip * 1.25, 0)
+		var across := (eye - point).cross(tangent).normalized()
+		var half_width := width * lerpf(.66, 1.0, smoothstep(0.0, .20, t)) * maxf(.027, pow(1.0 - t, .82))
+		var strip := PackedVector3Array()
+		for edge: float in RIBBON_EDGES:
+			strip.append(point + across * edge * half_width)
 		if not previous.is_empty():
-			for edge: int in 7:
-				var next := (edge + 1) % 7
-				var sheen := pow(maxf(0.0, sin(TAU * edge / 7.0 + .62)), 3.5)
-				var tint := INK.lerp(LILAC, .12 + sheen * .69)
-				tint.a = fade
-				_triangle(previous[edge], rim[edge], rim[next], tint)
-				_triangle(previous[edge], rim[next], previous[next], tint)
-		previous = rim
+			for band: int in RIBBON_COLORS.size():
+				var tint := Color(RIBBON_COLORS[band], fade)
+				if band == 2 and section in [4, 5, 9]:
+					tint = Color(TentacleArt.GLINT, fade * .88)
+				_triangle(previous[band], strip[band], strip[band + 1], tint)
+				_triangle(previous[band], strip[band + 1], previous[band + 1], tint)
+		previous = strip
 
 
 func _strike(from: Vector3, age: float, release: float) -> void:

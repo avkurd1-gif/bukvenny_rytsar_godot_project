@@ -1,9 +1,14 @@
 extends RefCounted
 
-const OPENING := {"pitch": 15.0, "yaw": 0.0, "distance": 16.0, "fov": 42.0, "height": 1.6}
+const OPENING_PITCH := 15.0
+const OPENING_HOLD_TIME := 4.0
+const ARRIVAL_TILT_TIME := 3.0
+const BATTLE_PITCH := 34.0
+const BATTLE_YAW := 0.0
+const BATTLE_ANGLES := {"pitch": BATTLE_PITCH, "yaw": BATTLE_YAW}
 const CAMERA := {"pitch": 34.0, "yaw": 0.0, "distance": 16.0, "fov": 45.0, "height": 1.7}
 const LIVING_FOV := 48.0
-const LAKE_CAMERA := {"pitch": 34.0, "yaw": 0.0, "distance": 19.76, "fov": 42.0, "height": 1.2}
+const LAKE_CAMERA := {"pitch": BATTLE_PITCH, "yaw": BATTLE_YAW, "distance": 19.76, "fov": 42.0, "height": 1.2}
 const LAKE_IMAGE := {
 	"dof_strength": 129.0, "focus_width": .4, "near_blur": 153.0, "far_blur": 147.0,
 	"focus_falloff": 3.2, "focus_tilt": 8.0, "fog": 81.0, "bloom": 36.0, "brightness": 108.0,
@@ -62,11 +67,3 @@ static func apply_optics(focus: ShaderMaterial, grade: ShaderMaterial, values: D
 	grade.set_shader_parameter("saturation", values["saturation"] * .01)
 	grade.set_shader_parameter("image_contrast", values["contrast"] * .01)
 	grade.set_shader_parameter("bloom", values["bloom"] * .01)
-
-
-static func arrival(progress: float, destination: Dictionary) -> Dictionary:
-	var blend := smoothstep(0.0, 1.0, progress)
-	var pose := destination.duplicate()
-	for key: String in OPENING:
-		pose[key] = lerpf(OPENING[key], destination[key], blend)
-	return pose

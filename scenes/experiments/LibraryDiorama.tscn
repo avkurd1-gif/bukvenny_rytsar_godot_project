@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/experiments/InklingDuel.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/experiments/library_diorama/library_duel.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/experiments/library_diorama/library_arena.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/experiments/klyaksa_diorama/diorama_hud.gd" id="4"]
+
+[node name="LibraryDiorama" instance=ExtResource("1")]
+script = ExtResource("2")
+location = 2
+
+[node name="Arena" parent="." index="0"]
+script = ExtResource("3")
+
+[node name="HUD" parent="." index="1"]
+script = ExtResource("4")
+scene_title = "ЧЕРНИЛЬНЫЕ ПЕЧАТИ"
+boss_title = "Паутина"

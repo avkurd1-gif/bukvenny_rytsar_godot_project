@@ -1,111 +1,67 @@
 extends RefCounted
 
-const BODY := preload("res://assets/battle_lab/fighters/putanik/front-body.png")
-const STAFF := preload("res://assets/battle_lab/fighters/putanik/staff.png")
-const DEFEAT := preload("res://assets/battle_lab/fighters/putanik/defeat.png")
-const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
-const Shadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
+const IDLE := preload("res://assets/battle_lab/fighters/putanik/idle_cycle.png")
+const ATTACK := preload("res://assets/battle_lab/fighters/putanik/attack_cycle.png")
+const DEFEAT := preload("res://assets/battle_lab/fighters/putanik/defeat_cycle.png")
+const CELL := Vector2(128.0, 128.0)
+const COLUMNS := 5
+const FRAME_COUNT := 25
+const FOOT := Vector2(64.0, 125.0)
+const DRAW_SCALE := 1.34
+const IDLE_FPS := 11.0
 const WINDUP := .50
 const RECOVERY := .53
-const STRIKE := Vector2(0, 1)
-const GRIP_UV := Vector2(.262, .288)
-const STAFF_GRIP := Vector2(.465, .406)
-const FLAME_UV := Vector2(.467, .155)
-const ROWS := [0.0, GRIP_UV.y, .58, .78, 1.0]
-const BODY_HEIGHT := 146.0
-const STAFF_HEIGHT := 170.0
+const RELEASE_FRAME := 12
+# Pixel coordinates of the flame on each attack frame, at the authored atlas scale.
+const MUZZLES := [
+	Vector2(39, 21), Vector2(39, 21), Vector2(39, 21), Vector2(39, 21), Vector2(39, 21),
+	Vector2(39, 21), Vector2(41, 20), Vector2(45, 18), Vector2(50, 15), Vector2(55, 15),
+	Vector2(52, 19), Vector2(47, 19), Vector2(39, 20), Vector2(39, 20), Vector2(37, 19),
+	Vector2(38, 20), Vector2(38, 20), Vector2(40, 18), Vector2(39, 21), Vector2(39, 20),
+	Vector2(39, 21), Vector2(39, 21), Vector2(39, 21), Vector2(39, 21), Vector2(39, 21),
+]
 
 
-static func pose(age: float) -> Vector2:
-	var windup := smoothstep(-WINDUP, -.16, age) * (1.0 - smoothstep(-.16, 0.0, age))
-	var thrust := smoothstep(-.16, 0.0, age) * (1.0 - smoothstep(.12, RECOVERY, age))
-	return Vector2(windup, thrust)
+static func idle_frame(clock: float) -> int:
+	return posmod(floori(clock * IDLE_FPS), FRAME_COUNT)
 
 
-static func muzzle(feet: Vector2, motion: Vector2) -> Vector2:
-	return _staff_point(FLAME_UV, _body_point(GRIP_UV, feet, motion, 0.0), motion)
-
-
-static func draw(canvas: CanvasItem, feet: Vector2, motion: Vector2, clock: float, tint: Color) -> Vector2:
-	for index: int in range(ROWS.size() - 1):
-		var top: float = ROWS[index]
-		var bottom: float = ROWS[index + 1]
-		var uv := PackedVector2Array([Vector2(0, top), Vector2(1, top),
-			Vector2(1, bottom), Vector2(0, bottom)])
-		var vertices := PackedVector2Array()
-		for point: Vector2 in uv:
-			vertices.append(_body_point(point, feet, motion, clock))
-		canvas.draw_primitive(vertices, PackedColorArray([tint]), uv, BODY)
-	var grip := _body_point(GRIP_UV, feet, motion, clock)
-	var staff_uv := PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN])
-	var staff := PackedVector2Array()
-	for point: Vector2 in staff_uv:
-		staff.append(_staff_point(point, grip, motion))
-	canvas.draw_primitive(staff, PackedColorArray([tint]), staff_uv, STAFF)
-	var hand := PackedVector2Array([GRIP_UV + Vector2(-.045, -.028), GRIP_UV + Vector2(.034, -.028),
-		GRIP_UV + Vector2(.034, .032), GRIP_UV + Vector2(-.045, .032)])
-	var knuckles := PackedVector2Array()
-	for point: Vector2 in hand:
-		knuckles.append(_body_point(point, feet, motion, clock))
-	canvas.draw_primitive(knuckles, PackedColorArray([tint]), hand, BODY)
-	return _staff_point(FLAME_UV, grip, motion)
-
-
-static func _body_point(uv: Vector2, feet: Vector2, motion: Vector2, clock: float) -> Vector2:
-	var height := BODY_HEIGHT
-	var extent := Vector2(height * BODY.get_size().aspect(), height)
-	var upper := 1.0 - uv.y
-	var sweep := Vector2(-18.0 * motion.x + 23.0 * motion.y, -9.0 * motion.x + 13.0 * motion.y) * upper
-	var cloth := smoothstep(.48, 1.0, uv.y) * sin(clock * 5.2 - uv.y * 3.8) * (2.0 + 5.0 * motion.y)
-	return feet + (uv - Vector2(.51, 1.0)) * extent + sweep + Vector2(cloth, 0)
-
-
-static func _staff_point(uv: Vector2, grip: Vector2, motion: Vector2) -> Vector2:
-	var length := STAFF_HEIGHT * (1.0 + .07 * motion.x - .10 * motion.y)
-	var size := Vector2(STAFF_HEIGHT * STAFF.get_size().aspect(), length)
-	var angle := -.08 - .62 * motion.x + 2.27 * motion.y
-	return grip + ((uv - STAFF_GRIP) * size).rotated(angle)
+static func attack_frame(age: float) -> int:
+	if age < -WINDUP or age >= RECOVERY:
+		return -1
+	if age < 0.0:
+		return mini(RELEASE_FRAME - 1, floori((age + WINDUP) * RELEASE_FRAME / WINDUP))
+	return mini(FRAME_COUNT - 1, RELEASE_FRAME + floori(age * (FRAME_COUNT - RELEASE_FRAME) / RECOVERY))
 
 
 static func defeat_pose(progress: float) -> int:
-	if progress >= .64:
-		return 3
-	if progress >= .43:
-		return 2
-	return 1 if progress >= .20 else 0
+	return clampi(floori(progress * FRAME_COUNT), 0, FRAME_COUNT - 1)
 
 
-static func draw_defeat(canvas: CanvasItem, feet: Vector2, clock: float, progress: float) -> void:
-	var frame := defeat_pose(progress)
-	var fall := smoothstep(.10, .36, progress)
-	var shiver := sin(progress * 63.0) * (1.0 - fall) * 3.2
-	var ground := feet + Vector2(shiver, 5.0 * fall)
-	Shadows.shadow(canvas, ground + Vector2(0, 3), 54.0 + 8.0 * fall, .76)
-	_fallen_staff(canvas, feet, progress)
-	var breathing := sin(clock * 2.8) * .007 * fall
-	Sprites.draw(canvas, DEFEAT, frame, ground, Vector2(1.02 - breathing, 1.03 + breathing), Color.WHITE)
-	var last_glow := smoothstep(.36, .51, progress) * (1.0 - smoothstep(.63, .93, progress))
-	for index: int in range(7):
-		var rise := fposmod(clock * .64 + index * .173, 1.0)
-		var at := ground + Vector2((index - 3) * 3.2 + sin(rise * PI + index) * 6.0, -89.0 - rise * 27.0)
-		var tint := Color("#9e63c8", last_glow * sin(rise * PI) * .52)
-		canvas.draw_rect(Rect2(at.round(), Vector2(2.0, 1.0 + index % 2)), tint)
+static func release_glow(age: float) -> float:
+	return smoothstep(-.16, 0.0, age) * (1.0 - smoothstep(.07, .28, age))
 
 
-static func _fallen_staff(canvas: CanvasItem, feet: Vector2, progress: float) -> void:
-	var fall := smoothstep(.07, .56, progress)
-	var magic := 1.0 - smoothstep(.03, .57, progress)
-	var base := feet + Vector2(-26.0 - fall * 18.0, fall * 7.0 + 1.0)
-	var angle := -.07 - fall * 1.41
-	var extent := Vector2(STAFF_HEIGHT * STAFF.get_size().aspect(), STAFF_HEIGHT)
-	var perspective := Vector2(1.0, lerpf(1.0, .39, fall))
-	var shaft := (Vector2.UP * STAFF_HEIGHT).rotated(angle) * perspective
-	Shadows.trail(canvas, PackedVector2Array([base, base + Vector2(shaft.x, shaft.y * fall) * fall]),
-		Vector2(2, 4), 8.0, fall * .74)
-	var tint := Color("#6d5879").lerp(Color.WHITE, magic)
-	var uv := PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN])
-	var points := PackedVector2Array()
-	for corner: Vector2 in uv:
-		var offset := (corner - Vector2(.51, .99)) * extent
-		points.append(base + offset.rotated(angle) * perspective)
-	canvas.draw_primitive(points, PackedColorArray([tint]), uv, STAFF)
+static func muzzle(feet: Vector2, age: float, scale := 1.0) -> Vector2:
+	var frame := attack_frame(age)
+	var flame: Vector2 = MUZZLES[frame] if frame >= 0 else Vector2(39.5, 21.0)
+	return feet + (flame - FOOT) * (DRAW_SCALE * scale)
+
+
+static func draw(canvas: CanvasItem, feet: Vector2, age: float, clock: float, tint: Color, scale := 1.0) -> void:
+	var frame := attack_frame(age)
+	if frame >= 0:
+		_draw_frame(canvas, ATTACK, frame, feet, tint, DRAW_SCALE * scale)
+	else:
+		_draw_frame(canvas, IDLE, idle_frame(clock), feet, tint, DRAW_SCALE * scale)
+
+
+static func draw_defeat(canvas: CanvasItem, feet: Vector2, progress: float) -> void:
+	_draw_frame(canvas, DEFEAT, defeat_pose(progress), feet, Color.WHITE, DRAW_SCALE)
+
+
+static func _draw_frame(canvas: CanvasItem, sheet: Texture2D, frame: int, feet: Vector2, tint: Color, scale: float) -> void:
+	@warning_ignore("integer_division")
+	var row := frame / COLUMNS
+	var region := Rect2(Vector2(frame % COLUMNS, row) * CELL, CELL)
+	canvas.draw_texture_rect_region(sheet, Rect2(feet - FOOT * scale, CELL * scale), region, tint, false, true)

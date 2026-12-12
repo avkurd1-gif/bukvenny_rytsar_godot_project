@@ -20,14 +20,7 @@ const KNIGHT_SHIELD := [
 const BLOT := preload("res://assets/battle_lab/fighters/blot/frames.tres")
 const KLYAKSA := preload("res://assets/battle_lab/fighters/klaksa/frames.tres")
 const SPIDER := preload("res://assets/battle_lab/fighters/spider/profile.tres")
-const PUTANIK := [
-	preload("res://assets/battle_lab/fighters/putanik/idle.png"),
-	preload("res://assets/battle_lab/fighters/putanik/windup.png"),
-	preload("res://assets/battle_lab/fighters/putanik/attack.png"),
-	preload("res://assets/battle_lab/fighters/putanik/recover.png"),
-]
-const PUTANIK_ANCHORS := [.46, .50, .64, .53]
-const PUTANIK_STAFF := [Vector2(16, 20), Vector2(52, 12), Vector2(23, 25), Vector2(13, 22)]
+const Putanik := preload("res://scripts/battle_lab/putanik_fighter_art.gd")
 const TAVERN := preload("res://assets/battle_lab/backdrops/tavern.webp")
 const LAKE := preload("res://assets/battle_lab/backdrops/black-lake.webp")
 const LIBRARY := preload("res://assets/battle_lab/backdrops/library.webp")
@@ -220,32 +213,18 @@ func _draw_spider(feet: Vector2, shield: Vector2, age: float) -> void:
 
 
 func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
-	var pose := Sprites.Pose.IDLE
-	if elapsed >= IDLE_TIME and age < -PUTANIK_FLIGHT:
-		pose = Sprites.Pose.WINDUP
-	elif age >= -PUTANIK_FLIGHT and age < .29:
-		pose = Sprites.Pose.SWING
-	elif age >= .29:
-		pose = Sprites.Pose.RECOVERY
-	var texture: Texture2D = PUTANIK[pose]
-	var breath := 1.0 + sin(elapsed * 4.1) * .016
-	var visual_scale := Vector2(.96, breath * .96)
-	var staff_tip: Vector2 = PUTANIK_STAFF[pose]
-	var sprite_size := (texture.get_size() * visual_scale).round()
-	var anchor: float = PUTANIK_ANCHORS[pose]
-	var top := (feet - Vector2(sprite_size.x * anchor, sprite_size.y)).round()
-	var staff := top + staff_tip * sprite_size / texture.get_size()
-	_draw_fighter(texture, feet, visual_scale, anchor, Color.WHITE)
-	if pose == Sprites.Pose.WINDUP:
-		Magic.charge(self, staff, elapsed, smoothstep(IDLE_TIME, PUTANIK_CONTACT - PUTANIK_FLIGHT, elapsed))
-	elif pose == Sprites.Pose.SWING and age < 0.0:
+	var cast_age := age + PUTANIK_FLIGHT
+	if cast_age < 0.0:
+		cast_age *= Putanik.WINDUP / (PUTANIK_CONTACT - PUTANIK_FLIGHT - IDLE_TIME)
+	var visual_scale := .76
+	Putanik.draw(self, feet, cast_age, elapsed, Color.WHITE, visual_scale)
+	if age >= -PUTANIK_FLIGHT and age < 0.0:
 		var flight := inverse_lerp(-PUTANIK_FLIGHT, 0.0, age)
-		var axis := staff.direction_to(shield)
-		var point := staff.lerp(shield - axis * 9.0, flight)
+		var muzzle := Putanik.muzzle(feet, 0.0, visual_scale)
+		var axis := muzzle.direction_to(shield)
+		var point := muzzle.lerp(shield - axis * 9.0, flight)
 		AttackShadows.shadow(self, Vector2(point.x + 3, feet.y + 7), 10.0)
-		if flight < .63:
-			Magic.release(self, staff, axis, 8.0, flight / .63)
-		Magic.bolt(self, point, axis, 9.0, elapsed, lerpf(17.0, 48.0, smoothstep(0.0, .48, flight)))
+		Magic.bolt(self, point, axis, 9.0, elapsed)
 
 
 func _draw_slovozhor(feet: Vector2, shield: Vector2, age: float) -> void:

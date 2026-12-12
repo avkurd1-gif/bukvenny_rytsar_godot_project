@@ -64,13 +64,23 @@ static func net(canvas: CanvasItem, center: Vector2, axis: Vector2, radius: floa
 static func warning_contour(canvas: CanvasItem, zone: Rect2, rise: float) -> void:
 	var corners := PackedVector2Array([zone.position, Vector2(zone.end.x, zone.position.y),
 		zone.end, Vector2(zone.position.x, zone.end.y)])
+	warning_polygon(canvas, corners, rise)
+
+
+static func warning_polygon(canvas: CanvasItem, corners: PackedVector2Array, rise: float) -> void:
+	var center := Vector2.ZERO
+	var short_side := INF
+	for side: int in corners.size():
+		center += corners[side]
+		short_side = minf(short_side, corners[side].distance_to(corners[(side + 1) % corners.size()]))
+	center /= corners.size()
 	var opacity := (.70 + rise * .22) * .50
-	var sag_limit := minf(4.0, minf(zone.size.x, zone.size.y) * .18)
+	var sag_limit := minf(4.0, short_side * .18)
 	for side: int in corners.size():
 		var start := corners[side]
 		var end := corners[(side + 1) % corners.size()]
 		var midpoint := start.lerp(end, .5)
-		var inward := midpoint.direction_to(zone.get_center())
+		var inward := midpoint.direction_to(center)
 		var spans := clampi(ceili(start.distance_to(end) / 37.0), 1, 18)
 		for index: int in spans:
 			var a := start.lerp(end, float(index) / spans)
@@ -84,7 +94,7 @@ static func warning_contour(canvas: CanvasItem, zone: Rect2, rise: float) -> voi
 				canvas.draw_line(a, knot + sag * 1.85, Color(EDGE, opacity * .70), 1.35, true)
 		var incoming := start.direction_to(corners[(side + 3) % corners.size()])
 		var outgoing := start.direction_to(end)
-		var brace := minf(11.0, minf(zone.size.x, zone.size.y) * .30)
+		var brace := minf(11.0, short_side * .30)
 		canvas.draw_line(start + incoming * brace, start + outgoing * brace, Color(CORE, opacity * .70), 1.35, true)
 		canvas.draw_circle(start, 1.6, Color(CORE, opacity))
 

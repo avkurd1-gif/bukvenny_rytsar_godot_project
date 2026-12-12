@@ -56,7 +56,7 @@ func _run() -> void:
 				"only the opening spell of a new phase has a full preview")
 			await _wait(Duel.State.WORD)
 	_check(duel.correct == 12 and not duel.arena.active and duel.arena.defeat_progress == 1.0
-		and Fighter.defeat_pose(.32) == 1 and Fighter.defeat_pose(duel.arena.defeat_progress) == 3,
+		and Fighter.defeat_pose(.32) == 8 and Fighter.defeat_pose(duel.arena.defeat_progress) == 24,
 		"the final strike ends with the kneeling wizard's face revealed")
 	duel.restart()
 	_check(duel.health == 100 and duel.intro.place == Intro.Place.CELLAR and duel.state == Duel.State.INTRO

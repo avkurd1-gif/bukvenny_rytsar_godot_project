@@ -1,33 +1,11 @@
 extends RefCounted
 
+const InkDrop := preload("res://scripts/battle_lab/lab_ink_drop.gd")
 const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const BRIGHT := Color("#f0c1ff")
 const LILAC := Color("#c175fa")
 const VIOLET := Color("#8539cd")
 const INK := Color("#301048")
-
-
-static func charge(canvas: CanvasItem, point: Vector2, clock: float, strength: float) -> void:
-	var reach := lerpf(23.0, 6.0, strength)
-	for index: int in range(3):
-		var angle := clock * 5.0 + index * TAU / 3
-		var head := Vector2.from_angle(angle) * reach
-		var elbow := Vector2.from_angle(angle - .44) * (reach + 4)
-		var trail := Vector2.from_angle(angle - .92) * (reach + 8)
-		canvas.draw_polyline(PackedVector2Array([(point + trail).round(), (point + elbow).round(),
-			(point + head).round()]), Color(VIOLET, strength * .95), 2)
-		_diamond(canvas, (point + head).round(), Vector2.from_angle(angle - .3), 1.6, 3.5, 2, LILAC)
-	_diamond(canvas, point, Vector2.UP, 2.0 + strength * 3, 3 + strength * 5, 3 + strength * 5, Color(BRIGHT, strength))
-
-
-static func release(canvas: CanvasItem, point: Vector2, axis: Vector2, radius: float, progress: float) -> void:
-	var opacity := 1.0 - progress
-	var reach := radius * (1.0 + progress * 1.8)
-	for ray: int in range(6):
-		var direction := axis.rotated(ray * TAU / 6)
-		var tip := (point + direction * reach * (1.5 if ray % 3 == 0 else .88)).round()
-		_diamond(canvas, point.lerp(tip, .42), direction, 2.4 * opacity, reach * .60, reach * .25, Color(LILAC, opacity))
-	_diamond(canvas, point, axis, radius * .55 * opacity, radius * 1.1, radius * .8, Color(BRIGHT, opacity))
 
 
 static func energy_hint(canvas: CanvasItem, point: Vector2, axis: Vector2, clock: float, strength: float) -> void:
@@ -39,26 +17,16 @@ static func energy_hint(canvas: CanvasItem, point: Vector2, axis: Vector2, clock
 	_diamond(canvas, point + curl * .83, axis, 1.5, 2.4, 2.4, Color(BRIGHT, strength))
 
 
-static func bolt(canvas: CanvasItem, point: Vector2, axis: Vector2, radius: float,
-		clock: float, trail_length: float = 0.0) -> void:
-	var span := trail_length if trail_length > 0.0 else radius * 4.4
-	var normal := axis.orthogonal()
-	canvas.draw_colored_polygon(PackedVector2Array([point + axis * radius * .6,
-		point - axis * span * .36 + normal * radius * .89, point - axis * span,
-		point - axis * span * .49 - normal * radius * 1.04]), Color("#150d24"))
-	for strand: int in range(-1, 2):
-		var side := normal * float(strand)
-		var sway := sin(clock * 21.0 + strand * 1.7) * radius * .29
-		var root := point - axis * radius * .5
-		var elbow := point - axis * span * .46 + side * (radius * .75 + sway)
-		var tip := point - axis * span * (1.0 - absf(strand) * .20) + side * radius * .64
-		canvas.draw_colored_polygon(PackedVector2Array([root, elbow + normal * radius * .33,
-			tip, elbow - normal * radius * .21]), VIOLET if strand == 0 else Color(LILAC, .72))
-		var particle := tip.lerp(elbow, fposmod(clock * 7.8 + strand * .64, 1.0)) + side * radius * .73
-		canvas.draw_rect(Rect2(particle.round(), Vector2.ONE * maxf(1, floorf(radius * .22))), Color(LILAC, .83))
-	_diamond(canvas, point, axis, radius, radius, radius * 1.77, INK)
-	_diamond(canvas, point, axis, radius * .66, radius * .91, radius * 1.19, LILAC)
-	_diamond(canvas, point + axis * radius * .13, axis, radius * .40, radius * .66, radius * .70, BRIGHT)
+static func bolt(canvas: CanvasItem, point: Vector2, axis: Vector2, radius: float, clock: float) -> void:
+	var heading := axis if not axis.is_zero_approx() else Vector2.DOWN
+	var side := heading.orthogonal()
+	var flex := .12 * sin(clock * 14.0 + point.x * .02)
+	InkDrop.draw(canvas, point, heading, radius, flex)
+	for index: int in 3:
+		var step := float(index)
+		var drift := sin(clock * 17.0 + step * 2.4) * radius * .26
+		var behind := point - heading * radius * (1.95 + step * .69) + side * drift
+		InkDrop.draw(canvas, behind, heading, maxf(1.0, radius * (.26 - step * .05)), .09, .66 - step * .16)
 
 
 static func shield_impact(canvas: CanvasItem, point: Vector2, age: float) -> void:
@@ -78,16 +46,20 @@ static func shield_impact(canvas: CanvasItem, point: Vector2, age: float) -> voi
 	_diamond(canvas, point, Vector2.UP, 4.0 * opacity, 14.0 * opacity, 12.0 * opacity, Color("#fff3bd", opacity))
 
 
-static func seal_warning(canvas: CanvasItem, center: Vector2, radius: float, clock: float,
+static func seal_outline(canvas: CanvasItem, outline: PackedVector2Array, clock: float,
 		strength: float) -> void:
-	for index: int in range(13):
-		var axis := Vector2.from_angle(index * 2.4 + clock * .21)
-		var drift := fposmod(clock * (1.1 + index % 3 * .14) + index * .37, 1.0)
-		var reach := radius * lerpf(.92, .18, drift)
-		var opacity := (.26 + sin(drift * PI) * .74) * (.66 + strength * .34)
-		var point := (center + axis * reach).round()
-		_diamond(canvas, point, -axis, 2.0 + strength * 1.4, 4.0, 7.0, Color(LILAC, opacity))
-		_diamond(canvas, point - axis * 2.0, -axis, 1.0, 2.2, 2.0, Color(BRIGHT, opacity))
+	if outline.size() < 3:
+		return
+	var edge := outline.duplicate()
+	edge.append(outline[0])
+	var opacity := .54 + strength * .26
+	canvas.draw_polyline(edge, Color(INK, opacity), 3.6, true)
+	canvas.draw_polyline(edge, Color(LILAC, opacity), 1.30, true)
+	var stride := maxi(2, roundi(outline.size() / 9.0))
+	for index: int in range(0, outline.size(), stride):
+		var end := mini(index + 3, outline.size())
+		var glint := sin(clock * 7.0 - index * .42) * .17 + .53
+		canvas.draw_polyline(edge.slice(index, end + 1), Color(BRIGHT, opacity * glint), 1.65, true)
 
 
 static func seal_splatter(canvas: CanvasItem, center: Vector2, radius: float, clock: float) -> void:
@@ -122,8 +94,8 @@ static func seal_burst(canvas: CanvasItem, center: Vector2, radius: float, progr
 		_diamond(canvas, point.round(), axis, radius * .19 * rise, height * .43, height * .66, INK)
 		_diamond(canvas, point.round(), axis, maxf(1.0, radius * .12 * rise),
 			height * .43, height * .62, VIOLET if index % 2 == 0 else LILAC)
-		var droplet := base + axis * (height * .61 + radius * progress * .20)
-		_diamond(canvas, droplet.round(), axis, radius * .045 * rise, 4 * rise, 5 * rise, Color(BRIGHT, rise))
+		var droplet := base + axis * (height * .68 + radius * progress * .25)
+		InkDrop.draw(canvas, droplet, axis, maxf(1.0, radius * .062 * rise), .12, rise)
 	_diamond(canvas, core, Vector2.UP, radius * .13 * rise, radius * .55 * rise,
 		radius * .14 * rise, Color(BRIGHT, rise))
 

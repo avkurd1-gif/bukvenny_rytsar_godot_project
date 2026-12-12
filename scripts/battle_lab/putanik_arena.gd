@@ -3,10 +3,11 @@ extends "res://scripts/battle_lab/inkling_arena.gd"
 const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
 const Fighter := preload("res://scripts/battle_lab/putanik_fighter_art.gd")
 const CELLAR := preload("res://assets/battle_lab/backdrops/putanik-cellar-topdown.webp")
-const CAST_FLASH := .22
+const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
+# Keep the existing gameplay origin while rendering shots from the new atlas flame.
+const SHOT_OFFSET := Vector2(16.34193383, -72.32434052)
 
 var _release_at := -INF
-var _release_axis := Vector2.DOWN
 
 
 func stop() -> void:
@@ -17,11 +18,8 @@ func stop() -> void:
 func _launch(cue: Dictionary) -> void:
 	_release_at = elapsed
 	var kind: String = cue["kind"]
-	_release_axis = Vector2.DOWN
 	if kind == "aim" or kind == "ring":
 		var origin := _shot_origin()
-		if kind == "aim":
-			_release_axis = origin.direction_to(cue["target"])
 		var fraction := (origin - bounds.position) / bounds.size
 		cue["origin"] = [fraction.x, fraction.y]
 	super._launch(cue)
@@ -40,7 +38,7 @@ func _enemy_spell_target() -> Vector2:
 
 
 func _shot_origin() -> Vector2:
-	return Fighter.muzzle(_enemy_feet(), Fighter.STRIKE)
+	return _enemy_feet() + SHOT_OFFSET
 
 
 func _projectile_bounds(radius: float) -> Rect2:
@@ -54,27 +52,22 @@ func _process(delta: float) -> void:
 		scale = Vector2.ONE * (1.0 + .23 * smoothstep(.40, .79, defeat_progress))
 
 
+func _animation_age(cue: Dictionary) -> float:
+	var age := elapsed - _release_at
+	if age >= Fighter.RECOVERY and not cue.is_empty():
+		return elapsed - float(cue["at"])
+	return age
+
+
 func _draw_enemy(cue: Dictionary) -> void:
 	var feet := _enemy_feet()
-	if defeat_progress > 0.0:
-		Fighter.draw_defeat(self, feet, _clock, defeat_progress)
+	_shadow(feet + Vector2(2, 2), Vector2(57, 11), Color("#090919b0"))
+	if defeat_progress > .0:
+		Fighter.draw_defeat(self, feet, defeat_progress)
 		return
-	var cast_age := elapsed - _release_at
-	if cast_age >= Fighter.RECOVERY and not cue.is_empty():
-		cast_age = elapsed - float(cue["at"])
-	var motion := Fighter.pose(cast_age)
-	var stagger := flare * (1.0 - motion.y)
-	var recoil := Vector2(sin(_clock * 37.0) * stagger * 5.0, stagger * 5.0)
 	var tint := Color.WHITE.lerp(Color("#ffe4b6"), clampf(flare * .7, 0.0, 1.0))
 	tint.a = spawn_progress
-	_shadow(feet + Vector2(2, 2), Vector2(57, 11), Color("#090919b0"))
-	var staff := Fighter.draw(self, feet + recoil, motion, _clock, tint)
-	if tint.a > 0.0:
-		draw_circle(staff, 13.0 + motion.x * 17.0, Color(Magic.LILAC, tint.a * (.06 + motion.x * .21)), true, -1.0, true)
-		if motion.x > .05:
-			Magic.charge(self, staff, _clock, tint.a * motion.x)
-		if cast_age >= 0.0 and cast_age < CAST_FLASH:
-			Magic.release(self, staff, _release_axis, 16.0, cast_age / CAST_FLASH)
+	Fighter.draw(self, feet, _animation_age(cue), _clock, tint)
 
 
 func _draw_floor_hazards() -> void:
@@ -107,7 +100,7 @@ func _paint_magic_warning(canvas: CanvasItem, cue: Dictionary) -> void:
 	var strength := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
 	var preview := has_preview(cue)
 	if Hazards.accepts(cue["kind"]):
-		_paint_magic_area(canvas, cue, strength, true, preview)
+		_paint_magic_area(canvas, cue, strength, true)
 	elif preview:
 		_paint_projectile_traces(canvas, cue, strength)
 
@@ -139,11 +132,10 @@ func _paint_sparks_along_ray(canvas: CanvasItem, origin: Vector2, axis: Vector2,
 		Magic.energy_hint(canvas, point.round(), axis, _clock + index * .3, (.38 + strength * .62) * fade)
 
 
-func _paint_magic_area(canvas: CanvasItem, cue: Dictionary, strength: float, warning: bool, preview := false) -> void:
+func _paint_magic_area(canvas: CanvasItem, cue: Dictionary, strength: float, warning: bool) -> void:
 	if cue.has("area_radius"):
 		if warning:
-			var radius := float(cue["area_radius"]) * (1.0 if preview else .74)
-			Magic.seal_warning(canvas, cue["center"], radius, _clock, strength)
+			Magic.seal_outline(canvas, _seal_footprint(cue["center"], float(cue["area_radius"])), _clock, strength)
 		else:
 			Magic.seal_splatter(canvas, cue["center"], float(cue["area_radius"]), _clock)
 		return
@@ -151,21 +143,27 @@ func _paint_magic_area(canvas: CanvasItem, cue: Dictionary, strength: float, war
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, warning):
 		var forward := Vector2.UP if reverse else Vector2.DOWN
 		if warning:
-			_paint_wave_warning(canvas, rect, forward, strength, preview)
+			Silk.warning_contour(canvas, rect, strength)
 		else:
 			_paint_ink_wave(canvas, rect, forward)
 
 
-func _paint_wave_warning(canvas: CanvasItem, rect: Rect2, forward: Vector2, strength: float, preview: bool) -> void:
-	var front := rect.end.y if forward.y > 0.0 else rect.position.y
-	var slots := maxi(2, floori(rect.size.x / (40.0 if preview else 65.0)))
-	var spacing := rect.size.x / slots
-	for index: int in range(slots):
-		var phase := fposmod(_clock * 2.3 + index * .39, 1.0)
-		var tip := Vector2(rect.position.x + (index + .5) * spacing, front)
-		var point := tip - forward * lerpf(18.0, 3.0, phase)
-		var opacity := sin(phase * PI) * (.45 + strength * .55)
-		Magic.energy_hint(canvas, point.round(), forward, _clock + index * .3, opacity)
+func _seal_footprint(center: Vector2, radius: float) -> PackedVector2Array:
+	var circle := PackedVector2Array()
+	for index: int in range(72):
+		circle.append(center + Vector2.from_angle(TAU * index / 72.0) * radius)
+	var clipped := Geometry2D.intersect_polygons(circle, _rectangle(bounds))
+	return PackedVector2Array() if clipped.is_empty() else clipped[0]
+
+
+func _rectangle(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y),
+		rect.end, Vector2(rect.position.x, rect.end.y)])
+
+
+func _shot_entry(point: Vector2, velocity: Vector2) -> Vector2:
+	# Continue on the actual ballistic path as the projectile enters the field.
+	return point + velocity * ((bounds.position.y - point.y) / velocity.y)
 
 
 func _paint_ink_wave(canvas: CanvasItem, rect: Rect2, forward: Vector2) -> void:
@@ -204,4 +202,12 @@ func _paint_ink_wave(canvas: CanvasItem, rect: Rect2, forward: Vector2) -> void:
 
 func _draw_ink(bullet: Dictionary) -> void:
 	var velocity: Vector2 = bullet["velocity"]
-	Magic.bolt(self, bullet["position"], velocity.normalized(), float(bullet["radius"]), _clock)
+	var point: Vector2 = bullet["position"]
+	var direction := velocity.normalized()
+	if point.y < bounds.position.y and velocity.y > .001:
+		var from := Fighter.muzzle(_enemy_feet(), 0.0)
+		var entry := _shot_entry(point, velocity)
+		var travel := clampf(inverse_lerp(_shot_origin().y, bounds.position.y, point.y), 0.0, 1.0)
+		point = from.lerp(entry, travel)
+		direction = from.direction_to(entry)
+	Magic.bolt(self, point, direction, float(bullet["radius"]), _clock)

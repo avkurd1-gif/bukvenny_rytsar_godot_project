@@ -17,6 +17,7 @@ var leaving := false
 @onready var sign_text: Label = $Sign
 @onready var crest: Label = $Crest
 @onready var gold: TextureRect = $Gold
+@onready var caption: PanelContainer = $Caption
 @onready var title: Label = $Caption/Stack/Title
 @onready var narrative: RichTextLabel = $Caption/Stack/Narrative
 @onready var next: Button = $Caption/Stack/Actions/Next
@@ -63,13 +64,21 @@ func _show_page() -> void:
 	trio.visible = art == "three"
 	crest.visible = art == "crest"
 	gold.visible = art == "gold"
-	var illustration_path: String = frame.get("illustration", "")
+	var page_image: String = frame.get("page_image", "")
+	var full_page := not page_image.is_empty()
+	var illustration_path: String = page_image if full_page else frame.get("illustration", "")
+	illustration.anchor_bottom = 1.0 if full_page else 0.67
+	illustration.offset_bottom = -96.0 if full_page else 0.0
+	caption.offset_top = -96.0 if full_page else -372.0
+	caption.self_modulate.a = 0.0 if full_page else 1.0
 	illustration.texture = load(illustration_path) as Texture2D if not illustration_path.is_empty() else null
 	illustration.visible = illustration.texture != null
 	sign_text.text = frame.get("sign", "")
 	sign_text.modulate = Color("#f6d28c") if art == "gold" else Color("#d6c6a7")
-	title.text = frame["title"]
-	narrative.text = frame["text"]
+	title.text = "" if full_page else frame.get("title", "")
+	narrative.text = "" if full_page else frame.get("text", "")
+	title.visible = not title.text.is_empty()
+	narrative.visible = not narrative.text.is_empty()
 	next.text = "Далее"
 	if page == pages.size() - 1:
 		match chapter:

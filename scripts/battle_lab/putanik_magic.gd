@@ -29,37 +29,83 @@ static func bolt(canvas: CanvasItem, point: Vector2, axis: Vector2, radius: floa
 		InkDrop.draw(canvas, behind, heading, maxf(1.0, radius * (.26 - step * .05)), .09, .66 - step * .16)
 
 
-static func shield_impact(canvas: CanvasItem, point: Vector2, age: float) -> void:
-	var progress := clampf(age / .32, 0, 1)
-	var opacity := 1.0 - progress
-	var travel := ease(progress, .48)
-	var ring := 5.0 + 22.0 * travel
-	for piece: int in range(3):
-		var angle := -.90 + piece * .86
-		canvas.draw_arc(point, ring, angle, angle + .44, 8, Color(LILAC, opacity), 1.8)
-	for spark: int in range(10):
-		var direction := Vector2.from_angle((spark - 4.5) * .29)
-		var reach := travel * (17 + (spark * 11) % 37)
-		var tip := (point + direction * reach + Vector2.DOWN * progress * progress * 11).round()
-		var tint := Color("#ffe5a1") if spark % 3 != 0 else LILAC
-		_diamond(canvas, tip, direction, maxf(1.0, 2.3 * opacity), 4.0 * opacity, 7.0 * opacity, Color(tint, opacity))
-	_diamond(canvas, point, Vector2.UP, 4.0 * opacity, 14.0 * opacity, 12.0 * opacity, Color("#fff3bd", opacity))
-
-
-static func seal_outline(canvas: CanvasItem, outline: PackedVector2Array, clock: float,
+static func seal_marker(canvas: CanvasItem, center: Vector2, radius: float, clock: float,
 		strength: float) -> void:
+	var round_edge := PackedVector2Array()
+	var opacity := .65 + strength * .23
+	for index: int in range(57):
+		var i := index % 56
+		var axis := Vector2.from_angle(i * TAU / 56.0)
+		var edge := radius + sin(i * 2.7) * 1.05 + sin(i * .84) * .7
+		round_edge.append(center + axis * edge)
+	canvas.draw_polyline(round_edge, Color("#190d28", opacity), 5.0, true)
+	canvas.draw_polyline(round_edge, Color(VIOLET, opacity * .78), 1.9, true)
+	for index: int in range(0, 56, 4):
+		var along := round_edge[index].direction_to(round_edge[index + 2])
+		var point := round_edge[index + 1]
+		_diamond(canvas, point, along, 2.5 + float(index % 3), 6.0, 3.5, Color(INK, opacity))
+		if index % 3 != 1:
+			var gleam := .49 + .14 * sin(clock * 5.7 - index * .31)
+			canvas.draw_polyline(round_edge.slice(index, index + 3), Color(LILAC, opacity * gleam), 1.7, true)
+	for index: int in 4:
+		var inward := Vector2.from_angle(float(index) * TAU / 4.0 + .37)
+		var reach := radius * lerpf(.79, .29, smoothstep(0.0, 1.0, strength))
+		var point := center + inward * reach
+		InkDrop.draw(canvas, point, -inward, 2.35 + strength * .60, .09, opacity)
+
+
+static func seal_limits(canvas: CanvasItem, outline: PackedVector2Array, center: Vector2) -> void:
 	if outline.size() < 3:
 		return
-	var edge := outline.duplicate()
-	edge.append(outline[0])
-	var opacity := .54 + strength * .26
-	canvas.draw_polyline(edge, Color(INK, opacity), 3.6, true)
-	canvas.draw_polyline(edge, Color(LILAC, opacity), 1.30, true)
-	var stride := maxi(2, roundi(outline.size() / 9.0))
-	for index: int in range(0, outline.size(), stride):
-		var end := mini(index + 3, outline.size())
-		var glint := sin(clock * 7.0 - index * .42) * .17 + .53
-		canvas.draw_polyline(edge.slice(index, end + 1), Color(BRIGHT, opacity * glint), 1.65, true)
+	var perimeter := 0.0
+	for index: int in outline.size():
+		perimeter += outline[index].distance_to(outline[(index + 1) % outline.size()])
+	var mark := perimeter / 14.0
+	var travelled := 0.0
+	for index: int in outline.size():
+		var start := outline[index]
+		var finish := outline[(index + 1) % outline.size()]
+		var length := start.distance_to(finish)
+		while length > .01 and mark < travelled + length:
+			var at := start.lerp(finish, (mark - travelled) / length)
+			InkDrop.draw(canvas, at, at.direction_to(center), 1.7, .0, .55)
+			mark += perimeter / 7.0
+		travelled += length
+
+
+static func wave_warning(canvas: CanvasItem, left: Vector2, right: Vector2, forward: Vector2,
+		clock: float, strength: float) -> void:
+	var length := left.distance_to(right)
+	if length < 2.0:
+		return
+	var samples := clampi(ceili(length / 10.0), 4, 64)
+	var leading := PackedVector2Array()
+	var underside := PackedVector2Array()
+	var ridge := PackedVector2Array()
+	var opacity := .73 + strength * .16
+	for index: int in range(samples + 1):
+		var t := float(index) / samples
+		var point := left.lerp(right, t)
+		var taper := smoothstep(0.0, .07, t) * (1.0 - smoothstep(.93, 1.0, t))
+		var notch := sin(index * 1.73 + clock * 3.0) * .93 + sin(index * 2.49) * .68
+		var curl := maxf(0.0, sin(index * 1.73 + clock * 3.0))
+		var tip := point + forward * (notch - .4) * taper
+		var base := point - forward * (6.5 + notch + curl * 6.4) * taper
+		leading.append(tip)
+		underside.append(base)
+		ridge.append(base.lerp(tip, .39 + curl * .18))
+	var pigment := leading.duplicate()
+	underside.reverse()
+	pigment.append_array(underside.slice(1, underside.size() - 1))
+	canvas.draw_colored_polygon(pigment, Color("#22102f", opacity))
+	canvas.draw_polyline(ridge, Color("#632d88", opacity * .70), 2.8, true)
+	canvas.draw_polyline(leading, Color("#ad65d7", opacity * .82), 2.0, true)
+	for index: int in range(1, samples - 1, 4):
+		var glint := .59 + .18 * sin(clock * 7.0 + index * .45)
+		canvas.draw_polyline(leading.slice(index, index + 3), Color(LILAC, opacity * glint), 1.65, true)
+		var travel := fposmod(clock * 2.6 + index * .27, 1.0)
+		var bead := leading[index] + forward * (2.6 + travel * 7.8)
+		InkDrop.draw(canvas, bead, forward, 2.1, .03, opacity * sin(travel * PI) * .73)
 
 
 static func seal_splatter(canvas: CanvasItem, center: Vector2, radius: float, clock: float) -> void:

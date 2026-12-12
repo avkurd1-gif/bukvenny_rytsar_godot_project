@@ -3,7 +3,6 @@ extends "res://scripts/battle_lab/inkling_arena.gd"
 const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
 const Fighter := preload("res://scripts/battle_lab/putanik_fighter_art.gd")
 const CELLAR := preload("res://assets/battle_lab/backdrops/putanik-cellar-topdown.webp")
-const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
 # Keep the existing gameplay origin while rendering shots from the new atlas flame.
 const SHOT_OFFSET := Vector2(16.34193383, -72.32434052)
 
@@ -135,7 +134,10 @@ func _paint_sparks_along_ray(canvas: CanvasItem, origin: Vector2, axis: Vector2,
 func _paint_magic_area(canvas: CanvasItem, cue: Dictionary, strength: float, warning: bool) -> void:
 	if cue.has("area_radius"):
 		if warning:
-			Magic.seal_outline(canvas, _seal_footprint(cue["center"], float(cue["area_radius"])), _clock, strength)
+			var center: Vector2 = cue["center"]
+			var radius := float(cue["area_radius"])
+			Magic.seal_limits(canvas, _seal_footprint(center, radius), center)
+			Magic.seal_marker(canvas, center, radius, _clock, strength)
 		else:
 			Magic.seal_splatter(canvas, cue["center"], float(cue["area_radius"]), _clock)
 		return
@@ -143,9 +145,15 @@ func _paint_magic_area(canvas: CanvasItem, cue: Dictionary, strength: float, war
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, warning):
 		var forward := Vector2.UP if reverse else Vector2.DOWN
 		if warning:
-			Silk.warning_contour(canvas, rect, strength)
+			var front := _wave_front(rect, forward)
+			Magic.wave_warning(canvas, front[0], front[1], forward, _clock, strength)
 		else:
 			_paint_ink_wave(canvas, rect, forward)
+
+
+func _wave_front(rect: Rect2, direction: Vector2) -> PackedVector2Array:
+	var y := rect.end.y if direction.y > .0 else rect.position.y
+	return PackedVector2Array([Vector2(rect.position.x, y), Vector2(rect.end.x, y)])
 
 
 func _seal_footprint(center: Vector2, radius: float) -> PackedVector2Array:

@@ -10,7 +10,6 @@ const KnightStyle := preload("res://scripts/battle_lab/knight_style.gd")
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
 const SpiderMotion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const Silk := preload("res://scripts/battle_lab/webweaver_silk.gd")
-const Magic := preload("res://scripts/battle_lab/putanik_magic.gd")
 const Slovozhor := preload("res://scripts/battle_lab/slovozhor_art.gd")
 const AttackShadows := preload("res://scripts/battle_lab/lab_attack_shadows.gd")
 const KNIGHT := preload("res://assets/battle_lab/fighters/knight/profile.png")
@@ -42,8 +41,7 @@ const CANVAS := Vector2(480, 270)
 const IDLE_TIME := 3.0
 const BRACE_LEAD := .11
 const CONTACT_TIME := IDLE_TIME + 0.43
-const PUTANIK_FLIGHT := .24
-const PUTANIK_CONTACT := IDLE_TIME + .29 + PUTANIK_FLIGHT
+const PUTANIK_WINDUP := .29
 const SLOVOZHOR_FLIGHT := .26
 const SLOVOZHOR_CONTACT := IDLE_TIME + .27 + SLOVOZHOR_FLIGHT
 const FADE_START := IDLE_TIME + 1.08
@@ -123,17 +121,14 @@ func _draw() -> void:
 	var hero_frame := _knight_frame()
 	var shield_tip: Vector2 = KNIGHT_SHIELD[hero_frame]
 	var shield := hero_feet + (shield_tip - Sprites.FEET) * hero_scale
-	var impact := shield
 	match place:
 		Place.LIBRARY:
 			_draw_spider(enemy_feet, shield, hit_age)
 		Place.CELLAR:
-			var guard_tip: Vector2 = KNIGHT_SHIELD[Sprites.Pose.SWING]
-			impact = Vector2(float(scene["knight_x"]) - 4.0, floor_y) + (guard_tip - Sprites.FEET) * hero_scale
-			_draw_putanik(enemy_feet, impact, hit_age)
+			_draw_putanik(enemy_feet, attack_age)
 		Place.RUINS:
 			var guard_tip: Vector2 = KNIGHT_SHIELD[Sprites.Pose.SWING]
-			impact = Vector2(float(scene["knight_x"]) - 4.0, floor_y) + (guard_tip - Sprites.FEET) * hero_scale
+			var impact := Vector2(float(scene["knight_x"]) - 4.0, floor_y) + (guard_tip - Sprites.FEET) * hero_scale
 			_draw_slovozhor(enemy_feet, impact, hit_age)
 		_:
 			var enemy_frames: SpriteFrames = scene["enemy"]
@@ -145,10 +140,7 @@ func _draw() -> void:
 			_draw_fighter(enemy, enemy_feet, enemy_scale, .64 if attacking and frame == 1 else .50, Color.WHITE)
 			_draw_lash(enemy_feet + Vector2(scene["strike_origin"]), shield, floor_y, attack_age)
 	_draw_knight(hero_feet, hero_scale, hero_frame)
-	if place == Place.CELLAR:
-		if hit_age >= 0.0 and hit_age < .32:
-			Magic.shield_impact(self, impact, hit_age)
-	else:
+	if place != Place.CELLAR:
 		_draw_sparks(shield, hit_age, Slovozhor.ENERGY if place == Place.RUINS else Color("#bc6fe6"))
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(bounds, Color(0, 0, 0, smoothstep(FADE_START, BLACK_TIME, elapsed)))
@@ -166,7 +158,7 @@ func _attack_frame(frames: SpriteFrames, age: float) -> int:
 func _contact_time() -> float:
 	match place:
 		Place.CELLAR:
-			return PUTANIK_CONTACT
+			return INF
 		Place.RUINS:
 			return SLOVOZHOR_CONTACT
 	return CONTACT_TIME
@@ -212,19 +204,11 @@ func _draw_spider(feet: Vector2, shield: Vector2, age: float) -> void:
 	Silk.net(self, point, mouth.direction_to(shield), lerpf(7.0, 24.0, t), elapsed, dissipate)
 
 
-func _draw_putanik(feet: Vector2, shield: Vector2, age: float) -> void:
-	var cast_age := age + PUTANIK_FLIGHT
+func _draw_putanik(feet: Vector2, age: float) -> void:
+	var cast_age := age - PUTANIK_WINDUP
 	if cast_age < 0.0:
-		cast_age *= Putanik.WINDUP / (PUTANIK_CONTACT - PUTANIK_FLIGHT - IDLE_TIME)
-	var visual_scale := .76
-	Putanik.draw(self, feet, cast_age, elapsed, Color.WHITE, visual_scale)
-	if age >= -PUTANIK_FLIGHT and age < 0.0:
-		var flight := inverse_lerp(-PUTANIK_FLIGHT, 0.0, age)
-		var muzzle := Putanik.muzzle(feet, 0.0, visual_scale)
-		var axis := muzzle.direction_to(shield)
-		var point := muzzle.lerp(shield - axis * 9.0, flight)
-		AttackShadows.shadow(self, Vector2(point.x + 3, feet.y + 7), 10.0)
-		Magic.bolt(self, point, axis, 9.0, elapsed)
+		cast_age *= Putanik.WINDUP / PUTANIK_WINDUP
+	Putanik.draw(self, feet, cast_age, elapsed, Color.WHITE, .76)
 
 
 func _draw_slovozhor(feet: Vector2, shield: Vector2, age: float) -> void:

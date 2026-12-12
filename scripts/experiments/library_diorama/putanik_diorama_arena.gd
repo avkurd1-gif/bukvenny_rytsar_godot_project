@@ -5,7 +5,8 @@ const RitualHall := preload("res://scripts/experiments/library_diorama/putanik_h
 const Frames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const ACTOR_SIZE := Vector2i(384, 256)
 const ACTOR_FEET := Vector2(188, 206)
-const ENEMY_PIXEL := .034
+# Hood to hem is 1.20 times the knight at the standard 34-degree battle view.
+const ENEMY_PIXEL := .02545
 const ENEMY_DISPLAY_OFFSET := Vector3(0, 0, 1.39)
 const OPENING_RELEASE := .78
 const WARNING_HEIGHT := .038
@@ -35,7 +36,7 @@ func _ready() -> void:
 	add_child(_actor_view)
 	_stage.setup_sprite(_actor, _actor_view.get_texture(), ENEMY_PIXEL)
 	_actor.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	_actor_shadow = _stage.make_contact_shadow(Vector2(2.85, 2.45), .66)
+	_actor_shadow = _stage.make_contact_shadow(Vector2(2.15, 1.85), .66)
 
 
 func reset_view(config: Dictionary) -> void:
@@ -128,13 +129,32 @@ func _paint_ground_warnings(air: CanvasItem) -> void:
 			continue
 		var urgency := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
 		if cue.has("area_radius"):
-			var outline := _seal_footprint(cue["center"], float(cue["area_radius"]))
-			Magic.seal_outline(air, _project_warning(outline), _clock, urgency)
+			var center: Vector2 = cue["center"]
+			var radius := float(cue["area_radius"])
+			var at := _stage._project(center, WARNING_HEIGHT)
+			var outline := _project_warning(_seal_footprint(center, radius))
+			Magic.seal_limits(air, outline, at)
+			Magic.seal_marker(air, at, _seal_screen_radius(center, radius), _clock, urgency)
 		elif cue["kind"] == "surge":
+			var direction := Vector2.UP if cue.get("reverse", false) else Vector2.DOWN
 			for danger: Rect2 in Hazards.rectangles(cue, bounds, elapsed, true):
 				var clipped := danger.intersection(bounds)
-				if clipped.has_area():
-					Silk.warning_polygon(air, _project_warning(_rectangle(clipped)), urgency)
+				if not clipped.has_area():
+					continue
+				var front := _wave_front(clipped, direction)
+				var projected := _project_warning(front)
+				var middle := (front[0] + front[1]) * .5
+				var step := _stage._project(middle + direction * 8.0, WARNING_HEIGHT)
+				var forward := _stage._project(middle, WARNING_HEIGHT).direction_to(step)
+				Magic.wave_warning(air, projected[0], projected[1], forward, _clock, urgency)
+
+
+func _seal_screen_radius(center: Vector2, radius: float) -> float:
+	var across := _stage._project(center - Vector2.RIGHT * radius, WARNING_HEIGHT).distance_to(
+		_stage._project(center + Vector2.RIGHT * radius, WARNING_HEIGHT))
+	var along := _stage._project(center - Vector2.DOWN * radius, WARNING_HEIGHT).distance_to(
+		_stage._project(center + Vector2.DOWN * radius, WARNING_HEIGHT))
+	return sqrt(across * along) * .46
 
 
 func _project_warning(points: PackedVector2Array) -> PackedVector2Array:
@@ -162,12 +182,6 @@ func _paint_air() -> void:
 			var middle := _stage._project(center, .11)
 			var edge := _stage._project(center + Vector2(radius, 0), .11)
 			Magic.seal_burst(air, middle, minf(middle.distance_to(edge), 60.0), _age(hazard) * .87)
-	if is_finite(opening_time) and _cast_age >= 0.0 and _cast_age < .42:
-		var flight := clampf(_cast_age / .42, 0.0, 1.0)
-		var start := _stage._project_world(_world_muzzle(0.0))
-		var end := _stage._project(Vector2(bounds.get_center().x, bounds.size.y * .54), .33)
-		Magic.bolt(air, start.lerp(end, flight),
-			start.direction_to(end), 9.0, _clock)
 	if spell_progress >= 0.0:
 		var foot := _stage.to_world(knight.position)
 		var tip := _stage._project_world(Frames.blade_tip(camera, foot, Stage.KNIGHT_PIXEL, spell_progress))

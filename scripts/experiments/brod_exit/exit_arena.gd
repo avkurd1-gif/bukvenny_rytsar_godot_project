@@ -1,6 +1,7 @@
 extends "res://scripts/battle_lab/inkling_arena.gd"
 
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
+const RenderResolution := preload("res://scripts/experiments/render_resolution.gd")
 const KnightFrames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const KNIGHT_EDGE := preload("res://scripts/experiments/klyaksa_diorama/lake_knight_light.gdshader")
@@ -29,6 +30,7 @@ const DEMO_RELEASE := .53
 
 var village: Walk
 var _world_view: SubViewport
+var _render_scale := 1.0
 var _ground_view: SubViewport
 var _ground: Node2D
 var _field: MeshInstance3D
@@ -53,7 +55,7 @@ var _idle_time := 0.0
 
 func _ready() -> void:
 	_world_view = SubViewport.new()
-	_world_view.size = VIEW_SIZE
+	_fit_render_target()
 	_world_view.own_world_3d = true
 	_world_view.gui_disable_input = true
 	_world_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -123,6 +125,7 @@ func _ready() -> void:
 	add_child(_air)
 	_build_ground()
 	_build_creature()
+	get_window().size_changed.connect(_fit_render_target)
 
 
 func _build_knight_shadow() -> void:
@@ -225,8 +228,8 @@ func reset_view(config: Dictionary) -> void:
 func apply_view_settings(values: Dictionary) -> float:
 	values = Settlement.DEFAULTS.merged(values, true)
 	var quality := int(values["quality"])
-	var density: float = [.69, .86, 1.0, 1.12][quality] * (float(values["render_scale"]) * .01)
-	_world_view.size = Vector2i(VIEW_SIZE * density)
+	_render_scale = float(values["render_scale"]) * .01
+	_fit_render_target()
 	_world_view.positional_shadow_atlas_size = [512, 1024, 2048][int(values["shadows"])]
 	village.reflection_view.size = [Vector2i(224, 126), Vector2i(320, 180),
 		Vector2i(448, 252), Vector2i(512, 288)][quality]
@@ -274,6 +277,10 @@ func apply_view_settings(values: Dictionary) -> float:
 		material.set_shader_parameter("glints", values["glints"] * .01)
 		material.set_shader_parameter("distortion", values["distortion"] * .01)
 	return apply_camera_pose(values)
+
+
+func _fit_render_target() -> void:
+	_world_view.size = RenderResolution.fit(get_window().size, _render_scale)
 
 
 func apply_camera_pose(values: Dictionary) -> float:

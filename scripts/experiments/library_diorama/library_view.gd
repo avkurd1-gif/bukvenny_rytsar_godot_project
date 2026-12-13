@@ -3,6 +3,7 @@ extends RefCounted
 const Hall := preload("res://scripts/experiments/library_diorama/library_hall.gd")
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
+const RenderResolution := preload("res://scripts/experiments/render_resolution.gd")
 const Frames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const FOCUS := preload("res://scripts/experiments/library_diorama/library_optics.gdshader")
@@ -16,6 +17,7 @@ var bounds: Rect2
 var hall: Hall
 var camera := Camera3D.new()
 var _world := SubViewport.new()
+var _render_scale := 1.0
 var _ground_view := SubViewport.new()
 var _field := MeshInstance3D.new()
 var _ground := Node2D.new()
@@ -33,7 +35,6 @@ var _idle := 0.0
 
 func attach(owner: Control, scene_hall: Hall, paint_ground: Callable, paint_air: Callable) -> void:
 	hall = scene_hall
-	_world.size = SCREEN
 	_world.own_world_3d = true
 	_world.gui_disable_input = true
 	_world.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -73,6 +74,8 @@ func attach(owner: Control, scene_hall: Hall, paint_ground: Callable, paint_air:
 	owner.add_child(_air)
 	_build_ground(owner, paint_ground)
 	_build_knight()
+	owner.get_window().size_changed.connect(_fit_render_target)
+	_fit_render_target()
 
 
 func _build_ground(owner: Control, paint_ground: Callable) -> void:
@@ -156,12 +159,8 @@ func to_world(point: Vector2) -> Vector3:
 
 
 func apply_view(values: Dictionary) -> void:
-	var quality := int(values["quality"])
-	var density: float = [.69, .86, 1.0, 1.12][quality] * (float(values["render_scale"]) * .01)
-	if OS.has_feature("web"):
-		var window_density := Vector2(_air.get_window().size) / Vector2(SCREEN)
-		density = minf(density, maxf(.52, minf(window_density.x, window_density.y) * 1.15))
-	_world.size = Vector2i(16, 9) * maxi(8, roundi(density * 64.0))
+	_render_scale = float(values["render_scale"]) * .01
+	_fit_render_target()
 	Profile.apply_optics(_focus, _grade, values)
 	_focus.set_shader_parameter("lateral_blur", .26)
 	_focus.set_shader_parameter("lantern_position", Hall.CANDLE_LEFT)
@@ -169,6 +168,10 @@ func apply_view(values: Dictionary) -> void:
 	_grade.set_shader_parameter("vignette", .13)
 	hall.configure(values)
 	_hero_material.set_shader_parameter("moon_light", values["cold"] * .01)
+
+
+func _fit_render_target() -> void:
+	_world.size = RenderResolution.fit(_air.get_window().size, _render_scale)
 
 
 func apply_camera_pose(values: Dictionary, radius: float, enemy_feet: Vector2) -> float:

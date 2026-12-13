@@ -7,6 +7,7 @@ enum Stage { WALK, ARRIVAL, BATTLE, AFTERMATH, EXIT, FINISHED }
 
 const World := preload("res://scripts/experiments/forest/forest_world.gd")
 const HUD := preload("res://scripts/experiments/forest/forest_hud.gd")
+const RenderResolution := preload("res://scripts/experiments/render_resolution.gd")
 const Klyaksa := preload("res://scripts/battle_lab/klyaksa_duel.gd")
 const DUEL := preload("res://scenes/experiments/KlyaksaDuel.tscn")
 const VIEW_SIZE := Vector2i(1024, 576)
@@ -19,7 +20,8 @@ const AFTERMATH := [
 	"«Эти создания не появились сами собой… Кто-то управляет ими». Рыцарь повернул к Светлогорью.",
 ]
 
-@onready var viewport_box: SubViewportContainer = $ViewportBox
+@onready var viewport_box: TextureRect = $ViewportBox
+@onready var world_view: SubViewport = $ViewportBox/Viewport
 @onready var world: World = $ViewportBox/Viewport/Forest
 @onready var hud: HUD = $HUD
 
@@ -39,6 +41,9 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	get_window().content_scale_size = VIEW_SIZE
+	viewport_box.texture = world_view.get_texture()
+	get_window().size_changed.connect(_fit_render_target)
+	_fit_render_target()
 	hud.build()
 	hud.show_trail(false)
 	if not story_location.is_empty():
@@ -51,6 +56,10 @@ func _ready() -> void:
 	hud.lab_requested.connect(_return_to_lab)
 	world.shore_reached.connect(_arrive)
 	world.trail_left.connect(_finish)
+
+
+func _fit_render_target() -> void:
+	world_view.size = RenderResolution.fit(get_window().size)
 
 
 func _physics_process(_delta: float) -> void:

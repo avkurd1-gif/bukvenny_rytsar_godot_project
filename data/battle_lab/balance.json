@@ -12,17 +12,6 @@
   "light": {"capacity": 3, "powered_cost": 3, "correct_gain": 1, "perfect_gain": 1},
   "hunt": {"first_shot": 0.86, "wave_pause": 0.45, "rune_y": 0.20, "rune_margin": 0.12, "pickup_radius": 13},
   "timing": {"intro": 0.55, "strike": 0.74, "impact": 0.45, "wrong_answer": 0.92, "between": 0.36, "first_shot": 0.69, "stop_spawning": 0.70},
-  "words": {
-    "options": 3, "retry_after": 2, "extra_letters": ["О", "А", "Е", "И", "У", "Э"],
-    "opening": {"word": "С_БАКА", "fullWord": "СОБАКА", "answers": ["О"], "options": ["А", "О", "Е"]},
-    "pool": [
-      "абрикос", "академия", "акварель", "антресоли", "аромат", "архитектор",
-      "аукцион", "исказить", "истина", "инженер", "каморка", "каникулы",
-      "капюшон", "квитанция", "коварный", "колдун", "колыхать", "комедия",
-      "комфорт", "конверт", "конкурент", "конфликт", "корзина", "король",
-      "космос", "ладья", "легенда", "мгновение"
-    ]
-  },
   "difficulties": [
     {"name": "Спокойно", "speed": 0.79, "frequency": 0.83, "amount": 0.86},
     {"name": "Обычно", "speed": 1.0, "frequency": 1.0, "amount": 1.0},

@@ -2,6 +2,7 @@ extends Control
 
 enum Phase { MENU, INTRO, WORD, STRIKE, REVEAL, DEFENSE, HUNT, BETWEEN, VICTORY, DEFEAT }
 
+const GameFront := preload("res://scripts/story/game_front.gd")
 const KnightLighting := preload("res://scripts/experiments/knight_lighting/lighting_lab.gd")
 const View := preload("res://scripts/battle_lab/lab_view.gd")
 const Words := preload("res://scripts/battle_lab/lab_words.gd")
@@ -21,6 +22,8 @@ const TavernComic := preload("res://scripts/experiments/brod_exit/tavern_comic.g
 const BROD_EXIT_DUEL := preload("res://scenes/experiments/BrodExitDuel.tscn")
 const INKLING_DUEL := preload("res://scenes/experiments/InklingDuel.tscn")
 const WEBWEAVER_DUEL := preload("res://scenes/experiments/WebweaverDuel.tscn")
+const PUTANIK_DIORAMA := preload("res://scenes/experiments/PutanikDiorama.tscn")
+const LIBRARY_DIORAMA := preload("res://scenes/experiments/LibraryDiorama.tscn")
 const PUTANIK_DUEL := preload("res://scenes/experiments/PutanikDuel.tscn")
 const SLOVOZHOR_DUEL := preload("res://scenes/experiments/SlovozhorDuel.tscn")
 const DictionarySource := preload("res://scripts/word_manager.gd")
@@ -32,9 +35,12 @@ const SFX := {
 	"victory": preload("res://assets/battle_lab/sfx/victory.wav"),
 }
 
+@export var game_frontend := false
+
 @onready var view: View = $View
 @onready var audio: AudioStreamPlayer = $Audio
 
+var front: GameFront
 var config: Dictionary
 var words := Words.new()
 var forest: Forest
@@ -79,7 +85,7 @@ func _ready() -> void:
 	if not source.load_database():
 		push_error("Battle Lab: не удалось загрузить базу слов.")
 	var empty: Array[String] = []
-	words.setup(config["words"], source.get_words_for_letters(empty))
+	words.setup(source.get_words_for_letters(empty))
 	var args := OS.get_cmdline_user_args()
 	view.build(config, args.has("--battle-lab-legacy") or args.has("--battle-lab-mode=b"))
 	if args.has("--battle-lab-boss=klyaksa"):
@@ -97,6 +103,8 @@ func _ready() -> void:
 	view.start_requested.connect(start_run)
 	view.inkling_requested.connect(start_inkling)
 	view.webweaver_requested.connect(start_webweaver)
+	view.library_diorama_requested.connect(start_library_diorama)
+	view.putanik_diorama_requested.connect(start_putanik_diorama)
 	view.putanik_requested.connect(start_putanik)
 	view.slovozhor_requested.connect(start_slovozhor)
 	view.boss_requested.connect(start_boss)
@@ -132,6 +140,16 @@ func _ready() -> void:
 	elif args.has("--battle-lab-diorama"):
 		view.select_boss()
 		start_diorama_camera()
+	elif args.has("--battle-lab-library"):
+		start_library_diorama()
+	elif args.has("--battle-lab-putanik-diorama"):
+		start_putanik_diorama()
+	elif args.has("--battle-lab-brod-walk"):
+		start_route_walk()
+	elif game_frontend or args.has("--story-game"):
+		front = GameFront.new()
+		add_child(front)
+		front.setup(self)
 
 
 func _fit_window() -> void:
@@ -163,12 +181,20 @@ func start_webweaver() -> void:
 	_open_duel(WEBWEAVER_DUEL)
 
 
+func start_library_diorama() -> void:
+	_open_duel(LIBRARY_DIORAMA)
+
+
 func start_putanik() -> void:
 	_open_duel(PUTANIK_DUEL)
 
 
+func start_putanik_diorama() -> void:
+	_open_duel(PUTANIK_DIORAMA)
+
+
 func start_slovozhor(stage := -1) -> void:
-	open_menu()
+	open_menu(false)
 	view.hide()
 	slovozhor = SLOVOZHOR_DUEL.instantiate()
 	slovozhor.practice_phase = stage
@@ -180,8 +206,8 @@ func start_slovozhor(stage := -1) -> void:
 
 
 func _open_duel(scene: PackedScene, stage := -1, open_camera := false, miniature := false) -> void:
-	open_menu()
-	var wait_for_opening_frame := miniature and stage < 0 and not open_camera
+	open_menu(false)
+	var wait_for_opening_frame := (miniature and stage < 0 or scene in [BROD_EXIT_DUEL, LIBRARY_DIORAMA, PUTANIK_DIORAMA]) and not open_camera
 	if not wait_for_opening_frame:
 		view.hide()
 	inkling = scene.instantiate()
@@ -192,8 +218,8 @@ func _open_duel(scene: PackedScene, stage := -1, open_camera := false, miniature
 		inkling.open_camera_first = open_camera
 	if inkling is Diorama:
 		inkling.miniature = miniature
-		if wait_for_opening_frame:
-			inkling.opening_frame_ready.connect(view.hide, CONNECT_ONE_SHOT)
+	if wait_for_opening_frame:
+		inkling.opening_frame_ready.connect(view.hide, CONNECT_ONE_SHOT)
 	inkling.immortal = view.immortal_toggle.button_pressed
 	inkling.lab_requested.connect(open_menu)
 	add_child(inkling)
@@ -202,7 +228,7 @@ func _open_duel(scene: PackedScene, stage := -1, open_camera := false, miniature
 
 
 func start_run(index: int, difficulty: int, forced: String, sequential: bool, immortal: bool, hitboxes: bool, debug: bool, mode := 0) -> void:
-	open_menu()
+	open_menu(false)
 	_fit_window()
 	_difficulty = config["difficulties"][difficulty]
 	_force_pattern = forced
@@ -266,7 +292,7 @@ func start_miniature_lake(stage := -1) -> void:
 
 
 func start_knight_lighting(inspect_boss := false) -> void:
-	open_menu()
+	open_menu(false)
 	view.hide()
 	lighting_preview = KnightLighting.new()
 	lighting_preview.inspect_boss = inspect_boss
@@ -281,11 +307,14 @@ func start_route_comic() -> void:
 
 
 func _start_tavern_comic() -> void:
-	_open_comic(TavernComic.new(), start_route_walk.bind(false, true))
+	var after := Callable(start_route_walk).bind(false, true)
+	if is_instance_valid(front) and front.story_active:
+		after = front.advance_to.bind(3)
+	_open_comic(TavernComic.new(), after)
 
 
 func _open_comic(panel: BlankComic, advance: Callable) -> void:
-	open_menu()
+	open_menu(false)
 	view.hide()
 	comic_preview = panel
 	comic_preview.continued.connect(advance, CONNECT_DEFERRED)
@@ -295,13 +324,17 @@ func _open_comic(panel: BlankComic, advance: Callable) -> void:
 
 
 func start_route_walk(preview := false, after_tavern := false) -> void:
-	open_menu()
+	open_menu(false)
 	view.hide()
 	walk_preview = BROD_WALK.instantiate()
 	walk_preview.open_camera_first = preview
 	walk_preview.after_tavern = after_tavern
-	walk_preview.tavern_reached.connect(_start_tavern_comic, CONNECT_DEFERRED)
-	walk_preview.exit_reached.connect(_start_exit_duel, CONNECT_DEFERRED)
+	if is_instance_valid(front) and front.story_active:
+		walk_preview.tavern_reached.connect(front.advance_to.bind(2), CONNECT_DEFERRED)
+		walk_preview.exit_reached.connect(front.advance_to.bind(4), CONNECT_DEFERRED)
+	else:
+		walk_preview.tavern_reached.connect(_start_tavern_comic, CONNECT_DEFERRED)
+		walk_preview.exit_reached.connect(_start_exit_duel, CONNECT_DEFERRED)
 	walk_preview.lab_requested.connect(open_menu, CONNECT_DEFERRED)
 	walk_preview.fullscreen_requested.connect(view._toggle_fullscreen)
 	_fit_window()
@@ -310,10 +343,14 @@ func start_route_walk(preview := false, after_tavern := false) -> void:
 
 func _start_exit_duel(preview := false) -> void:
 	_open_duel(BROD_EXIT_DUEL, -1, preview)
+	if is_instance_valid(front) and front.story_active:
+		var duel := inkling as ExitDuel
+		duel.story_victory.connect(front.record_forest)
+		duel.story_continue = front.advance_to.bind(5)
 
 
 func start_forest() -> void:
-	open_menu()
+	open_menu(false)
 	view.hide()
 	forest = FOREST_TRAIL.instantiate()
 	forest.tempo = view.battle_tempo()
@@ -333,7 +370,7 @@ func next_enemy() -> void:
 	_begin_enemy(enemy_index + 1)
 
 
-func open_menu() -> void:
+func open_menu(show_front := true) -> void:
 	if is_instance_valid(lighting_preview):
 		remove_child(lighting_preview)
 		lighting_preview.queue_free()
@@ -365,6 +402,8 @@ func open_menu() -> void:
 	_fit_window()
 	view.show_menu()
 	view.show()
+	if show_front and is_instance_valid(front):
+		front.show_return_menu()
 
 
 func _show_word() -> void:
@@ -388,7 +427,13 @@ func answer(letter: String) -> void:
 	if phase not in [Phase.WORD, Phase.HUNT] or not question["options"].has(letter):
 		return
 	_cue("select")
-	var correct: bool = letter == question["answers"][0]
+	if not words.record(letter, question):
+		if phase == Phase.HUNT:
+			_begin_arena(question["options"])
+			view.hunt_power.set_pressed_no_signal(_power_selected)
+		view.update_question(question, words.entered)
+		return
+	var correct: bool = words.entered == question["answers"]
 	if correct:
 		var cost := int(config["light"]["powered_cost"])
 		_powered_strike = _power_selected and light >= cost
@@ -401,7 +446,6 @@ func answer(letter: String) -> void:
 	else:
 		errors += 1
 		_round_miss = question["fullWord"]
-		words.remember(question)
 		_powered_strike = false
 		_enter(Phase.REVEAL)
 	view.reveal(question, correct, _powered_strike)

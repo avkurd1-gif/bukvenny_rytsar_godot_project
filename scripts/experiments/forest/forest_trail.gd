@@ -1,6 +1,7 @@
 extends Control
 
 signal lab_requested
+signal story_finished
 
 enum Stage { WALK, ARRIVAL, BATTLE, AFTERMATH, EXIT, FINISHED }
 
@@ -22,6 +23,8 @@ const AFTERMATH := [
 @onready var world: World = $ViewportBox/Viewport/Forest
 @onready var hud: HUD = $HUD
 
+var story_location := ""
+var _peaceful := false
 var stage := Stage.WALK
 var duel: Klyaksa
 var tempo := 1.0
@@ -29,12 +32,22 @@ var immortal := false
 var _page := 0
 
 
+func _enter_tree() -> void:
+	get_node("ViewportBox/Viewport/Forest").story_location = story_location
+
+
 func _ready() -> void:
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	get_window().content_scale_size = VIEW_SIZE
 	hud.build()
 	hud.show_trail(false)
+	if not story_location.is_empty():
+		hud.set_story_goal(
+			"Светлогорье" if story_location == "town" else "Опушка Тихого Брода",
+			"Найди дом отца Миры за рыночной площадью" if story_location == "town" else "Иди по лесной тропе к поляне"
+		)
 	hud.continued.connect(_advance)
+	hud.destination_pressed.connect(_enter_father_house)
 	hud.lab_requested.connect(_return_to_lab)
 	world.shore_reached.connect(_arrive)
 	world.trail_left.connect(_finish)
@@ -43,6 +56,16 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if stage in [Stage.WALK, Stage.EXIT]:
 		world.direction = hud.direction()
+	if story_location == "forest" and not _peaceful and world.hero.position.z < -17.0:
+		_peaceful = true
+		hud.set_story_goal("Лесная тропа", "Дойди до поляны, чтобы остановиться с Мирой")
+	if story_location == "town" and stage == Stage.WALK:
+		if world.at_father_door():
+			hud.set_destination("Войти в дом отца Миры   [E]", true)
+		elif world.hero.position.z < World.FATHER_DOOR + 4.3:
+			hud.set_destination("Дом отца Миры · подойди к двери за вывеской")
+		else:
+			hud.set_destination("")
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -51,13 +74,29 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_return_to_lab()
+	elif story_location == "town" and stage == Stage.WALK and event is InputEventKey \
+			and event.pressed and not event.echo and event.physical_keycode in [KEY_E, KEY_ENTER]:
+		_enter_father_house()
 	elif stage in [Stage.ARRIVAL, Stage.AFTERMATH, Stage.FINISHED] and event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
 		_advance()
 
 
+func _enter_father_house() -> void:
+	if story_location != "town" or stage != Stage.WALK or not world.at_father_door():
+		return
+	world.walking = false
+	world.hero.stop()
+	hud.set_destination("")
+	_arrive()
+
+
 func _arrive() -> void:
 	if stage != Stage.WALK:
+		return
+	if not story_location.is_empty():
+		stage = Stage.FINISHED
+		story_finished.emit()
 		return
 	stage = Stage.ARRIVAL
 	_page = 0

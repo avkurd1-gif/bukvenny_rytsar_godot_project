@@ -6,6 +6,7 @@ signal restart_pressed
 
 @export var objective_text := "Иди по дороге к таверне"
 
+const WalkLayout := preload("res://scripts/exploration_walk/walk_hud_layout.gd")
 const PANEL_BG := Color("#21212edb")
 const OUTLINE := Color("#a38c714f")
 const GOLD := Color("#eee0bc")
@@ -14,8 +15,6 @@ const PAD_KEYS := {
 	&"left": Vector2(-1, 0), &"right": Vector2(1, 0),
 }
 const KEY_GLYPHS := {&"up": "↑", &"left": "←", &"down": "↓", &"right": "→"}
-const PAD_GRID := {&"up": Vector2(1, 0), &"left": Vector2(0, 1),
-	&"down": Vector2(1, 1), &"right": Vector2(2, 1)}
 
 var pointers: Dictionary = {}
 var drag_ids: Dictionary = {}
@@ -33,6 +32,7 @@ var goal: Label
 var notice_panel: PanelContainer
 var notice: Label
 var action_label: Label
+var _action_available := false
 var pause_label: Label
 var dimmer: ColorRect
 var modal: PanelContainer
@@ -67,7 +67,7 @@ func _ready() -> void:
 
 	for key: StringName in PAD_KEYS:
 		_add_target(key, KEY_GLYPHS[key])
-	action_label = _add_target(&"action", "Действие")
+	action_label = _add_target(&"action", "")
 	action_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	pause_label = _add_target(&"pause", "Ⅱ")
 	set_action("")
@@ -117,10 +117,16 @@ func set_goal(value: String) -> void:
 	goal.text = value
 
 
-func set_action(value: String) -> void:
-	action_label.text = value if not value.is_empty() else "Действие"
-	action_label.modulate.a = 0.53 if value.is_empty() else 1.0
-	_style(targets[&"action"], not value.is_empty())
+func set_action(value: String, available := false) -> void:
+	targets[&"action"].visible = not value.is_empty()
+	if action_label.text == value and _action_available == available:
+		return
+	action_label.text = value
+	_action_available = available
+	_style(targets[&"action"], available)
+	if available:
+		notice_remaining = 0.0
+		notice_panel.hide()
 
 
 func show_notice(value: String, seconds := 4.6) -> void:
@@ -153,7 +159,8 @@ func _input(event: InputEvent) -> void:
 			pause_pressed.emit()
 			get_viewport().set_input_as_handled()
 		elif event.physical_keycode in [KEY_E, KEY_ENTER] and not blocked:
-			action_pressed.emit()
+			if _action_available:
+				action_pressed.emit()
 			get_viewport().set_input_as_handled()
 		return
 	if blocked:
@@ -191,7 +198,8 @@ func _pointer(id: int, point: Vector2, pressed: bool) -> void:
 	var target := _hit(point)
 	match target:
 		&"action":
-			action_pressed.emit()
+			if _action_available:
+				action_pressed.emit()
 		&"pause":
 			pause_pressed.emit()
 		&"":
@@ -216,7 +224,7 @@ func _move_pointer(id: int, point: Vector2) -> void:
 func _hit(point: Vector2) -> StringName:
 	for key: StringName in targets:
 		var panel := targets[key] as PanelContainer
-		if panel.get_global_rect().has_point(point):
+		if panel.is_visible_in_tree() and panel.get_global_rect().has_point(point):
 			return key
 	return &""
 
@@ -280,19 +288,17 @@ func _layout() -> void:
 		return
 	var size := get_viewport().get_visible_rect().size
 	var portrait := size.x < size.y
-	display_unit = size.x / (420.0 if portrait else 1280.0)
+	display_unit = WalkLayout.scale_for(size)
 	var margin := 15.0 * display_unit
-	var lower := (28.0 if portrait else 18.0) * display_unit
-	var tile := 57.0 * display_unit
-	var gap := 5.0 * display_unit
-	var pad_base := Vector2(margin, size.y - lower - tile * 2.0 - gap)
+	var pad_base := WalkLayout.pad_origin(size, display_unit)
 	for key: StringName in PAD_KEYS:
 		var panel := targets[key] as PanelContainer
-		panel.position = pad_base + PAD_GRID[key] * (tile + gap)
-		panel.size = Vector2.ONE * tile
 		var arrow := panel.get_child(0) as Label
-		arrow.add_theme_font_size_override("font_size", roundi(30.0 * display_unit))
+		arrow.add_theme_font_size_override("font_size", roundi(24.0 * display_unit))
 		_style(panel, key in pointers.values())
+		var cell := WalkLayout.pad_tile(key, display_unit)
+		panel.position = pad_base + cell.position
+		panel.size = cell.size
 
 	objective.position = Vector2(margin, margin)
 	objective.size = Vector2((308.0 if portrait else 320.0) * display_unit, 63.0 * display_unit)
@@ -301,10 +307,11 @@ func _layout() -> void:
 	_style(objective, false)
 
 	var action := targets[&"action"] as PanelContainer
-	var action_width := (159.0 if portrait else 205.0) * display_unit
-	action_label.add_theme_font_size_override("font_size", roundi(15.0 * display_unit))
-	action.position = Vector2(size.x - margin - action_width, size.y - lower - tile)
-	action.size = Vector2(action_width, tile)
+	action_label.add_theme_font_size_override("font_size", roundi(19.0 * display_unit))
+	_style(action, _action_available)
+	var prompt := WalkLayout.prompt_rect(size, display_unit)
+	action.position = prompt.position
+	action.size = prompt.size
 
 	var pause := targets[&"pause"] as PanelContainer
 	var pause_width := 49.0 * display_unit
@@ -315,7 +322,7 @@ func _layout() -> void:
 
 	notice.add_theme_font_size_override("font_size", roundi(16.0 * display_unit))
 	var notice_width := minf(size.x - margin * 2.0, 580.0 * display_unit)
-	notice_panel.position = Vector2((size.x - notice_width) * 0.5, pad_base.y - 68.0 * display_unit)
+	notice_panel.position = Vector2((size.x - notice_width) * 0.5, prompt.position.y - 58.0 * display_unit)
 	notice_panel.size = Vector2(notice_width, 51.0 * display_unit)
 	_style(notice_panel, false)
 

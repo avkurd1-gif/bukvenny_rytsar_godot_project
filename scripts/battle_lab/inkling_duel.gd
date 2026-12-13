@@ -58,10 +58,7 @@ func _ready() -> void:
 	var source := Source.new()
 	source.load_database()
 	var available: Array[String] = []
-	var word_settings: Dictionary = lab_config["words"]
-	if config.has("opening"):
-		word_settings["opening"] = config["opening"]
-	words.setup(word_settings, source.get_words_for_letters(available))
+	words.setup(source.get_words_for_letters(available))
 	hud.build()
 	hud.answered.connect(answer)
 	hud.restarted.connect(restart)
@@ -161,7 +158,10 @@ func answer(letter: String) -> void:
 	if state != State.WORD or not question["options"].has(letter):
 		return
 	_play(audio, SELECT)
-	if letter == question["answers"][0]:
+	if not words.record(letter, question):
+		hud.update_word(question, words.entered)
+		return
+	if words.entered == question["answers"]:
 		correct += 1
 		_struck = false
 		arena.prepare_spell()
@@ -169,7 +169,6 @@ func answer(letter: String) -> void:
 		_enter(State.SHOT)
 	else:
 		mistakes += 1
-		words.remember(question)
 		hud.show_answer(question, false)
 		_enter(State.REVEAL)
 	_refresh()
@@ -183,7 +182,7 @@ func _begin_wave() -> void:
 	var phase_data: Dictionary = config["phases"][phase_index]
 	var patterns: Array = phase_data["patterns"]
 	var attack: Dictionary = patterns[_wave_index % patterns.size()]
-	_start_wave(attack, float(phase_data["duration"]))
+	_start_wave(attack.merged(phase_data.get("attack_settings", {}), true), float(phase_data["duration"]))
 
 
 func _start_wave(attack: Dictionary, seconds: float) -> void:

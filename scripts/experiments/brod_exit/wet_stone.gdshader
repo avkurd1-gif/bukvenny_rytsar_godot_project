@@ -1,26 +1,27 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-uniform vec3 lantern_position;
-uniform vec3 ink_position;
 uniform vec3 moon_direction;
-uniform float cold_light = 1.0;
-uniform float warmth = 1.0;
-uniform float magic = 1.0;
+uniform vec4 moon_color : source_color;
+uniform float cold = 1.0;
+uniform vec3 lantern_position;
+uniform vec4 lantern_color : source_color;
+uniform float lamp_wetness = 1.0;
+uniform vec3 ink_position;
+uniform float magic = 0.0;
+uniform float wetness_strength = 1.0;
 uniform float reflection_strength = 1.0;
 uniform float ambient_contact = .85;
+uniform vec4 stains[4];
+uniform float corruption_range = 1.25;
+uniform float corruption_strength = .65;
+uniform int corruption_count = 5;
 varying vec3 world_position;
 varying vec3 stone_color;
 varying float top_face;
 varying vec2 block_uv;
 
-float grain(vec2 p) {
-	vec2 base = floor(p);
-	vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(p));
-	vec4 phase = vec4(dot(base, vec2(127.1, 311.7)));
-	vec4 values = fract(sin(phase + vec4(0, 127.1, 311.7, 438.8)) * 43758.54);
-	return mix(mix(values.x, values.y, f.x), mix(values.z, values.w, f.x), f.y);
-}
+#include "res://scripts/experiments/brod_exit/street_light.gdshaderinc"
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -31,39 +32,56 @@ void vertex() {
 
 void fragment() {
 	vec2 p = world_position.xz;
-	float broad = grain(p * 4.1 + world_position.y * 1.83);
-	float fine = grain(p * 41.0 + world_position.y * 12.1);
-	float damp = smoothstep(.22, .76, grain(p * 1.9));
+	float broad = street_noise(p * 4.1 + world_position.y * 1.83);
+	vec3 sandstone = street_relief(p * 18.0 + world_position.y * vec2(5.3, -6.3));
+	float grit = street_noise(p * 38.0 + world_position.y * vec2(9.2, 11.6));
+	float relief = sandstone.x * .73 + grit * .27;
 	float top_mask = smoothstep(-.05, .70, top_face);
-	float seam = smoothstep(.12, .50, min(block_uv.x, 1.0 - block_uv.x));
-	float green = smoothstep(.70, .92, grain(p * 8.0)) * (1.0 - damp * .48);
-	vec3 dark_slate = vec3(.121, .126, .160);
-	vec3 blue_slate = vec3(.325, .342, .385);
-	vec3 stone = mix(dark_slate, blue_slate, broad * .71 + fine * .29);
-	stone *= mix(vec3(.76), stone_color * 1.25, .48);
-	stone *= mix(.86, 1.07, top_mask) * mix(1.0 - ambient_contact * .21, 1.0, seam);
-	stone = mix(stone, vec3(.097, .127, .081), green * .48);
-	ALBEDO = stone * (1.06 - damp * .29);
-	float wetness = damp * top_mask * min(reflection_strength, 1.0);
-	ROUGHNESS = mix(.87, .25, wetness);
-	SPECULAR = .54 * min(reflection_strength, 1.35);
-	vec3 roughness_normal = vec3(grain((p + vec2(.021, 0.0)) * 41.0) - fine, 0.0,
-		grain((p + vec2(0.0, .021)) * 41.0) - fine);
-	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(roughness_normal, 0.0)).xyz * .16);
-	vec3 world_normal = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+	vec2 edge = min(block_uv, 1.0 - block_uv);
+	float seam = smoothstep(.028, .38, min(edge.x, edge.y));
+	float damp = clamp(smoothstep(.34, .78, street_noise(p * .61) * .56
+		+ street_noise(p * 2.4) * .27 + relief * .17) * wetness_strength, 0.0, 1.0);
+	float green = smoothstep(.66, .90, street_noise(p * 8.0)) * (1.0 - seam) * (1.0 - damp * .54);
+	vec3 stone = mix(vec3(.105, .112, .135), vec3(.34, .32, .32), broad * .64 + relief * .36);
+	stone *= mix(vec3(.74), stone_color * 1.25, .6) * mix(.76, 1.1, top_mask);
+	stone = mix(stone, vec3(.080, .103, .061), green * .77);
+	ALBEDO = stone * (1.0 - damp * .30) * mix(1.0 - ambient_contact * .32, 1.0, seam);
+	AO = mix(1.0, mix(.70, 1.0, seam), min(ambient_contact, 1.0));
+	AO_LIGHT_AFFECT = .58;
+	float wetness = damp * mix(.62, 1.0, top_mask);
+	ROUGHNESS = mix(.91, .27 + relief * .13, wetness);
+	SPECULAR = mix(.26, .83, wetness) * reflection_strength;
+	vec3 normal_delta = vec3(sandstone.y, 0.0, sandstone.z);
+	NORMAL = normalize(NORMAL - mat3(VIEW_MATRIX) * normal_delta * mix(.23, .14, damp));
+
+	// The engine's BRDF receives directional and local light with shadow attenuation.
+	// The narrow emissive spill is reserved for ink embedded in the surface.
+	float stain = 0.0;
+	for (int i = 0; i < 4; i++) {
+		stain += deposited_ink(world_position, stains[i]);
+	}
+	float trace = 0.0;
+	if (abs(p.x) > 4.2 && corruption_strength > .01) {
+		trace = corruption_spill(world_position, corruption_range, corruption_count) * corruption_strength;
+	}
+	vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
 	vec3 eye = normalize(CAMERA_POSITION_WORLD - world_position);
 	vec3 to_lamp = lantern_position - world_position;
 	vec3 to_ink = ink_position - world_position;
-	float warm_wet = exp(-length(to_lamp.xz * vec2(.60, .24))) * damp * (.35 + fine * .65);
-	float ink_wet = exp(-length(to_ink.xz * vec2(.92, .57))) * damp * (.35 + broad * .65);
-	float silver = pow(max(dot(world_normal, normalize(eye + moon_direction)), 0.0), 23.0)
-		* smoothstep(.36, .84, fine) * wetness * cold_light;
-	float amber = pow(max(dot(world_normal, normalize(eye + normalize(to_lamp))), 0.0), 19.0)
-		* warm_wet * warmth;
-	float purple = pow(max(dot(world_normal, normalize(eye + normalize(to_ink))), 0.0), 12.0)
-		* ink_wet * magic;
-	EMISSION = stone * vec3(.105, .094, .123) + reflection_strength * top_mask * (
-		vec3(.38, .53, .79) * silver + vec3(.81, .28, .060) * amber
-		+ vec3(.55, .055, .43) * purple + vec3(.40, .106, .016) * warm_wet * .37 * warmth
-		+ vec3(.29, .012, .22) * ink_wet * .63 * magic);
+	float silver = pow(max(dot(n, normalize(eye + moon_direction)), 0.0), mix(11.0, 29.0, damp));
+	silver *= smoothstep(.49, .85, grit) * smoothstep(.24, .69, damp) * cold;
+	if (silver > .004) {
+		silver *= street_moon_visibility(world_position + n * .02, moon_direction);
+	}
+	float lamp_patch = street_lantern_footprint(world_position, lantern_position);
+	float lamp_angle = max(dot(n, normalize(eye + normalize(to_lamp))), 0.0);
+	float gold = (pow(lamp_angle, 10.0) * .64 + pow(lamp_angle, 28.0) * .38)
+		* lamp_wetness * lamp_patch * (.14 + smoothstep(.34, .86, grit) * .86);
+	float purple = pow(max(dot(n, normalize(eye + normalize(to_ink))), 0.0), 15.0);
+	purple *= magic * exp(-length(to_ink.xz * vec2(.88, .61))) * (.35 + grit * .65);
+	EMISSION = vec3(.48, .029, .40) * (stain * .11 + trace * .095) * (.28 + damp * .72);
+	EMISSION += lantern_color.rgb * lamp_patch * lamp_wetness * top_mask * (.007 + .022 * seam)
+		* mix(.56, 1.0, broad);
+	EMISSION += (moon_color.rgb * silver * .82 + lantern_color.rgb * gold * mix(.74, 1.17, seam)
+		+ vec3(.65, .025, .48) * purple * .30) * reflection_strength * wetness * top_mask;
 }

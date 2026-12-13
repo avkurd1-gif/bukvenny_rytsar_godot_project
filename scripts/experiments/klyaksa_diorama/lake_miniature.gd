@@ -128,7 +128,7 @@ func _water_normal_map() -> NoiseTexture2D:
 	return normals
 
 
-func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) -> void:
+func apply(settings: Dictionary) -> void:
 	Profile.apply_optics(_focus, _grade, settings)
 	var warm := float(settings["warm"]) * .01
 	var cold := float(settings["cold"]) * .01
@@ -153,20 +153,23 @@ func apply(settings: Dictionary, camera: Camera3D, field: PackedVector3Array) ->
 	_water.set_shader_parameter("stone_microrelief", int(settings["quality"]) >= 1)
 	_water.set_shader_parameter("warm_light", warm)
 	_water.set_shader_parameter("reflection_strength", settings["reflections"] * .01)
-	var center := Vector3(0, .9, -1.32)
-	Framing.focus_on_field(_focus, camera, field, center, deg_to_rad(settings["focus_tilt"]), 4.30)
-	var right := camera.global_basis.x
-	var side_limits := Vector2.ZERO
-	for point: Vector3 in field:
-		var side := right.dot(point - center)
-		side_limits = Vector2(minf(side_limits.x, side), maxf(side_limits.y, side))
-	_focus.set_shader_parameter("field_sides", side_limits + Vector2(-1.30, 1.30))
 	_focus.set_shader_parameter("lateral_blur", .92)
 	_focus.set_shader_parameter("lake_air", true)
 	_knight_material.set_shader_parameter("moon_light", cold)
 	if _knight_material.shader == KnightMaterial.SHADER:
 		_knight_material.set_shader_parameter("rim_light", .72 + cold * .38)
 		_knight_material.set_shader_parameter("metal_highlights", 1.0 + cold * .22)
+
+
+func focus_camera(camera: Camera3D, field: PackedVector3Array, tilt: float) -> void:
+	var center := Vector3(0, .9, -1.32)
+	Framing.focus_on_field(_focus, camera, field, center, tilt, 4.30)
+	var right := camera.global_basis.x
+	var side_limits := Vector2.ZERO
+	for point: Vector3 in field:
+		var side := right.dot(point - center)
+		side_limits = Vector2(minf(side_limits.x, side), maxf(side_limits.y, side))
+	_focus.set_shader_parameter("field_sides", side_limits + Vector2(-1.30, 1.30))
 
 
 func _prepare_actor_lighting(lake: Node3D, painted_knight: bool) -> void:

@@ -54,7 +54,6 @@ var _random := RandomNumberGenerator.new()
 var _time := 0.0
 var _pickup_resume_at := 0.0
 var _strike_landed := false
-var _round_number := 0
 var _attack_count := 0
 var _attack_taught := false
 var _practice_credit := 0
@@ -71,14 +70,7 @@ func _ready() -> void:
 	var source := Source.new()
 	source.load_database()
 	var initials: Array[String] = []
-	var dictionary := source.get_words_for_letters(initials)
-	var word_settings: Dictionary = lab["words"].duplicate(true)
-	var extra: Array = config["extra_words"]
-	word_settings["opening"] = extra.front()
-	for task: Dictionary in extra:
-		word_settings["pool"].append(String(task["fullWord"]).to_lower())
-	dictionary.append_array(extra)
-	words.setup(word_settings, dictionary)
+	words.setup(source.get_words_for_letters(initials))
 	arena.letter_round = letters
 	hud.build()
 	hud.answered.connect(answer)
@@ -108,7 +100,6 @@ func restart() -> void:
 	solved = 0
 	mistakes = 0
 	hits = 0
-	_round_number = 0
 	_attack_count = 0
 	_attack_taught = false
 	_epilogue_index = 0
@@ -164,7 +155,7 @@ func _physics_process(delta: float) -> void:
 			arena.gesture_progress = arena.scatter_progress
 			if arena.scatter_progress >= 1.0:
 				arena.gesture = Art.Gesture.IDLE
-				hud.allow_collection("Подбери недостающую букву" if phase == 1 else "Собери слово в любом порядке")
+				hud.allow_collection("Заполни пропуски" if phase == 1 else "Собери слово в любом порядке")
 				_enter(State.COLLECT)
 				_start_attack()
 		State.COLLECT:
@@ -190,17 +181,15 @@ func answer(letter: String) -> void:
 	if state != State.CHOOSE or not question["options"].has(letter):
 		return
 	_play(audio, SELECT)
-	var correct: String = question["answers"][0]
-	if letter == correct:
-		letters.slots[letters.missing_index] = letter
-		hud.reveal_choice(letters.slots, letters.missing_index)
+	if not words.record(letter, question):
+		hud.update_word(question, words.entered)
+		return
+	var correct: bool = words.entered == question["answers"]
+	hud.show_answer(question, correct)
+	if correct:
 		_complete_word()
 	else:
 		mistakes += 1
-		words.remember(question)
-		var corrected := letters.slots.duplicate()
-		corrected[letters.missing_index] = correct
-		hud.reveal_choice(corrected, letters.missing_index, float(_timing["reveal"]))
 		_enter(State.REVEAL)
 
 
@@ -208,13 +197,12 @@ func _ask() -> void:
 	arena.stop()
 	arena.clear_word_fx()
 	arena.walk = Vector2.ZERO
-	question = words.next(_round_number == 0)
-	_round_number += 1
-	letters.show_word(question)
+	question = words.next()
 	if phase == 0:
-		hud.present_choice(letters.slots, question["options"])
+		hud.show_word(question)
 		_enter(State.CHOOSE)
 	else:
+		letters.show_word(question)
 		hud.present_template(letters.slots, "Запомни слово" if phase == 2 else "Запомни пропуск")
 		_enter(State.PREVIEW)
 
@@ -223,8 +211,9 @@ func _extract() -> void:
 	var points := PackedVector2Array()
 	var glyphs: Array[String] = []
 	if phase == 1:
-		points.append(hud.slot_point(letters.missing_index))
-		glyphs.append("")
+		for slot: int in letters.missing_slots:
+			points.append(hud.slot_point(slot))
+			glyphs.append("")
 	else:
 		for slot: int in letters.template.size():
 			points.append(hud.slot_point(slot))
@@ -269,6 +258,7 @@ func _collect_at_knight() -> void:
 	_play(audio, SELECT)
 	hud.sync_slots(letters.slots, slot)
 	if letters.is_complete():
+		hud.show_answer(question, true)
 		_complete_word()
 
 
@@ -318,13 +308,12 @@ func _end_phase() -> void:
 	else:
 		phase += 1
 		phase_words = 0
-		_round_number = 0
 		_attack_count = 0
 		_attack_taught = false
 		arena.gesture = Art.Gesture.SHIFT
 		arena.gesture_progress = 0.0
 		var title := String(config["phases"][phase]["name"])
-		hud.show_interlude(title, "Словожор вытаскивает пропущенную букву" if phase == 1 else "Словожор похищает все буквы")
+		hud.show_interlude(title, "Словожор вытаскивает пропущенные буквы" if phase == 1 else "Словожор похищает все буквы")
 		_refresh()
 		_enter(State.SHIFT)
 

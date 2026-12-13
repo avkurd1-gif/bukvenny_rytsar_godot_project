@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Буквенный рыцарь"
-run/main_scene="res://scenes/main/Main.tscn"
+run/main_scene="res://scenes/main/LetterKnight.tscn"
 config/features=PackedStringArray("4.7")
 
 [autoload]

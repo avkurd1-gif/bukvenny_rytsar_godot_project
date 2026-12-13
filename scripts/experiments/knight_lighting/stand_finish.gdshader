@@ -17,6 +17,8 @@ uniform float moon_light = 1.0;
 uniform vec2 ink_side = vec2(0.0, -1.0);
 uniform float ink_light = 0.0;
 uniform float lantern_warmth = 0.0;
+uniform vec2 warm_side = vec2(0.0);
+uniform vec4 warm_color : source_color = vec4(1.0, .68, .31, 1.0);
 
 void vertex() {
 	if (billboard) {
@@ -87,6 +89,8 @@ void fragment() {
 		color = mix(color, paint.rgb, painted_cape * lower_cape);
 	}
 	float ink_edge = (1.0 - local_alpha(UV + texel * ink_side * 1.12)) * paint.a;
+	float warm_edge = (1.0 - local_alpha(UV + texel * warm_side * 1.36)) * paint.a;
+	color += warm_color.rgb * warm_edge * lantern_warmth * (.095 + metal * .19);
 	ALBEDO = color * tint.rgb * mix(.79, 1.0, moon_light)
 		+ vec3(.38, .08, .30) * ink_edge * ink_light * (.44 + .56 * readable_metal);
 	ALPHA = paint.a;

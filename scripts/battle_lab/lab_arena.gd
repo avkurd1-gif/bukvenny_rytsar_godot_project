@@ -37,6 +37,7 @@ var _hunt_difficulty: Dictionary = {}
 var _hunt_timing: Dictionary = {}
 var _wave_end := 0.0
 var _wave_hits := 0
+var _wave_tempo := 1.0
 var _preview_at := -1.0
 
 
@@ -45,6 +46,7 @@ func start(config: Dictionary, definition: Dictionary, difficulty: Dictionary, s
 	settings = config["arena"]
 	bounds = Rect2(Vector2.ZERO, Vector2(float(settings["width"]), float(settings["height"])))
 	duration = seconds
+	_wave_tempo = float(definition.get("tempo", 1.0))
 	hitboxes = debug_hitboxes
 	elapsed = 0.0
 	hit_count = 0
@@ -94,7 +96,7 @@ func has_preview(cue: Dictionary) -> bool:
 func advance(real_delta: float, axis: Vector2, shield_held: bool) -> void:
 	if not active:
 		return
-	var delta := real_delta * tempo
+	var delta := real_delta * tempo * _wave_tempo
 	elapsed += delta
 	_block_flash = maxf(0.0, _block_flash - real_delta)
 	knight.move(real_delta, axis, shield_held, bounds)
@@ -140,7 +142,7 @@ func advance(real_delta: float, axis: Vector2, shield_held: bool) -> void:
 
 
 func time_left() -> float:
-	return maxf(0.0, _wave_end - elapsed) / tempo
+	return maxf(0.0, _wave_end - elapsed) / (tempo * _wave_tempo)
 
 
 func _place_runes(letters: Array) -> void:
@@ -196,6 +198,10 @@ func _launch(cue: Dictionary) -> void:
 		"aim":
 			var target: Vector2 = cue["target"]
 			_add_bullet(source, source.direction_to(target) * speed, radius, blockable, damage)
+			if cue.get("stop_at_target", false):
+				var bullet: Dictionary = bullets.back()
+				bullet["landing"] = source.distance_to(target) / speed
+				bullet["stop_at_target"] = true
 		"ring":
 			_radial(source, speed, radius, blockable, int(cue["rays"]), float(cue["angle"]), cue.get("skip", []), damage)
 		"pool":
@@ -221,6 +227,7 @@ func _tick_bullets(delta: float) -> void:
 		var bullet := bullets[index]
 		var before: Vector2 = bullet["position"]
 		var landing := float(bullet["landing"])
+		var stop_at_target: bool = bullet.get("stop_at_target", false)
 		var step := minf(landing, delta) if landing >= 0.0 else delta
 		var position: Vector2 = before + bullet["velocity"] * step
 		bullet["position"] = position
@@ -229,13 +236,14 @@ func _tick_bullets(delta: float) -> void:
 			var collision := _contact(bullet["blockable"], _damage(bullet))
 			if not active:
 				return
-			if collision and landing < 0.0:
+			if collision and (landing < 0.0 or stop_at_target):
 				bullets.remove_at(index)
 				continue
 		if landing >= 0.0:
 			bullet["landing"] = landing - step
 			if bullet["landing"] <= 0.0001:
-				puddles.append({"position": position, "time": float(settings["puddle_duration"])})
+				if not stop_at_target:
+					puddles.append({"position": position, "time": float(settings["puddle_duration"])})
 				bullets.remove_at(index)
 		elif not _projectile_bounds(float(bullet["radius"])).has_point(position):
 			bullets.remove_at(index)

@@ -79,6 +79,16 @@ func enable_miniature(standing_atlas: Texture2D = null, use_painted_material := 
 
 
 func apply_view_settings(settings: Dictionary, bounds: Rect2, margin: float) -> float:
+	if _miniature == null:
+		focus.set_shader_parameter("fog_density", settings["fog"] * .01)
+		grade.set_shader_parameter("brightness", settings["brightness"] * .01)
+		grade.set_shader_parameter("saturation", settings["saturation"] * .01)
+	else:
+		_miniature.apply(settings)
+	return apply_camera_pose(settings, bounds, margin)
+
+
+func apply_camera_pose(settings: Dictionary, bounds: Rect2, margin: float) -> float:
 	var anchor := Vector3(0, settings["height"], -1.45)
 	var corners := PackedVector3Array()
 	var field := bounds.grow(-margin)
@@ -86,13 +96,9 @@ func apply_view_settings(settings: Dictionary, bounds: Rect2, margin: float) -> 
 		for z: float in [field.position.y, field.end.y]:
 			corners.append(to_water(Vector2(x, z), bounds))
 	var fov := Framing.apply(camera, settings, anchor, corners)
-	if _miniature == null:
-		focus.set_shader_parameter("fog_density", settings["fog"] * .01)
-		grade.set_shader_parameter("brightness", settings["brightness"] * .01)
-		grade.set_shader_parameter("saturation", settings["saturation"] * .01)
-	else:
+	if _miniature != null:
 		corners.append(Vector3(klyaksa.position.x, 0, klyaksa.position.z))
-		_miniature.apply(settings, camera, corners)
+		_miniature.focus_camera(camera, corners, deg_to_rad(settings["focus_tilt"]))
 	return fov
 
 

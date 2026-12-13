@@ -17,6 +17,7 @@ var release := 0.0
 var hurt := 0.0
 var walk := Vector2.ZERO
 var _clock := 0.0
+var _inkling_release_clock := -INF
 var _move_speed := 0.0
 var _origin := ORIGIN
 var _art := KnightArt.new()
@@ -37,6 +38,7 @@ func reset_view(config: Dictionary) -> void:
 	defeat_progress = 0.0
 	spell_progress = -1.0
 	release = 0.0
+	_inkling_release_clock = -INF
 	flare = 0.0
 	hurt = 0.0
 	walk = Vector2.ZERO
@@ -60,6 +62,7 @@ func step_wave(delta: float, movement: Vector2) -> void:
 
 func _launch(cue: Dictionary) -> void:
 	release = 1.0
+	_inkling_release_clock = _clock
 	if cue["kind"] == "ring":
 		cue["skip"] = _skipped_rays(cue)
 	super._launch(cue)
@@ -158,9 +161,9 @@ func _paint_inkling(canvas: CanvasItem, cue: Dictionary) -> void:
 	var windup := 0.0
 	if not cue.is_empty():
 		windup = smoothstep(0.0, 1.0, 1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue))
-	foot += Vector2(sin(_clock * 25.0) * flare * 5.0, 8 + (1.0 - fraction) * 11 - flare * 8)
+	foot += Vector2(sin(_clock * 25.0) * flare * 5.0, 8 + (1.0 - fraction) * 11)
 	_paint_shadow(canvas, _enemy_feet() + Vector2(0, 9), Vector2(68, 13), Color("#170f2bc4"))
-	var tip := InklingArt.draw(canvas, foot, _clock, windup, release, flare, fraction)
+	var tip := InklingArt.draw(canvas, foot, _clock, windup, release, flare, fraction, _clock - _inkling_release_clock)
 	if release >= .48:
 		_paint_sparks(canvas, tip, 1.0 - release, 15, Color("#cf9cf8"), Color("#653b86"))
 		canvas.draw_arc(tip, 11.0 + (1.0 - release) * 29.0, 0.0, TAU, 22,

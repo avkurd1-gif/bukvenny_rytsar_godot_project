@@ -1,10 +1,16 @@
 extends "res://scripts/battle_lab/inkling_duel.gd"
 
+signal opening_frame_ready
+signal story_victory
+
 const ExitArena := preload("res://scripts/experiments/brod_exit/exit_arena.gd")
 const DioramaHUD := preload("res://scripts/experiments/klyaksa_diorama/diorama_hud.gd")
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
 
+const Settlement := preload("res://scripts/experiments/brod_exit/settlement_settings.gd")
+
+var story_continue: Callable
 var open_camera_first := false
 var _camera_lab: CameraLab
 var _arrival: Tween
@@ -17,7 +23,9 @@ func _ready() -> void:
 	_camera_lab.battle_save_path = "user://brod_exit_diorama.cfg"
 	_camera_lab.extended_diorama = true
 	_camera_lab.living_diorama = true
-	_camera_lab.battle_overrides = Profile.LAKE_CAMERA.merged(Profile.LIVING_IMAGE)
+	_camera_lab.battle_overrides = Profile.LAKE_CAMERA.merged(Profile.LIVING_IMAGE).merged(Settlement.DEFAULTS, true)
+	_camera_lab.previous_defaults = Settlement.PREVIOUS_MOON
+	_camera_lab.image_groups = Settlement.GROUPS
 	_camera_lab.battle_title = "Выход из Тихого Брода"
 	_camera_lab.changed.connect(_apply_view_settings)
 	_camera_lab.accepted.connect(_close_camera)
@@ -28,10 +36,13 @@ func _ready() -> void:
 	if open_camera_first:
 		_open_camera()
 	else:
-		_animate_arrival()
+		_animate_arrival(true)
 
 
 func restart() -> void:
+	if state == State.WON and story_continue.is_valid():
+		story_continue.call_deferred()
+		return
 	super.restart()
 	if not is_node_ready():
 		return
@@ -41,18 +52,57 @@ func restart() -> void:
 		_animate_arrival()
 
 
-func _animate_arrival() -> void:
+func _won() -> void:
+	super._won()
+	if story_continue.is_valid():
+		hud._restart.text = "Отправиться в лес"
+		story_victory.emit()
+
+
+func answer(letter: String) -> void:
+	var waiting := state == State.WORD
+	super.answer(letter)
+	if waiting and (state == State.SHOT or state == State.REVEAL):
+		(arena as ExitArena).face_enemy()
+
+
+func _animate_arrival(first_entry := false) -> void:
 	if _arrival and _arrival.is_valid():
 		_arrival.kill()
 	hud.hide()
-	_apply_arrival(0.0)
-	_arrival = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_arrival.tween_method(_apply_arrival, 0.0, 1.0, 1.25)
-	_arrival.tween_callback(_start_words)
+	var field := arena as ExitArena
+	field.opening_attack = -1.0
+	_camera_lab._apply(_camera_lab.values.merged(Profile.BATTLE_ANGLES, true))
+	_apply_arrival_pitch(Profile.OPENING_PITCH)
+	field._process(0.0)
+	var arrival := create_tween().set_ignore_time_scale(true)
+	_arrival = arrival
+	arrival.pause()
+	arrival.tween_interval(Profile.OPENING_HOLD_TIME)
+	arrival.tween_property(field, "opening_attack", 1.0, ExitArena.DEMO_TIME).from(0.0)
+	arrival.tween_callback(field.set.bind("opening_attack", -1.0))
+	arrival.tween_method(_apply_arrival_pitch, Profile.OPENING_PITCH, Profile.BATTLE_PITCH,
+		Profile.ARRIVAL_TILT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	arrival.tween_callback(_start_words)
+	if DisplayServer.get_name() != "headless":
+		if first_entry:
+			hide()
+			await RenderingServer.frame_post_draw
+			if not is_inside_tree() or not arrival.is_valid():
+				return
+			show()
+			opening_frame_ready.emit()
+		# Count the hold from the first rendered street frame.
+		await RenderingServer.frame_post_draw
+		if not is_inside_tree() or not arrival.is_valid():
+			return
+	elif first_entry:
+		opening_frame_ready.emit()
+	arrival.play()
 
 
-func _apply_arrival(progress: float) -> void:
-	(arena as ExitArena).apply_camera_pose(Profile.arrival(progress, _camera_lab.values))
+func _apply_arrival_pitch(pitch: float) -> void:
+	(arena as ExitArena).apply_camera_pose(_camera_lab.values.merged({"pitch": pitch, "yaw": Profile.BATTLE_YAW}, true))
 
 
 func _start_words() -> void:

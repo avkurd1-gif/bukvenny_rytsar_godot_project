@@ -3,6 +3,9 @@ extends "res://scripts/battle_lab/inkling_hud.gd"
 signal camera_requested
 
 @export var brod_exit := false
+@export var scene_title := "ЧЁРНОЕ ОЗЕРО"
+@export var scene_title_font_size := 20
+@export var boss_title := "Клякса"
 
 var _boss_health: Label
 var _boss_meter: ProgressBar
@@ -25,7 +28,7 @@ func build() -> void:
 	_progress.position = Vector2(675, 38)
 	_progress.size = Vector2(171, 21)
 	_progress.add_theme_font_size_override("font_size", 14)
-	_boss_health = _label("Клякса", 17, PALE, HORIZONTAL_ALIGNMENT_RIGHT)
+	_boss_health = _label(boss_title, 17, PALE, HORIZONTAL_ALIGNMENT_RIGHT)
 	_place(_boss_health, Rect2(672, 6, 174, 23))
 	_boss_meter = ProgressBar.new()
 	_boss_meter.show_percentage = false
@@ -33,7 +36,7 @@ func build() -> void:
 	_boss_meter.add_theme_stylebox_override("fill", _plate(Color("#af63c4"), Color.TRANSPARENT))
 	_place(_boss_meter, Rect2(698, 31, 148, 5))
 
-	var title := _label("ЧЁРНОЕ ОЗЕРО", 20, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := _label(scene_title, scene_title_font_size, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	_place(title, Rect2(270, 5, 408, 26))
 	var border := Panel.new()
 	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -46,6 +49,6 @@ func build() -> void:
 
 
 func show_boss_health(health: int, maximum: int) -> void:
-	_boss_health.text = "Клякса   %d / %d" % [health, maximum]
+	_boss_health.text = "%s   %d / %d" % [boss_title, health, maximum]
 	_boss_meter.max_value = maximum
 	_boss_meter.value = health

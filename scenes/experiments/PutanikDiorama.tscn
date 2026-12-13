@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/experiments/InklingDuel.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/experiments/library_diorama/library_duel.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/experiments/library_diorama/putanik_diorama_arena.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/experiments/klyaksa_diorama/diorama_hud.gd" id="4"]
+
+[node name="PutanikDiorama" instance=ExtResource("1")]
+script = ExtResource("2")
+location = 3
+room_title = "Подземная лаборатория"
+camera_save_path = "user://putanik_diorama.cfg"
+room_view = {"height": 2.35, "fog": 24.0, "contrast": 102.0, "near_blur": 137.0, "far_blur": 141.0}
+
+[node name="Arena" parent="." index="0"]
+script = ExtResource("3")
+
+[node name="HUD" parent="." index="1"]
+script = ExtResource("4")
+scene_title = "ПОДЗЕМНАЯ ЛАБОРАТОРИЯ"
+scene_title_font_size = 16
+boss_title = "Капюшон"

@@ -2,7 +2,6 @@
   "words_per_phase": 4,
   "speed_per_answer": 0.024,
   "defeat_time": 3.15,
-  "opening": {"word": "К_ПЮШОН", "fullWord": "КАПЮШОН", "answers": ["А"], "options": ["А", "О", "Е"]},
   "victory": "Путаник повержен",
   "arena": {
     "width": 724, "height": 224, "view_origin": [150, 278], "spawn": [0.50, 0.74], "warning": 0.86,

@@ -3,7 +3,7 @@ extends SceneTree
 const Lab := preload("res://scripts/battle_lab/battle_lab.gd")
 const Duel := preload("res://scripts/battle_lab/inkling_duel.gd")
 const Intro := preload("res://scripts/battle_lab/lab_duel_intro.gd")
-const Arena := preload("res://scripts/battle_lab/lab_arena.gd")
+const Hazards := preload("res://scripts/battle_lab/lab_hazards.gd")
 const Motion := preload("res://scripts/battle_lab/webweaver_motion.gd")
 const WebArena := preload("res://scripts/battle_lab/webweaver_arena.gd")
 const Sprites := preload("res://scripts/battle_lab/lab_battle_sprites.gd")
@@ -63,12 +63,18 @@ func _run() -> void:
 		duel.answer(duel.question["answers"][0])
 		await _wait(Duel.State.WON if answer == 11 else Duel.State.DODGE)
 		if answer < 11:
+			var expected_tempo := .90 if answer >= 4 else 1.0
+			_check(is_equal_approx(duel.arena._wave_tempo, expected_tempo), "the late phases run at 90% attack tempo")
+			_check(web_arena._show_aim_warning == (answer < 4) and web_arena._contour_web_warnings == (answer >= 4),
+				"phases two and three hide the shot hint and use the silk contour")
 			_check(duel.arena.cues.filter(duel.arena.has_preview).size() == (1 if answer in [4, 8] else 0),
 				"only the first net of a new phase hints its complete path")
 			await _wait(Duel.State.WORD)
 	_check(duel.correct == 12 and not duel.arena.active and duel.arena.defeat_progress == 1.0,
 		"the last correct word clears attacks and lets the spider finish collapsing")
 	_check_routes()
+	_check_tracked_strips()
+	_check_locked_shot_and_cocoon()
 	duel.restart()
 	_check(duel.health == 100 and duel.state == Duel.State.INTRO and duel.intro.place == Intro.Place.LIBRARY,
 		"replay restores the library and resets the fight")
@@ -79,18 +85,19 @@ func _run() -> void:
 
 
 func _check_routes() -> void:
-	var field := Arena.new()
+	var field := WebArena.new()
 	root.add_child(field)
 	for phase: Dictionary in duel.config["phases"]:
 		for pattern: Dictionary in phase["patterns"]:
+			var attack := pattern.merged(phase.get("attack_settings", {}), true)
 			var safe := false
 			for candidate: int in range(42):
 				var time := float(phase["duration"])
-				field.start(duel._settings, pattern, {"speed": 1.288}, time, false)
-				for frame: int in ceili(time / STEP) + 2:
+				field.start(duel._settings, attack, {"speed": 1.288}, time, false)
+				for frame: int in ceili(field.time_left() / STEP) + 2:
 					var x := float(frame) * STEP
 					var aim := Vector2(.5 + .33 * sin(x * (1.1 + .10 * (candidate % 7)) + candidate * .41),
-						.29 + (candidate % 6) * .11) * field.bounds.size
+						.5 + .32 * sin(x * (1.77 + .16 * (candidate % 6)) + candidate * .69)) * field.bounds.size
 					field.advance(STEP, (aim - field.knight.position) / (285.0 * STEP), false)
 					if not field.active or field.hit_count > 0:
 						break
@@ -98,6 +105,64 @@ func _check_routes() -> void:
 					safe = true
 					break
 			_check(safe, "safe route for %s" % phase["name"])
+	field.queue_free()
+
+
+func _check_tracked_strips() -> void:
+	var field := WebArena.new()
+	root.add_child(field)
+	for vertical: bool in [true, false]:
+		var box := [.46, 0.0, .08, 1.0] if vertical else [0.0, .36, 1.0, .12]
+		var template := box.duplicate()
+		var step := {"at": 1.0, "kind": "area", "box": box, "duration": .65, "damage": 12}
+		field.start(duel._settings, {"steps": [step]}, {"speed": 1.0}, 2.0, false)
+		var locked_at := Vector2(16, 148) if vertical else Vector2(490, field.bounds.size.y - 14)
+		field.knight.position = locked_at
+		field.advance(.40, Vector2.ZERO, false)
+		var cue := field.cues[0]
+		var warning := Hazards.box(cue["box"], field.bounds)
+		_check(warning.has_point(locked_at) and cue["web_landing"] == locked_at,
+			"the warned strip covers the knight's position at lock")
+		_check(field.bounds.encloses(warning), "the edge of the strip is clipped to the arena")
+		field.knight.position = field.bounds.get_center()
+		field.advance(.64, Vector2.ZERO, false)
+		var impact := Hazards.box(field.hazards.areas[0]["box"], field.bounds)
+		_check(impact == warning and field._cast_target == locked_at and field.hit_count == 0,
+			"the silk strikes the warned strip and a knight who leaves it avoids damage")
+		_check(step["box"] == template, "targeting leaves the scheduled strip template reusable")
+	field.queue_free()
+
+
+func _check_locked_shot_and_cocoon() -> void:
+	var field := WebArena.new()
+	root.add_child(field)
+	var phase: Dictionary = duel.config["phases"][2]
+	var attack: Dictionary = phase["patterns"][0].merged(phase["attack_settings"], true)
+	field.start(duel._settings, attack, {"speed": 1.0}, float(phase["duration"]), false)
+	var locked_at := Vector2(490, 176)
+	field.knight.position = locked_at
+	field.advance(.40, Vector2.ZERO, false)
+	_check(is_equal_approx(field.elapsed, .36), "phase three advances at 90% of real time")
+	var cue := field.cues[0]
+	var warning := Hazards.box(cue["box"], field.bounds)
+	_check(warning.get_center().is_equal_approx(locked_at) and cue["web_landing"] == locked_at,
+		"the cocoon marks the knight's position at the start of the warning")
+	field.knight.position = Vector2(90, 43)
+	field.advance(.90, Vector2.ZERO, false)
+	_check(Hazards.box(field.hazards.areas[0]["box"], field.bounds) == warning and field.hit_count == 0,
+		"the cocoon lands in the warned area after the knight moves")
+
+	attack["steps"] = [{"at": 1.0, "kind": "aim", "origin": [.5, .07], "radius": 14}]
+	field.start(duel._settings, attack, {"speed": 1.0}, 3.0, false)
+	locked_at = Vector2(335, 132)
+	field.knight.position = locked_at
+	field.advance(.35, Vector2.ZERO, false)
+	cue = field.cues[0]
+	_check(cue["target"] == locked_at and cue["stop_at_target"], "the shot locks to the announced point")
+	field.knight.position = Vector2(335, 230)
+	field.advance(.85, Vector2.ZERO, false)
+	_check(field._cast_target == locked_at and field.bullets.is_empty() and field.puddles.is_empty() and field.hit_count == 0,
+		"the shot stops at the marked point and cannot hit the knight beyond it")
 	field.queue_free()
 
 

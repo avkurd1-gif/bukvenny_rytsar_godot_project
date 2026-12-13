@@ -2,10 +2,6 @@
   "name": "Словожор — руины замка",
   "boss_hp": 180,
   "words_per_phase": [4, 4, 4],
-  "extra_words": [
-    {"word": "Б_РЁЗА", "fullWord": "БЕРЁЗА", "answers": ["Е"], "options": ["Е", "И", "У"]},
-    {"word": "М_ЛОКО", "fullWord": "МОЛОКО", "answers": ["О"], "options": ["О", "А", "У"]}
-  ],
   "timing": {"read": 1.25, "extract": 0.96, "scatter": 0.74, "decoy_recovery": 0.70, "reveal": 1.25, "transition": 0.95, "collapse": 2.25},
   "arena": {
     "width": 736, "height": 254, "view_origin": [244, 273], "spawn": [0.364, 0.79], "warning": 0.92,

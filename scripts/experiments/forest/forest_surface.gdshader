@@ -5,6 +5,8 @@ uniform vec3 deep : source_color = vec3(.027, .046, .069);
 uniform vec3 light : source_color = vec3(.15, .20, .24);
 uniform bool water = false;
 uniform bool puddle = false;
+uniform bool cobblestones = false;
+uniform bool soft_patch = false;
 uniform vec3 moonlight : source_color = vec3(.60, .69, .79);
 varying vec3 world;
 
@@ -34,6 +36,15 @@ void fragment() {
 		float beam = exp(-abs(pixel.x + 5.0 + drift) * .55);
 		surface = mix(deep, light, .24 + shine * .5);
 		surface += moonlight * shine * beam * (puddle ? .06 : .67);
+	} else if (cobblestones) {
+		vec2 stones = pixel * vec2(3.2, 2.38);
+		stones.x += mod(floor(stones.y), 2.0) * .5;
+		vec2 tile = floor(stones);
+		vec2 edge = abs(fract(stones) - .5);
+		float seam = smoothstep(.40, .49, max(edge.x, edge.y) + (detail - .5) * .07);
+		float color_shift = grain(tile + 3.2);
+		vec3 stone = mix(deep, light, .21 + color_shift * .47 + detail * .17);
+		surface = mix(stone, deep * .65, seam * .73);
 	} else {
 		float verge = sin(-pixel.y * .103) * 1.8 + sin(-pixel.y * .047) * 1.28;
 		float glint = exp(-abs(pixel.x - verge) * .43);
@@ -46,4 +57,8 @@ void fragment() {
 		surface += vec3(.34, .18, .058) * lx * lz * flicker * (.83 + detail * .17);
 	}
 	ALBEDO = surface;
+	if (soft_patch) {
+		float rim = length((UV - .5) * 2.0) + (patches - .5) * .17;
+		if (rim > .91 + (detail - .5) * .17) discard;
+	}
 }

@@ -20,6 +20,8 @@ signal comic_requested
 signal walk_requested
 signal walk_camera_requested
 signal exit_duel_requested
+signal library_diorama_requested
+signal putanik_diorama_requested
 signal exit_camera_requested
 signal forest_requested
 signal menu_requested
@@ -147,6 +149,8 @@ func _build_menu() -> void:
 	_button(stages, "Пустой комикс", comic_requested.emit)
 	_button(stages, "Ходилка", walk_requested.emit)
 	_button(stages, "Бой у выхода", exit_duel_requested.emit)
+	_button(stages, "Библиотека — диорама", library_diorama_requested.emit)
+	_button(stages, "Подземная лаборатория", putanik_diorama_requested.emit)
 	var cameras := HFlowContainer.new()
 	menu.add_child(cameras)
 	_button(cameras, "Камера ходилки", walk_camera_requested.emit)
@@ -390,7 +394,7 @@ func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
 	show_word_box()
 	status.text = "Восстанови слово"
 	prompt.display(data["word"], PALE)
-	feedback.text = "Выбери пропущенную букву."
+	feedback.text = "Заполни пропуски слева направо." if data["answers"].size() > 1 else "Выбери пропущенную букву."
 	advance.hide()
 	power.show()
 	power.set_pressed_no_signal(false)
@@ -406,6 +410,13 @@ func question(data: Dictionary, snapshot_light: int, cost: int) -> void:
 	letters.show()
 
 
+func update_question(task: Dictionary, entered: Array[String]) -> void:
+	if word_box.visible:
+		prompt.display_question(task["word"], entered)
+	else:
+		status.text = "%s   %d/%d" % [prompt.filled_mask(task["word"], entered), entered.size(), task["answers"].size()]
+
+
 func transition(progress: float) -> void:
 	_veil.show()
 	_veil.modulate.a = sin(clampf(progress, 0.0, 1.0) * PI) * .97
@@ -417,7 +428,7 @@ func reveal(task: Dictionary, correct: bool, powered: bool) -> void:
 	letters.hide()
 	power.hide()
 	prompt.restore_word(task)
-	feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Верная буква — %s" % task["answers"][0]
+	feedback.text = ("Свет усиливает удар." if powered else "Слово восстановлено.") if correct else "Правильно — %s" % task["fullWord"]
 	status.text = "Удар рыцаря" if correct else "Готовься защищаться"
 
 

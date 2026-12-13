@@ -2,7 +2,6 @@
   "words_per_phase": 4,
   "speed_per_answer": 0.024,
   "defeat_time": 2.25,
-  "opening": {"word": "П_УТИНА", "fullWord": "ПАУТИНА", "answers": ["А"], "options": ["А", "О", "Е"]},
   "victory": "Чернилоплёт повержен",
   "arena": {
     "width": 670, "height": 272, "view_origin": [177, 201], "spawn": [0.50, 0.81], "warning": 0.86,
@@ -30,6 +29,7 @@
     {
       "name": "Паутинная решётка",
       "duration": 4.9,
+      "attack_settings": {"tempo": 0.90, "contour_web_warnings": true, "show_aim_warning": false},
       "patterns": [
         {"steps": [
           {"at": 1.15, "kind": "area", "box": [0.0, 0.69, 1.0, 0.12], "duration": 0.67, "damage": 13},
@@ -48,6 +48,7 @@
     {
       "name": "Охотничий кокон",
       "duration": 5.35,
+      "attack_settings": {"tempo": 0.90, "contour_web_warnings": true, "show_aim_warning": false, "target_web_areas": true},
       "patterns": [
         {"steps": [
           {"at": 1.14, "kind": "area", "box": [0.35, 0.55, 0.30, 0.45], "duration": 1.68, "damage": 14},

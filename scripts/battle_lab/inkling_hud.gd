@@ -144,17 +144,23 @@ func show_for_intro() -> void:
 func show_word(task: Dictionary) -> void:
 	show_settle()
 	_word_panel.hide()
-	_word_tiles.show_word(task["word"])
+	update_word(task, [])
 	_show_choices(task["options"])
+
+
+func update_word(task: Dictionary, entered: Array[String]) -> void:
+	_word_tiles.show_question(task["word"], entered)
 
 
 func _show_choices(options: Array) -> void:
 	for child: Node in _letters.get_children():
 		_letters.remove_child(child)
 		child.queue_free()
+	var spacing := _letters.get_theme_constant("separation") * (options.size() - 1)
+	var button_width := minf(70.0, floorf((WordTiles.ANSWERS.size.x - spacing) / options.size()))
 	for letter: String in options:
 		var button := _button(letter, 26)
-		button.custom_minimum_size = Vector2(70, 58)
+		button.custom_minimum_size = Vector2(button_width, 58)
 		button.pressed.connect(answered.emit.bind(letter))
 		_letters.add_child(button)
 	_letters.show()
@@ -164,12 +170,8 @@ func show_answer(task: Dictionary, success: bool) -> void:
 	show_settle()
 	_word_tiles.restore_word(task)
 	if not success:
-		_show_correction(task["answers"][0])
-
-
-func _show_correction(letter: String) -> void:
-	_correction.text = "Верная буква — %s" % letter
-	_correction.show()
+		_correction.text = "Правильно — %s" % task["fullWord"]
+		_correction.show()
 
 
 func show_defense() -> void:

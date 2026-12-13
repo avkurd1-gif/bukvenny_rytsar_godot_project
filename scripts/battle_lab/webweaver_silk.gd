@@ -61,6 +61,34 @@ static func net(canvas: CanvasItem, center: Vector2, axis: Vector2, radius: floa
 	canvas.draw_rect(Rect2(center.round() - Vector2.ONE * 1.5, Vector2.ONE * 3.0), Color(CORE, opacity))
 
 
+static func warning_contour(canvas: CanvasItem, zone: Rect2, rise: float) -> void:
+	var corners := PackedVector2Array([zone.position, Vector2(zone.end.x, zone.position.y),
+		zone.end, Vector2(zone.position.x, zone.end.y)])
+	var opacity := (.70 + rise * .22) * .50
+	var sag_limit := minf(4.0, minf(zone.size.x, zone.size.y) * .18)
+	for side: int in corners.size():
+		var start := corners[side]
+		var end := corners[(side + 1) % corners.size()]
+		var midpoint := start.lerp(end, .5)
+		var inward := midpoint.direction_to(zone.get_center())
+		var spans := clampi(ceili(start.distance_to(end) / 37.0), 1, 18)
+		for index: int in spans:
+			var a := start.lerp(end, float(index) / spans)
+			var b := start.lerp(end, float(index + 1) / spans)
+			var sag := inward * sag_limit * (.68 + .27 * sin(side * 2.7 + index * 1.91))
+			var thread := _sag(a, b, sag)
+			canvas.draw_polyline(thread, Color(SHADE, opacity * .45), 4.5, true)
+			canvas.draw_polyline(thread, Color(CORE, opacity), 2.15, true)
+			if index % 2 == 0:
+				var knot := a + (b - a) * .13
+				canvas.draw_line(a, knot + sag * 1.85, Color(EDGE, opacity * .70), 1.35, true)
+		var incoming := start.direction_to(corners[(side + 3) % corners.size()])
+		var outgoing := start.direction_to(end)
+		var brace := minf(11.0, minf(zone.size.x, zone.size.y) * .30)
+		canvas.draw_line(start + incoming * brace, start + outgoing * brace, Color(CORE, opacity * .70), 1.35, true)
+		canvas.draw_circle(start, 1.6, Color(CORE, opacity))
+
+
 static func floor_web(canvas: CanvasItem, zone: Rect2, settle: float, clock: float, opacity: float) -> void:
 	var vertical := zone.size.y > zone.size.x
 	var axis := Vector2.DOWN if vertical else Vector2.RIGHT

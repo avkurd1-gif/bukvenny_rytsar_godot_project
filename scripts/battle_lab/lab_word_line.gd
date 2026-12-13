@@ -16,13 +16,25 @@ func display(value: String, tint: Color) -> void:
 	text = "[center]%s[/center]" % value
 
 
+func display_question(mask: String, entered: Array[String]) -> void:
+	display(filled_mask(mask, entered, true), PAPER)
+
+
+func filled_mask(mask: String, entered: Array[String], highlight := false, restored := false) -> String:
+	var blank := 0
+	var output := ""
+	for glyph: String in mask:
+		if glyph != "_":
+			output += glyph
+			continue
+		if blank >= entered.size():
+			output += "_"
+		elif not restored or entered[blank] != "_":
+			var letter := entered[blank]
+			output += "[bgcolor=#594321][color=#ffd487]%s[/color][/bgcolor]" % letter if highlight else letter
+		blank += 1
+	return output
+
+
 func restore_word(task: Dictionary) -> void:
-	var word: String = task["fullWord"]
-	var mask: String = task["word"]
-	var index := mask.find("_")
-	if index < 0:
-		display(word, PAPER)
-		return
-	add_theme_color_override("default_color", PAPER)
-	text = ("[center]%s[bgcolor=#594321][color=#ffd487][pulse freq=2.5 color=#fff5cd]%s[/pulse][/color][/bgcolor]%s[/center]"
-		% [word.left(index), word.substr(index, 1), word.substr(index + 1)])
+	display(filled_mask(task["word"], task["answers"], true, true), PAPER)

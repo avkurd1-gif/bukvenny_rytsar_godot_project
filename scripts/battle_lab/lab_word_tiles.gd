@@ -17,19 +17,39 @@ func _init() -> void:
 
 
 func show_word(value: String) -> void:
+	show_question(value, [])
+
+
+func show_question(mask: String, entered: Array[String]) -> void:
 	var slots: Array[String] = []
-	for glyph: String in value:
-		slots.append("" if glyph == "_" else glyph)
 	highlights.clear()
+	var blank := 0
+	for glyph: String in mask:
+		if glyph != "_":
+			slots.append(glyph)
+			continue
+		if blank < entered.size():
+			highlights[slots.size()] = INF
+			slots.append(entered[blank])
+		else:
+			slots.append("")
+		blank += 1
 	set_slots(slots)
 	show()
 
 
 func restore_word(task: Dictionary, seconds := 1.3) -> void:
 	show_word(task["fullWord"])
-	var slot: int = task["word"].find("_")
-	if slot >= 0:
-		highlights[slot] = seconds
+	var blank := 0
+	var slot := 0
+	for glyph: String in task["word"]:
+		if glyph == "_":
+			var answer: String = task["answers"][blank]
+			blank += 1
+			if answer == "_":
+				continue
+			highlights[slot] = seconds
+		slot += 1
 
 
 func set_slots(values: Array[String], added := -1, seconds := .64) -> void:

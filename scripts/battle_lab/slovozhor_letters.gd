@@ -1,24 +1,31 @@
 extends RefCounted
 
-const DECOYS := "АЕИОУЭЫЯЮКНСТ"
 const PICKUP_RADIUS := 16.0
 const COLUMNS := [.075, .245, .415, .585, .755, .925]
 const ROWS := [.21, .47, .73]
 
-var target: String
-var missing_index: int
+var target: Array[String] = []
+var missing_slots: Array[int] = []
 var template: Array[String] = []
 var slots: Array[String] = []
 var pickups: Array[Dictionary] = []
 
 
 func show_word(task: Dictionary) -> void:
-	target = task["fullWord"]
 	var mask: String = task["word"]
-	missing_index = mask.find("_")
+	var answers: Array = task["answers"]
+	target.clear()
+	missing_slots.clear()
 	template.clear()
 	for index: int in mask.length():
-		template.append("" if index == missing_index else mask[index])
+		var glyph := mask[index]
+		if glyph == "_":
+			target.append(answers[missing_slots.size()])
+			missing_slots.append(index)
+			template.append("")
+		else:
+			target.append(glyph)
+			template.append(glyph)
 	slots = template.duplicate()
 	pickups.clear()
 
@@ -30,19 +37,15 @@ func extract(last_phase: bool) -> void:
 
 func scatter(task: Dictionary, last_phase: bool, bounds: Rect2, knight: Vector2, random: RandomNumberGenerator) -> void:
 	pickups.clear()
-	if last_phase:
-		for slot: int in target.length():
-			pickups.append({"letter": target[slot], "slot": slot})
-	else:
-		pickups.append({"letter": target[missing_index], "slot": missing_index})
+	var needed_slots := range(target.size()) if last_phase else missing_slots
+	for slot: int in needed_slots:
+		pickups.append({"letter": target[slot], "slot": slot})
 	var candidates: Array[String] = []
+	var valid_letters: Array = target if last_phase else task["answers"]
 	for option: String in task["options"]:
-		if not target.contains(option):
+		if not valid_letters.has(option):
 			candidates.append(option)
-	for letter: String in DECOYS:
-		if not target.contains(letter) and not candidates.has(letter):
-			candidates.append(letter)
-	for index: int in range(2):
+	for index: int in mini(2, candidates.size()):
 		pickups.append({"letter": candidates[index], "slot": -1})
 
 	var positions: Array[Vector2] = []

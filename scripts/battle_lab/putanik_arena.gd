@@ -78,10 +78,14 @@ func _draw_enemy(cue: Dictionary) -> void:
 
 
 func _draw_floor_hazards() -> void:
+	_paint_magic_hazards(self)
+
+
+func _paint_magic_hazards(canvas: CanvasItem) -> void:
 	for hazard: Dictionary in hazards.areas:
 		if hazard.has("area_radius"):
-			Magic.seal_shadow(self, hazard["center"], float(hazard["area_radius"]), _age(hazard))
-		_draw_magic_area(hazard, 1.0, false)
+			Magic.seal_shadow(canvas, hazard["center"], float(hazard["area_radius"]), _age(hazard))
+		_paint_magic_area(canvas, hazard, 1.0, false)
 
 
 func _draw_knight() -> void:
@@ -96,28 +100,32 @@ func _age(hazard: Dictionary) -> float:
 
 
 func _draw_attack_cue(cue: Dictionary) -> void:
+	_paint_magic_warning(self, cue)
+
+
+func _paint_magic_warning(canvas: CanvasItem, cue: Dictionary) -> void:
 	var strength := clampf(1.0 - (float(cue["at"]) - elapsed) / _warning_time(cue), 0.0, 1.0)
 	var preview := has_preview(cue)
 	if Hazards.accepts(cue["kind"]):
-		_draw_magic_area(cue, strength, true, preview)
+		_paint_magic_area(canvas, cue, strength, true, preview)
 	elif preview:
-		_draw_projectile_traces(cue, strength)
+		_paint_projectile_traces(canvas, cue, strength)
 
 
-func _draw_projectile_traces(cue: Dictionary, strength: float) -> void:
+func _paint_projectile_traces(canvas: CanvasItem, cue: Dictionary, strength: float) -> void:
 	var origin := _shot_origin()
 	if cue["kind"] == "aim":
-		_draw_sparks_along_ray(origin, origin.direction_to(cue["target"]), strength)
+		_paint_sparks_along_ray(canvas, origin, origin.direction_to(cue["target"]), strength)
 	elif cue["kind"] == "ring":
 		var rays := int(cue["rays"])
 		var skipped := _skipped_rays(cue)
 		for ray: int in range(rays):
 			if not skipped.has(ray):
 				var axis := Vector2.from_angle(TAU * ray / rays + float(cue["angle"]))
-				_draw_sparks_along_ray(origin, axis, strength)
+				_paint_sparks_along_ray(canvas, origin, axis, strength)
 
 
-func _draw_sparks_along_ray(origin: Vector2, axis: Vector2, strength: float) -> void:
+func _paint_sparks_along_ray(canvas: CanvasItem, origin: Vector2, axis: Vector2, strength: float) -> void:
 	if axis.y <= 0.0:
 		return
 	origin += axis * ((bounds.position.y - origin.y) / axis.y)
@@ -128,27 +136,27 @@ func _draw_sparks_along_ray(origin: Vector2, axis: Vector2, strength: float) -> 
 		var distance := 46.0 * (index + fposmod(_clock * 2.1, 1.0))
 		var point := origin + axis * distance
 		var fade := 1.0 - .68 * (distance / length)
-		Magic.energy_hint(self, point.round(), axis, _clock + index * .3, (.38 + strength * .62) * fade)
+		Magic.energy_hint(canvas, point.round(), axis, _clock + index * .3, (.38 + strength * .62) * fade)
 
 
-func _draw_magic_area(cue: Dictionary, strength: float, warning: bool, preview := false) -> void:
+func _paint_magic_area(canvas: CanvasItem, cue: Dictionary, strength: float, warning: bool, preview := false) -> void:
 	if cue.has("area_radius"):
 		if warning:
 			var radius := float(cue["area_radius"]) * (1.0 if preview else .74)
-			Magic.seal_warning(self, cue["center"], radius, _clock, strength)
+			Magic.seal_warning(canvas, cue["center"], radius, _clock, strength)
 		else:
-			Magic.seal_splatter(self, cue["center"], float(cue["area_radius"]), _clock)
+			Magic.seal_splatter(canvas, cue["center"], float(cue["area_radius"]), _clock)
 		return
 	var reverse: bool = cue.get("reverse", false)
 	for rect: Rect2 in Hazards.rectangles(cue, bounds, elapsed, warning):
 		var forward := Vector2.UP if reverse else Vector2.DOWN
 		if warning:
-			_draw_wave_warning(rect, forward, strength, preview)
+			_paint_wave_warning(canvas, rect, forward, strength, preview)
 		else:
-			_draw_ink_wave(rect, forward)
+			_paint_ink_wave(canvas, rect, forward)
 
 
-func _draw_wave_warning(rect: Rect2, forward: Vector2, strength: float, preview: bool) -> void:
+func _paint_wave_warning(canvas: CanvasItem, rect: Rect2, forward: Vector2, strength: float, preview: bool) -> void:
 	var front := rect.end.y if forward.y > 0.0 else rect.position.y
 	var slots := maxi(2, floori(rect.size.x / (40.0 if preview else 65.0)))
 	var spacing := rect.size.x / slots
@@ -157,10 +165,10 @@ func _draw_wave_warning(rect: Rect2, forward: Vector2, strength: float, preview:
 		var tip := Vector2(rect.position.x + (index + .5) * spacing, front)
 		var point := tip - forward * lerpf(18.0, 3.0, phase)
 		var opacity := sin(phase * PI) * (.45 + strength * .55)
-		Magic.energy_hint(self, point.round(), forward, _clock + index * .3, opacity)
+		Magic.energy_hint(canvas, point.round(), forward, _clock + index * .3, opacity)
 
 
-func _draw_ink_wave(rect: Rect2, forward: Vector2) -> void:
+func _paint_ink_wave(canvas: CanvasItem, rect: Rect2, forward: Vector2) -> void:
 	var front := rect.end.y if forward.y > 0.0 else rect.position.y
 	var slots := maxi(3, ceili(rect.size.x / 9.0))
 	var spacing := rect.size.x / slots
@@ -177,21 +185,21 @@ func _draw_ink_wave(rect: Rect2, forward: Vector2) -> void:
 	wake.reverse()
 	var body := crest.duplicate()
 	body.append_array(wake)
-	AttackShadows.trail(self, crest.slice(1, crest.size() - 1), Vector2(1, 4), 10.0, .62)
-	draw_colored_polygon(body, Color("#21112e"))
+	AttackShadows.trail(canvas, crest.slice(1, crest.size() - 1), Vector2(1, 4), 10.0, .62)
+	canvas.draw_colored_polygon(body, Color("#21112e"))
 	undercurl.reverse()
 	var rolling_edge := crest.duplicate()
 	rolling_edge.append_array(undercurl)
-	draw_colored_polygon(rolling_edge, Color("#7437a8"))
-	draw_polyline(crest, Color(Magic.LILAC, .83), 2.0)
+	canvas.draw_colored_polygon(rolling_edge, Color("#7437a8"))
+	canvas.draw_polyline(crest, Color(Magic.LILAC, .83), 2.0)
 	for index: int in range(0, slots - 1, 2):
 		var pulse := sin(.76 * index - _clock * 13.0)
 		var tip := crest[index].lerp(crest[index + 1], .6)
 		var ripple := crest[index + 1] - forward * (9.5 + pulse * 3.5)
-		draw_line(crest[index], tip, Color(Magic.BRIGHT, .52 + .37 * pulse), 2.0)
-		draw_line(ripple - Vector2(6, 0), ripple + Vector2(2, -forward.y * 2), Color(Magic.LILAC, .38), 1.8)
+		canvas.draw_line(crest[index], tip, Color(Magic.BRIGHT, .52 + .37 * pulse), 2.0)
+		canvas.draw_line(ripple - Vector2(6, 0), ripple + Vector2(2, -forward.y * 2), Color(Magic.LILAC, .38), 1.8)
 		var spray := (ripple - forward * (7.0 + pulse * 5.0)).round()
-		draw_rect(Rect2(spray, Vector2(2 + absf(pulse) * 1.6, 2)), Color(Magic.BRIGHT, .39 + pulse * .22))
+		canvas.draw_rect(Rect2(spray, Vector2(2 + absf(pulse) * 1.6, 2)), Color(Magic.BRIGHT, .39 + pulse * .22))
 
 
 func _draw_ink(bullet: Dictionary) -> void:

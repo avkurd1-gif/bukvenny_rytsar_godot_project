@@ -64,18 +64,6 @@ func present_template(values: Array[String], hint: String) -> void:
 	_set_hint(hint)
 
 
-func present_choice(values: Array[String], options: Array) -> void:
-	present_template(values, "")
-	_show_choices(options)
-
-
-func reveal_choice(values: Array[String], slot: int, correction_time := 0.0) -> void:
-	_letters.hide()
-	_word_tiles.set_slots(values, slot, correction_time if correction_time > 0.0 else .64)
-	if correction_time > 0.0:
-		_show_correction(values[slot])
-
-
 func sync_slots(values: Array[String], added := -1) -> void:
 	_word_tiles.set_slots(values, added)
 

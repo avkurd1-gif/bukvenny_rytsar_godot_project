@@ -1,6 +1,8 @@
 extends RefCounted
 class_name WordManager
 
+const DeveloperWords := preload("res://scripts/story/developer_words.gd")
+
 
 # Здесь после загрузки будет находиться вся база слов.
 var database: Dictionary = {}
@@ -21,6 +23,11 @@ func load_database() -> bool:
 	print("========================================")
 
 	last_error = ""
+	if FileAccess.file_exists(DeveloperWords.MAIN_PATH):
+		var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(DeveloperWords.MAIN_PATH))
+		if saved is Dictionary and not saved.is_empty():
+			database = saved
+			return true
 
 	# Сначала ищем словарь там, где он должен лежать.
 	var path: String = "res://data/words.json"

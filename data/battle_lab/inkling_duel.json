@@ -1,0 +1,61 @@
+{
+  "words_per_phase": 4,
+  "speed_per_answer": 0.03,
+  "defeat_time": 1.85,
+  "arena": {
+    "width": 842, "height": 326, "spawn": [0.50, 0.81], "warning": 0.80,
+    "projectile_damage": 10, "projectile_radius": 10, "projectile_speed": 240,
+    "puddle_duration": 1.5, "puddle_radius": 20, "drop_travel": 0.60
+  },
+  "hero": { "hp": 100, "speed": 285, "hit_radius": 13, "invulnerability": 0.82 },
+  "phases": [
+    {
+      "name": "Прицельный плевок",
+      "duration": 4.35,
+      "patterns": [
+        {"steps": [
+          {"at": 1.08, "kind": "aim", "origin": [0.50, 0.025]},
+          {"at": 2.43, "kind": "aim", "origin": [0.50, 0.025]},
+          {"at": 3.54, "kind": "aim", "origin": [0.50, 0.025]}
+        ]},
+        {"steps": [
+          {"at": 1.05, "kind": "aim", "origin": [0.50, 0.025]},
+          {"at": 2.20, "kind": "aim", "origin": [0.50, 0.025]},
+          {"at": 3.37, "kind": "aim", "origin": [0.50, 0.025]}
+        ]}
+      ]
+    },
+    {
+      "name": "Чернильные дорожки",
+      "duration": 4.80,
+      "patterns": [
+        {"steps": [
+          {"at": 1.15, "kind": "v", "lanes": [0.12, 0.27, 0.51, 0.74, 0.88], "radius": 17},
+          {"at": 2.65, "kind": "v", "lanes": [0.19, 0.36, 0.61, 0.81], "radius": 17},
+          {"at": 3.62, "kind": "aim", "origin": [0.50, 0.025]}
+        ]},
+        {"steps": [
+          {"at": 1.15, "kind": "v", "lanes": [0.16, 0.39, 0.63, 0.83], "radius": 17},
+          {"at": 2.75, "kind": "v", "lanes": [0.07, 0.28, 0.50, 0.73, 0.94], "radius": 17},
+          {"at": 3.63, "kind": "aim", "origin": [0.50, 0.025]}
+        ]}
+      ]
+    },
+    {
+      "name": "Последний всплеск",
+      "duration": 5.15,
+      "patterns": [
+        {"steps": [
+          {"at": 1.14, "kind": "v", "lanes": [0.17, 0.43, 0.62, 0.86], "radius": 17},
+          {"at": 2.37, "kind": "aim", "origin": [0.50, 0.025], "radius": 13},
+          {"at": 3.70, "kind": "ring", "origin": [0.50, 0.025], "rays": 12, "skip": [0,5,6,7,8,9,10,11], "angle": 0.12, "radius": 12}
+        ]},
+        {"steps": [
+          {"at": 1.14, "kind": "aim", "origin": [0.50, 0.025], "radius": 13},
+          {"at": 2.40, "kind": "v", "lanes": [0.12, 0.32, 0.53, 0.78, 0.92], "radius": 16},
+          {"at": 3.72, "kind": "ring", "origin": [0.50, 0.025], "rays": 12, "skip": [0,3,6,7,8,9,10,11], "angle": 0.09, "radius": 12}
+        ]}
+      ]
+    }
+  ]
+}

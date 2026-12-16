@@ -1,0 +1,43 @@
+{
+  "name": "Клякса — Чёрное озеро",
+  "hp": 180,
+  "victory_time": 2.8,
+  "speed_per_answer": 0.025,
+  "attack_arena": {"warning": 1.12, "projectile_damage": 5, "projectile_speed": 118, "projectile_radius": 16},
+  "phases": [
+    {"name": "I · Точечные удары", "floor": 0.66666667, "duration": 4.35,
+      "hint": "Уйди от пузырьков", "patterns": ["rise", "overhead"]},
+    {"name": "II · Удары с брызгами", "floor": 0.33333333, "duration": 6.05,
+      "hint": "Выйди из тени", "patterns": ["splash_left", "splash_right"]},
+    {"name": "III · Хлёсты и брызги", "floor": 0, "duration": 7.80,
+      "hint": "Шаг поперёк пузырьков", "patterns": ["vertical_first", "horizontal_first"]}
+  ],
+  "patterns": {
+    "rise": {"name": "Щупальце из-под воды", "steps": [
+      {"at": 1.36, "kind": "slam", "swing": "rise", "target": true, "area_radius": 40, "duration": 0.51, "damage": 10},
+      {"at": 3.24, "kind": "slam", "swing": "rise", "target": true, "area_radius": 40, "duration": 0.51, "damage": 10, "side": 1}
+    ]},
+    "overhead": {"name": "Удар от дальнего берега", "steps": [
+      {"at": 1.40, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10},
+      {"at": 3.26, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "side": 1}
+    ]},
+    "splash_left": {"name": "Два удара с веерами брызг", "steps": [
+      {"at": 1.45, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "splash": 4},
+      {"at": 3.75, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "splash": 4, "side": 1}
+    ]},
+    "splash_right": {"name": "Два удара с веерами брызг", "steps": [
+      {"at": 1.45, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "splash": 5, "side": 1},
+      {"at": 3.75, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "splash": 5}
+    ]},
+    "vertical_first": {"name": "Вертикальный хлёст, горизонтальный хлёст, удар с брызгами", "steps": [
+      {"at": 1.40, "kind": "slam", "swing": "lane", "axis": "v", "width": 82, "duration": 0.58, "damage": 10},
+      {"at": 3.57, "kind": "slam", "swing": "lane", "axis": "h", "width": 66, "duration": 0.58, "damage": 10},
+      {"at": 5.75, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "splash": 4}
+    ]},
+    "horizontal_first": {"name": "Горизонтальный хлёст, вертикальный хлёст, удар с брызгами", "steps": [
+      {"at": 1.40, "kind": "slam", "swing": "lane", "axis": "h", "width": 66, "duration": 0.58, "damage": 10, "side": 1},
+      {"at": 3.57, "kind": "slam", "swing": "lane", "axis": "v", "width": 82, "duration": 0.58, "damage": 10, "side": 1},
+      {"at": 5.75, "kind": "slam", "swing": "overhead", "target": true, "area_radius": 46, "duration": 0.56, "damage": 10, "splash": 5, "side": 1}
+    ]}
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "words_per_phase": 4,
+  "speed_per_answer": 0.024,
+  "defeat_time": 2.25,
+  "victory": "Чернилоплёт повержен",
+  "arena": {
+    "width": 670, "height": 272, "view_origin": [177, 201], "spawn": [0.50, 0.81], "warning": 0.86,
+    "projectile_damage": 11, "projectile_radius": 12, "projectile_speed": 214,
+    "puddle_duration": 1.4, "puddle_radius": 20, "drop_travel": 0.60
+  },
+  "hero": {"hp": 100, "speed": 285, "hit_radius": 13, "invulnerability": 0.82},
+  "phases": [
+    {
+      "name": "Натянутые нити",
+      "duration": 4.5,
+      "patterns": [
+        {"steps": [
+          {"at": 1.08, "kind": "area", "box": [0.46, 0.0, 0.08, 1.0], "duration": 0.65, "damage": 12},
+          {"at": 2.42, "kind": "area", "box": [0.17, 0.0, 0.09, 1.0], "duration": 0.62, "damage": 12},
+          {"at": 3.53, "kind": "aim", "origin": [0.50, 0.07]}
+        ]},
+        {"steps": [
+          {"at": 1.08, "kind": "area", "box": [0.46, 0.0, 0.08, 1.0], "duration": 0.65, "damage": 12},
+          {"at": 2.42, "kind": "area", "box": [0.74, 0.0, 0.09, 1.0], "duration": 0.62, "damage": 12},
+          {"at": 3.53, "kind": "aim", "origin": [0.50, 0.07]}
+        ]}
+      ]
+    },
+    {
+      "name": "Паутинная решётка",
+      "duration": 4.9,
+      "attack_settings": {"tempo": 0.90, "contour_web_warnings": true, "show_aim_warning": false},
+      "patterns": [
+        {"steps": [
+          {"at": 1.15, "kind": "area", "box": [0.0, 0.69, 1.0, 0.12], "duration": 0.67, "damage": 13},
+          {"at": 2.50, "kind": "area", "box": [0.32, 0.0, 0.09, 1.0], "duration": 1.08, "damage": 13},
+          {"at": 2.75, "kind": "area", "box": [0.60, 0.0, 0.09, 1.0], "duration": 0.96, "damage": 13},
+          {"at": 3.92, "kind": "aim", "origin": [0.50, 0.07], "radius": 14}
+        ]},
+        {"steps": [
+          {"at": 1.15, "kind": "area", "box": [0.0, 0.36, 1.0, 0.14], "duration": 0.66, "damage": 13},
+          {"at": 2.50, "kind": "area", "box": [0.25, 0.0, 0.09, 1.0], "duration": 1.08, "damage": 13},
+          {"at": 2.75, "kind": "area", "box": [0.54, 0.0, 0.09, 1.0], "duration": 0.96, "damage": 13},
+          {"at": 3.92, "kind": "aim", "origin": [0.50, 0.07], "radius": 14}
+        ]}
+      ]
+    },
+    {
+      "name": "Охотничий кокон",
+      "duration": 5.35,
+      "attack_settings": {"tempo": 0.90, "contour_web_warnings": true, "show_aim_warning": false, "target_web_areas": true},
+      "patterns": [
+        {"steps": [
+          {"at": 1.14, "kind": "area", "box": [0.35, 0.55, 0.30, 0.45], "duration": 1.68, "damage": 14},
+          {"at": 2.55, "kind": "area", "box": [0.07, 0.26, 0.22, 0.53], "duration": 1.57, "damage": 14},
+          {"at": 3.30, "kind": "aim", "origin": [0.50, 0.07], "radius": 14},
+          {"at": 4.22, "kind": "area", "box": [0.62, 0.0, 0.12, 1.0], "duration": 0.69, "damage": 14}
+        ]},
+        {"steps": [
+          {"at": 1.14, "kind": "area", "box": [0.35, 0.55, 0.30, 0.45], "duration": 1.68, "damage": 14},
+          {"at": 2.55, "kind": "area", "box": [0.71, 0.26, 0.22, 0.53], "duration": 1.57, "damage": 14},
+          {"at": 3.30, "kind": "aim", "origin": [0.50, 0.07], "radius": 14},
+          {"at": 4.22, "kind": "area", "box": [0.26, 0.0, 0.12, 1.0], "duration": 0.69, "damage": 14}
+        ]}
+      ]
+    }
+  ]
+}

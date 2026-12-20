@@ -1,0 +1,223 @@
+[gd_scene format=3 uid="uid://cqalm75e18rfk"]
+
+[ext_resource type="Script" uid="uid://tbp6o2acot0e" path="res://scripts/battle.gd" id="1"]
+[ext_resource type="VideoStream" uid="uid://dwkvcu5va75wu" path="res://video/village_BG2.ogv" id="2_6rl06"]
+[ext_resource type="PackedScene" uid="uid://bniqcc6isbf2q" path="res://scenes/enemies/Klaksyonok.tscn" id="3_jnwmo"]
+[ext_resource type="PackedScene" uid="uid://dxlanssb1roiu" path="res://scenes/characters/Knight.tscn" id="4_w6b63"]
+[ext_resource type="PackedScene" path="res://scenes/battle/QuizPanel.tscn" id="5_emwda"]
+[ext_resource type="Texture2D" uid="uid://kyybpiskn2ti" path="res://references/HeroHPBar.png" id="5_mgs6c"]
+[ext_resource type="PackedScene" uid="uid://cevon8we5ep06" path="res://scenes/enemies/Spider.tscn" id="5_pk84k"]
+[ext_resource type="PackedScene" uid="uid://ctnll2ix3dcvx" path="res://scenes/enemies/Klaksa.tscn" id="6_7ob7o"]
+[ext_resource type="Texture2D" uid="uid://bbccg4p3lxeln" path="res://references/EnemyHPBar.png" id="6_pk84k"]
+[ext_resource type="Texture2D" uid="uid://c4poe6rk2jwtm" path="res://references/LetterGrey.png" id="6_vbfmk"]
+[ext_resource type="PackedScene" uid="uid://b5illtfqvdn58" path="res://scenes/enemies/Wizard.tscn" id="7_7ob7o"]
+[ext_resource type="Texture2D" uid="uid://q8vln4gsawoa" path="res://references/LetterCursor.png" id="7_nyp61"]
+[ext_resource type="Texture2D" uid="uid://bctettjyptyqw" path="res://references/ButtonNext.png" id="8_2ckr4"]
+[ext_resource type="Texture2D" uid="uid://j1w72fne1adp" path="res://references/ButtonNextPressed.png" id="9_q5nyf"]
+[ext_resource type="PackedScene" uid="uid://vq65fekq32bt" path="res://scenes/enemies/Slovoed.tscn" id="12_nw8o3"]
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_3sky7"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pk84k"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.84313726, 0.6509804, 0.23921569, 1)
+corner_radius_top_left = 32
+corner_radius_top_right = 32
+corner_radius_bottom_right = 32
+corner_radius_bottom_left = 32
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_pk84k"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mgs6c"]
+bg_color = Color(0, 0.11372549, 0.53333336, 1)
+corner_radius_top_left = 32
+corner_radius_top_right = 32
+corner_radius_bottom_right = 32
+corner_radius_bottom_left = 32
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_epuib"]
+texture = ExtResource("6_vbfmk")
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_4qehw"]
+texture = ExtResource("7_nyp61")
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_nw8o3"]
+texture = ExtResource("6_vbfmk")
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_51nb0"]
+texture = ExtResource("6_vbfmk")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_4xe8c"]
+bg_color = Color(0.0676, 0.0676, 0.13, 0.5921569)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_mgs6c"]
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_7ob7o"]
+texture = ExtResource("8_2ckr4")
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_pfxs1"]
+texture = ExtResource("9_q5nyf")
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_g3qtk"]
+texture = ExtResource("8_2ckr4")
+
+[node name="Battle" type="Control" unique_id=671354931]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="VideoStreamPlayer" type="VideoStreamPlayer" parent="." unique_id=1115073908]
+layout_mode = 1
+anchors_preset = -1
+offset_right = 1915.0
+offset_bottom = 1083.0
+stream = ExtResource("2_6rl06")
+speed_scale = 0.57
+autoplay = true
+expand = true
+loop = true
+
+[node name="CharacterLayer" type="Node2D" parent="." unique_id=784434339]
+position = Vector2(965, 576)
+
+[node name="Klaksyonok" parent="CharacterLayer" unique_id=1251794862 instance=ExtResource("3_jnwmo")]
+visible = false
+position = Vector2(122.999985, -420)
+scale = Vector2(0.6, 0.6)
+
+[node name="Knight" parent="CharacterLayer" unique_id=1696706009 instance=ExtResource("4_w6b63")]
+position = Vector2(-1755, -187)
+
+[node name="Spider" parent="CharacterLayer" unique_id=984503029 instance=ExtResource("5_pk84k")]
+visible = false
+
+[node name="Klaksa" parent="CharacterLayer" unique_id=790191418 instance=ExtResource("6_7ob7o")]
+visible = false
+
+[node name="Wizard" parent="CharacterLayer" unique_id=1541313318 instance=ExtResource("7_7ob7o")]
+visible = false
+
+[node name="Slovoed" parent="CharacterLayer" unique_id=1579865736 instance=ExtResource("12_nw8o3")]
+
+[node name="FXLayer" type="Node2D" parent="." unique_id=721191788]
+position = Vector2(950, 547)
+
+[node name="HUD" type="Control" parent="." unique_id=397248118]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 5.0
+offset_top = 2.0
+offset_right = 1.0
+offset_bottom = 3.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="HeroHealthBar" type="ProgressBar" parent="HUD" unique_id=1946838731]
+layout_mode = 0
+offset_left = 209.0
+offset_top = 72.0
+offset_right = 617.0
+offset_bottom = 125.0
+theme_override_styles/background = SubResource("StyleBoxEmpty_3sky7")
+theme_override_styles/fill = SubResource("StyleBoxFlat_pk84k")
+value = 100.0
+show_percentage = false
+
+[node name="HeroFrame" type="NinePatchRect" parent="HUD" unique_id=1734281325]
+layout_mode = 1
+offset_top = -5.0
+offset_right = 690.0
+offset_bottom = 219.0
+offset_transform_enabled = true
+texture = ExtResource("5_mgs6c")
+
+[node name="EnemyHealthBar" type="ProgressBar" parent="HUD" unique_id=585700522]
+layout_mode = 0
+offset_left = 1310.0
+offset_top = 72.0
+offset_right = 1718.0
+offset_bottom = 125.0
+theme_override_styles/background = SubResource("StyleBoxEmpty_pk84k")
+theme_override_styles/fill = SubResource("StyleBoxFlat_mgs6c")
+value = 100.0
+show_percentage = false
+
+[node name="EnemyFrame" type="NinePatchRect" parent="HUD" unique_id=563962471]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -690.0
+offset_bottom = 245.0
+grow_horizontal = 0
+texture = ExtResource("6_pk84k")
+
+[node name="QuizPanel" parent="HUD" unique_id=596526295 instance=ExtResource("5_emwda")]
+layout_mode = 0
+offset_left = 488.0
+offset_top = 185.0
+offset_right = 1418.0
+offset_bottom = 503.0
+
+[node name="WordLabel" parent="HUD/QuizPanel/QuizContent" index="0"]
+offset_left = 108.0
+offset_top = 70.0
+offset_right = 838.0
+offset_bottom = 152.0
+
+[node name="OptionsContainer" parent="HUD/QuizPanel/QuizContent" index="1"]
+offset_left = 214.0
+offset_top = 147.0
+offset_right = 714.0
+offset_bottom = 217.0
+
+[node name="AnswerButtonTemplate" parent="HUD/QuizPanel/QuizContent" index="2"]
+theme_override_styles/normal = SubResource("StyleBoxTexture_epuib")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_4qehw")
+theme_override_styles/hover = SubResource("StyleBoxTexture_nw8o3")
+theme_override_styles/disabled = SubResource("StyleBoxTexture_51nb0")
+
+[node name="FeedbackBackground" type="Panel" parent="HUD/QuizPanel/QuizContent" index="3" unique_id=513667945]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 356.0
+offset_right = 138.0
+offset_bottom = 396.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_4xe8c")
+
+[node name="FeedbackLabel" parent="HUD/QuizPanel/QuizContent" index="4"]
+offset_left = 98.0
+offset_top = 356.0
+offset_right = 848.0
+offset_bottom = 419.0
+theme_override_font_sizes/font_size = 40
+theme_override_styles/normal = SubResource("StyleBoxEmpty_mgs6c")
+
+[node name="NextButton" parent="HUD/QuizPanel/QuizContent" index="5"]
+custom_minimum_size = Vector2(50, 50)
+offset_left = 415.0
+offset_top = 242.0
+offset_right = 495.0
+offset_bottom = 322.0
+theme_override_styles/normal = SubResource("StyleBoxTexture_7ob7o")
+theme_override_styles/pressed = SubResource("StyleBoxTexture_pfxs1")
+theme_override_styles/hover = SubResource("StyleBoxTexture_g3qtk")
+text = "
+"
+
+[editable path="HUD/QuizPanel"]

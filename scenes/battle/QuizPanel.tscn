@@ -1,0 +1,77 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://references/QuizFrame.png" id="1_frame"]
+
+[node name="QuizPanel" type="TextureRect"]
+offset_left = 485.0
+offset_top = 525.0
+offset_right = 1435.0
+offset_bottom = 1060.0
+mouse_filter = 1
+texture = ExtResource("1_frame")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="QuizContent" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+
+[node name="WordLabel" type="Label" parent="QuizContent"]
+layout_mode = 0
+offset_left = 110.0
+offset_top = 163.0
+offset_right = 840.0
+offset_bottom = 245.0
+theme_override_colors/font_color = Color(1, 0.95, 0.82, 1)
+theme_override_font_sizes/font_size = 38
+text = "Загрузка словаря..."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="OptionsContainer" type="HBoxContainer" parent="QuizContent"]
+layout_mode = 0
+offset_left = 225.0
+offset_top = 258.0
+offset_right = 725.0
+offset_bottom = 328.0
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="AnswerButtonTemplate" type="Button" parent="QuizContent"]
+visible = false
+layout_mode = 0
+offset_left = 25.0
+offset_top = 270.0
+offset_right = 103.0
+offset_bottom = 328.0
+custom_minimum_size = Vector2(78, 58)
+theme_override_font_sizes/font_size = 25
+text = "А"
+
+[node name="FeedbackLabel" type="Label" parent="QuizContent"]
+layout_mode = 0
+offset_left = 100.0
+offset_top = 339.0
+offset_right = 850.0
+offset_bottom = 402.0
+theme_override_colors/font_color = Color(0.96, 0.91, 1, 1)
+theme_override_font_sizes/font_size = 19
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="NextButton" type="Button" parent="QuizContent"]
+layout_mode = 0
+offset_left = 345.0
+offset_top = 412.0
+offset_right = 605.0
+offset_bottom = 460.0
+custom_minimum_size = Vector2(260, 48)
+theme_override_font_sizes/font_size = 18
+text = "СЛЕДУЮЩЕЕ СЛОВО"

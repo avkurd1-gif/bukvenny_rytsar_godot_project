@@ -48,20 +48,33 @@ func setup(host) -> void:
 	if save.load(SAVE_PATH) == OK:
 		checkpoint = clampi(int(save.get_value("story", "checkpoint", -1)), -1, CHAPTERS.size() - 1)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	show_home()
+	var args := OS.get_cmdline_user_args()
+	if args.has("--try-ruins"):
+		_play(lab.start_slovozhor)
+	elif args.has("--try-brod"):
+		_play(lab._start_exit_duel)
+	elif args.has("--try-lake"):
+		_play(lab.start_miniature_lake)
+	elif args.has("--try-library"):
+		_play(lab.start_library_diorama)
+	elif args.has("--try-lab"):
+		_play(lab.start_putanik_diorama)
+	elif args.has("--try-walk"):
+		developer_preview = true
+		_go(1)
+	elif args.has("--try-battles"):
+		_show_battles()
+	else:
+		show_home()
 
 
 func show_home() -> void:
 	story_active = false
 	developer_preview = false
 	_use_developer_words = false
-	_panel("Буквенный рыцарь", "", true)
-	var resume := _button("Продолжить" if checkpoint < 0 else "Продолжить · " + CHAPTERS[checkpoint], _continue)
-	resume.disabled = checkpoint < 0
-	_button("Сюжет", _new_story)
-	_button("Бои на выбор", _show_battles)
-	_button("Словарь", _show_dictionary)
-	_button("Режим разработчика", _show_developer)
+	var home := preload("res://scripts/story/royal_home.gd").new()
+	_replace_screen(home)
+	home.build(self)
 
 
 func show_return_menu() -> void:
@@ -152,6 +165,8 @@ func _save(step: int) -> bool:
 	if save.save(temp) != OK or DirAccess.rename_absolute(temp, SAVE_PATH) != OK:
 		return false
 	checkpoint = step
+	if OS.has_feature("web"):
+		JavaScriptBridge.force_fs_sync()
 	return true
 
 
@@ -192,40 +207,21 @@ func _show_battles() -> void:
 
 
 func _show_dictionary() -> void:
-	_panel("Словарь", "Здесь можно проверить написание и найти слово.")
-	var source := WordManager.new()
-	source.load_database()
-	var dictionary: Dictionary = source.database
-	var words := PackedStringArray()
-	for entries: Array in dictionary.values():
-		for entry: Dictionary in entries:
-			words.append(entry["fullWord"])
-	words.sort()
-	var search := LineEdit.new()
-	search.placeholder_text = "Найти слово"
-	search.custom_minimum_size.y = 42
-	_list.add_child(search)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 280
-	scroll.size_flags_vertical = SIZE_EXPAND_FILL
-	_list.add_child(scroll)
-	var results := ItemList.new()
-	results.auto_height = true
-	results.size_flags_horizontal = SIZE_EXPAND_FILL
-	scroll.add_child(results)
-	search.text_changed.connect(_filter.bind(words, results))
-	_filter("", words, results)
-	_button("Назад", show_home)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.location.assign('/letopis.html?v=17')")
+		return
+	_study(false)
 
 
-func _filter(query: String, words: PackedStringArray, results: ItemList) -> void:
-	results.clear()
-	var needle := query.strip_edges().to_lower()
-	for word in words:
-		if needle.is_empty() or needle in word.to_lower():
-			results.add_item(word)
-	if not results.item_count:
-		results.add_item("По этому запросу ничего не найдено")
+func _show_stats() -> void:
+	_study(true)
+
+
+func _study(stats: bool) -> void:
+	var screen := preload("res://scripts/story/study.gd").new()
+	screen.back_requested.connect(show_home, CONNECT_DEFERRED)
+	_replace_screen(screen)
+	screen.build(stats)
 
 
 func _illustrated_comic(pages: Array[String], action: String, next_step: int) -> void:
@@ -250,8 +246,8 @@ func _panel(title: String, text: String, home := false) -> void:
 	background.color = Color("#101622")
 	background.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_replace_screen(background)
-	if home:
-		_add_home_art(background)
+	_add_home_art(background)
+	background.get_child(0).self_modulate = Color(.46,.51,.64)
 	var margins := MarginContainer.new()
 	margins.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	for edge: String in ["left", "right", "top", "bottom"]:
@@ -316,14 +312,15 @@ func _add_home_art(parent: Control) -> void:
 func _button(text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size.y = 46.0
+	button.custom_minimum_size.y = 53.0
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", 19)
 	button.add_theme_color_override("font_color", Color("#f4e3bf"))
 	button.add_theme_color_override("font_hover_color", Color("#fff4d8"))
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color("#171d2cf2")
-		style.border_color = Color("#7d694d")
+		style.bg_color = Color("#152543f8")
+		style.border_color = Color("#a38150")
 		if state == "hover" or state == "pressed":
 			style.bg_color = Color("#2a3146")
 			style.border_color = Color("#dfb675")

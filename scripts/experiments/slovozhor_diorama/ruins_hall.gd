@@ -16,17 +16,18 @@ var _mist := ShaderMaterial.new()
 var _ink_wisps := ShaderMaterial.new()
 var _moon := DirectionalLight3D.new()
 var _bounce := DirectionalLight3D.new()
+var _silver: OmniLight3D
 var _vent_lights: Array[OmniLight3D] = []
 
 # Keep the ruin layout seeded exactly as it was after building the original slab field.
 const RUIN_MASONRY_STATE := 4966458902047536688
 const REAR_GAPS := [
-	Vector4(-5.3, -9.36, 3.2, 1.53), Vector4(-2.0, -11.52, 4.0, 1.89),
-	Vector4(2.1, -10.08, 3.3, 1.62), Vector4(5.5, -12.96, 4.7, 2.0),
+	Vector4(-5.3, -9.36, 3.2, 1.53), Vector4(-1.6, -9.36, 4.0, 2.38),
+	Vector4(1.7, -9.36, 3.9, 2.52), Vector4(5.5, -12.96, 4.7, 2.0),
 	Vector4(-5.5, -15.84, 5.3, 2.46), Vector4(1.3, -17.28, 5.2, 2.64),
 ]
-const MOON_PITCH := 64.0
-const MOON_YAW := 41.0
+const MOON_PITCH := 58.0
+const MOON_YAW := 135.0
 
 
 func _ready() -> void:
@@ -34,7 +35,7 @@ func _ready() -> void:
 	_random.state = RUIN_MASONRY_STATE
 	floor_material.shader = RUIN_STONE
 	floor_material.set_shader_parameter("paving", true)
-	floor_material.set_shader_parameter("stone_color", Color("#3a424a"))
+	floor_material.set_shader_parameter("stone_color", Color("#40464d"))
 	_tendril_material.shader = RED_INK
 	_tendril_material.set_shader_parameter("ink_color", Color("#dc3158"))
 	for index: int in 4:
@@ -52,6 +53,7 @@ func _ready() -> void:
 	_build_collapse()
 	_build_foreground()
 	_build_upper_fragments()
+	_antiquities()
 	_flush_masonry()
 	_build_mist()
 	_build_ink_wisps()
@@ -71,7 +73,7 @@ func _make_atmosphere() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = storm
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#a5adb9")
+	environment.ambient_light_color = Color("#a1b3d2")
 	environment.ambient_light_energy = .30
 	environment.fog_enabled = true
 	environment.fog_sky_affect = 0.0
@@ -84,7 +86,7 @@ func _make_atmosphere() -> void:
 	atmosphere.environment = environment
 	add_child(atmosphere)
 	_moon.rotation_degrees = Vector3(-MOON_PITCH, MOON_YAW, 0)
-	_moon.light_color = Color("#e1e9fa")
+	_moon.light_color = Color("#d5e6ff")
 	_moon.light_energy = 1.22
 	_moon.shadow_enabled = true
 	_moon.directional_shadow_max_distance = 36.0
@@ -92,39 +94,46 @@ func _make_atmosphere() -> void:
 	add_child(_moon)
 	for material: ShaderMaterial in block_materials + [floor_material]:
 		material.set_shader_parameter("moon_direction", _moon.basis.z)
-	_bounce.rotation_degrees = Vector3(-30.0, 68.0, 0.0)
+	_bounce.rotation_degrees = Vector3(-30.0, -31.0, 0.0)
 	_bounce.light_color = Color("#aebad3")
 	_bounce.light_energy = .18
 	add_child(_bounce)
 	var rim := DirectionalLight3D.new()
-	rim.rotation_degrees = Vector3(-24.0, 147.0, 0.0)
-	rim.light_color = Color("#c7a6bb")
-	rim.light_energy = .12
+	rim.rotation_degrees = Vector3(-24.0, -119.0, 0.0)
+	rim.light_color = Color("#bf687e")
+	rim.light_energy = .34
 	add_child(rim)
-	ink = _light(Vector3(0, 1.45, -5.8), Color("#e91e42"), 5.3)
+	# A small cold fill catches the shoulders through the gap above the altar.
+	_silver = _light(Vector3(1.0,3.8,-3.85),Color("#cfe5ff"),4.7)
+	_silver.light_energy = 1.72
+	ink = _light(Vector3(0, 1.45, -5.8), Color("#f6808a"), 5.3)
 
 
 func configure(values: Dictionary) -> void:
 	var cold := float(values["cold"]) * .01
 	environment.ambient_light_energy = .11 + cold * .18
-	_moon.light_energy = 1.24 * cold
+	_moon.light_energy = 1.31 * cold
+	_silver.light_energy = 1.72 * cold
 	for material: ShaderMaterial in block_materials + [floor_material]:
 		material.set_shader_parameter("moon_reflection", cold)
-	_bounce.light_energy = .20 * cold
+		material.set_shader_parameter("warm_light", float(values["warm"])*.01)
+	_bounce.light_energy = .41 * cold
 	environment.fog_density = float(values["fog"]) * .011
-	_mist.set_shader_parameter("strength", float(values["fog"]) * .005)
-	_ink_wisps.set_shader_parameter("strength", (.32 + float(values["fog"]) * .0064) * float(values["warm"]) * .01)
+	_mist.set_shader_parameter("strength", float(values["fog"]) * .004)
+	_ink_wisps.set_shader_parameter("strength", (.46 + float(values["fog"]) * .0070) * float(values["warm"]) * .01)
 	_ruins_light = float(values["warm"]) * .01
+	floor_material.set_shader_parameter("shadow_quality", int(values["shadows"]))
+	_moon.shadow_enabled = int(values["shadows"]) != 0
 
 
 func animate(clock: float, enemy: Vector3, strength: float, release: float) -> void:
 	var vigor := strength * (.90 + .10 * sin(clock * 2.9) + release * .33)
-	ink.position = enemy + Vector3(0, 1.38, .08)
-	ink.light_energy = (.54 + 2.85 * vigor) * _ruins_light
+	ink.position = enemy + Vector3(0, 1.68, .94)
+	ink.light_energy = (.34 + 1.17 * vigor) * _ruins_light
 	for index: int in _vent_lights.size():
 		var lamp := _vent_lights[index]
-		lamp.light_energy = (1.62 + .25 * sin(clock * 1.14 + index * 1.83)) * _ruins_light
-	_tendril_material.set_shader_parameter("intensity", vigor * .91)
+		lamp.light_energy = (1.49 + .19 * sin(clock * 1.14 + index * 1.83)) * _ruins_light
+	_tendril_material.set_shader_parameter("intensity", vigor * 1.54)
 	_aura.position = enemy
 	for material: ShaderMaterial in block_materials + [floor_material]:
 		material.set_shader_parameter("ink_position", enemy)
@@ -226,12 +235,12 @@ func _build_mountain_backdrop() -> void:
 		Vector4(-34, -67, 16, 10), Vector4(-15, -64, 15, 11),
 		Vector4(0, -69, 15, 15), Vector4(23, -67, 19, 13), Vector4(41, -66, 15, 11),
 	], PackedFloat32Array([10.0, 13.0, 12.9, 14.8, 11.0]),
-		Color("#384051"), .67)
+		Color("#444f67"), .67)
 	_build_mountain_range(Rect2(-55.0, -65.0, 110.0, 37.0), [
 		Vector4(-33, -50, 23, 18), Vector4(-11, -53, 22, 23), Vector4(1, -48, 16, 19),
 		Vector4(15, -52, 18, 19), Vector4(36, -56, 23, 20),
 	], PackedFloat32Array([8.2, 13.7, 9.0, 12.0, 9.6]),
-		Color("#28323d"), .30)
+		Color("#313d52"), .30)
 
 
 func _build_mountain_range(area: Rect2, summits: Array, heights: PackedFloat32Array,
@@ -243,7 +252,7 @@ func _build_mountain_range(area: Rect2, summits: Array, heights: PackedFloat32Ar
 	var triangles := PackedInt32Array()
 	var rock_noise := FastNoiseLite.new()
 	rock_noise.seed = 1551 + roundi(area.position.y)
-	rock_noise.frequency = .125
+	rock_noise.frequency = .19
 	rock_noise.fractal_octaves = 4
 	for row: int in ROWS + 1:
 		for column: int in COLUMNS + 1:
@@ -252,10 +261,10 @@ func _build_mountain_range(area: Rect2, summits: Array, heights: PackedFloat32Ar
 			for index: int in summits.size():
 				var summit: Vector4 = summits[index]
 				var delta := (at - Vector2(summit.x, summit.y)) / Vector2(summit.z, summit.w)
-				var folds := cos(atan2(delta.y, delta.x) * 5.0 + index * 1.24) * .15
+				var folds := cos(atan2(delta.y, delta.x) * 7.0 + index * 1.24) * .22
 				var distance := delta.length() * (1.0 + folds)
 				height = maxf(height, heights[index] * pow(maxf(0.0, 1.0 - distance), 1.08))
-			var jag := rock_noise.get_noise_2dv(at) * smoothstep(.1, 4.0, height) * 1.42
+			var jag := rock_noise.get_noise_2dv(at) * smoothstep(.1, 4.0, height) * 2.24
 			vertices.append(Vector3(at.x, height + jag - 1.0, at.y))
 	for row: int in ROWS + 1:
 		for column: int in COLUMNS + 1:
@@ -390,16 +399,17 @@ func _carved_mesh(variant: int) -> Mesh:
 	for index: int in hull.size():
 		var p := hull[index]
 		var q := hull[(index + 1) % hull.size()]
-		var top := Vector3(p.x * .91, .50, p.y * .91)
-		var next_top := Vector3(q.x * .91, .50, q.y * .91)
-		var edge := Vector3(p.x, .31, p.y)
-		var next_edge := Vector3(q.x, .31, q.y)
+		var top := Vector3(p.x * .91, .49 + sin(index*3.48+variant)*.024, p.y * .91)
+		var next_top := Vector3(q.x * .91, .49 + sin(((index+1)%8)*3.48+variant)*.024, q.y * .91)
+		var edge := Vector3(p.x, .32+.088*cos(index*5.31+variant), p.y)
+		var next_edge := Vector3(q.x, .32+.088*cos(((index+1)%8)*5.31+variant), q.y)
 		var bottom := Vector3(p.x * .97, -.5, p.y * .97)
 		var next_bottom := Vector3(q.x * .97, -.5, q.y * .97)
 		var normal := Vector3(q.y - p.y, 0, p.x - q.x).normalized()
-		_triangle(maker, Vector3.UP * .50, top, next_top, Vector3.UP)
-		_triangle(maker, top, edge, next_edge, (normal + Vector3.UP).normalized())
-		_triangle(maker, top, next_edge, next_top, (normal + Vector3.UP).normalized())
+		_chip(maker, Vector3.UP * .50, top, next_top)
+		_triangle(maker, Vector3.DOWN * .50, next_bottom, bottom, Vector3.DOWN)
+		_chip(maker, top, edge, next_edge)
+		_chip(maker, top, next_edge, next_top)
 		_triangle(maker, edge, bottom, next_bottom, normal)
 		_triangle(maker, edge, next_bottom, next_edge, normal)
 	return maker.commit()
@@ -424,17 +434,17 @@ func _build_ink_wisps() -> void:
 			if step == 1 or step == 4:
 				_vent_light_at(vent, 4.15)
 	for x: float in [-6.25, -3.2, .65, 4.0, 6.75]:
-		var vent := Vector4(x, 6.48, 3.0, .74 + .15 * cos(x))
+		var vent := Vector4(x, 6.48, 3.0, .98 + .15 * cos(x))
 		_ink_wisp_at(vent)
 		if is_equal_approx(x, -3.2) or is_equal_approx(x, 4.0):
 			_vent_light_at(vent, 3.8)
 	for gap: Vector4 in REAR_GAPS:
 		_ink_wisp_at(gap)
-	_vent_light_at(REAR_GAPS[2], 4.4)
+	_vent_light_at(Vector4(.05,-8.26,0,0), 5.1)
 
 
 func _vent_light_at(gap: Vector4, reach: float) -> void:
-	var lamp := _light(Vector3(gap.x, .44, gap.y), Color("#e9274c"), reach)
+	var lamp := _light(Vector3(gap.x, .44, gap.y), Color("#ef163e"), reach)
 	lamp.omni_attenuation = 1.54
 	lamp.light_energy = 0.0
 	_vent_lights.append(lamp)
@@ -465,7 +475,7 @@ func _rebuild_aura(clock: float) -> void:
 			var next := Vector3(cos(angle) * radius, .098 + t * (2.1 + strand % 4 * .42), sin(angle) * radius * .57)
 			next.x += .109 * sin(t * TAU * 4.0 + clock * 1.8 + strand)
 			if point > 0:
-				_ribbon(_tendrils, prev, next, lerpf(.024, .008, t), (.69 - t * .36) * sin(t * PI))
+				_ribbon(_tendrils, prev, next, lerpf(.024, .008, t), (.92 - t * .40) * sin(t * PI))
 				if point % 9 == 0:
 					_ribbon(_tendrils, next, next + Vector3(cos(angle) * .23, .21, sin(angle) * .15), .008, .22)
 			prev = next
@@ -477,3 +487,78 @@ func _ribbon(mesh: ImmediateMesh, p: Vector3, q: Vector3, width: float, alpha: f
 	for point: Vector3 in [p - across, p + across, q + across, p - across, q + across, q - across]:
 		mesh.surface_set_color(Color(1.0, 1.0, 1.0, alpha))
 		mesh.surface_add_vertex(point)
+
+# Chiselled drums, with a moulded foot and fractures on the exposed end.
+# Each profile is shared by standing and fallen sections.
+func _drum(variant: int) -> Mesh:
+	var build := SurfaceTool.new()
+	build.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bands := [Vector2(1.13, -.5), Vector2(1.17, -.425), Vector2(1.04, -.39),
+		Vector2(1.04, -.35), Vector2(.95, -.33), Vector2(.93, -.28),
+		Vector2(.89, .32), Vector2(.98, .35), Vector2(.99, .395), Vector2(.91, .418),
+		Vector2(1.065, .439), Vector2(1.08, .482), Vector2(.99, .50)]
+	var prev := PackedVector3Array()
+	const COUNT := 56
+	for ring: int in bands.size():
+		var band: Vector2 = bands[ring]
+		var row := PackedVector3Array()
+		for j: int in COUNT:
+			var angle := TAU * j / COUNT
+			var axis := Vector3(cos(angle), 0, sin(angle))
+			var fluting := .105 if j%4 in [1,2] and ring in [5,6] else 0.
+			var notch := .5 + .32*sin(angle*5.0+variant) + .18*cos(angle*8.0+variant*3)
+			var loss := smoothstep(.49, .90, notch) * smoothstep(4., 10., float(ring)) if variant > 0 else .0
+			var radius := band.x - fluting - loss*.28 + .016*sin(angle*13.+variant)
+			row.append(axis*radius + Vector3.UP*(band.y - .114*loss))
+		for j: int in COUNT:
+			var k := (j+1)%COUNT
+			if ring == 0:
+				_chip(build,Vector3.DOWN*.5,row[k],row[j])
+			else:
+				_chip(build,prev[j],prev[k],row[j])
+				_chip(build,row[j],prev[k],row[k])
+			if ring == bands.size()-1:
+				_chip(build,Vector3.UP*.43,row[j],row[k])
+		prev = row
+	return build.commit()
+
+
+func _chip(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	_triangle(mesh, a, b, c, (c-a).cross(b-a).normalized())
+
+
+func _antiquities() -> void:
+	var pieces := [_drum(0),_drum(1),_drum(2)]
+	# z increases towards the audience. The near pieces lie beyond z = 5.54.
+	for item: Array in [
+		[Vector3(-9.13,1.77,-7.95), .75, 3.64, Vector3(.075,.03,.095), 2],
+		[Vector3(-9.37,3.8,-7.97), .68, .68, Vector3(-.055,.03,.11), 0],
+		[Vector3(10.03,2.38,-8.04), .88, 4.92, Vector3(-.13,-.31,-.14), 1],
+		[Vector3(8.83,.77,-6.76), .62, 1.68, Vector3(.31,.1,-.14), 0],
+		[Vector3(5.36,1.31,-11.75), .84, 5.34, Vector3(.25,.33,1.14), 1],
+		[Vector3(-4.52,1.12,-10.04), .75, 4.26, Vector3(-.05,-.27,-1.23), 2],
+		[Vector3(-7.98,.99,7.87), 1.05, 4.12, Vector3(.0,-.31,1.68), 2],
+		[Vector3(8.51,.94,8.07), .99, 3.82, Vector3(.08,-.48,-1.54), 1],
+		[Vector3(9.30,1.02,1.62), .70, 2.45, Vector3(.22,.62,-.47), 1],
+	]:
+		var radius: float = item[1]
+		var drum := _mesh(pieces[item[4]], block_materials[1], true)
+		drum.position = item[0]
+		drum.rotation = item[3]
+		drum.scale = Vector3(radius,item[2],radius)
+	for side: int in [-1,1]:
+		var post := Vector3(-11.+side*2.64,4.41,-9.4)
+		_place_block(post, Vector3(1.64,.33,2.02), 1)
+		_place_block(post+Vector3.UP*.21, Vector3(1.78,.14,2.14), 4)
+		_place_block(post-Vector3.UP*.31, Vector3(1.43,.22,1.91), 3)
+		# Scree banks bridge the scale jump between a whole block and the fine stone texture.
+		for index: int in 119:
+			var z := _random.randf_range(-11.1,7.85)
+			var x := side*(7.91 + 2.28 * pow(_random.randf(),1.52))
+			var s := lerpf(.055,.43,pow(_random.randf(),2.26))
+			var at := Vector3(x,s*.19,z)
+			if index < 43:
+				at.x = side * _random.randf_range(.4,7.93)
+				at.z = -_random.randf_range(7.5,9.78)
+			_place_block(at,Vector3(s,s*.62,s*.83),_random.randi_range(0,4),
+				Vector3(_random.randf_range(-.61,.71),_random.randf()*TAU,_random.randf_range(-.56,.52)))

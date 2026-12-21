@@ -23,7 +23,11 @@ func _ready() -> void:
 	_camera_lab.battle_save_path = "user://brod_exit_diorama.cfg"
 	_camera_lab.extended_diorama = true
 	_camera_lab.living_diorama = true
-	_camera_lab.battle_overrides = Profile.LAKE_CAMERA.merged(Profile.LIVING_IMAGE).merged(Settlement.DEFAULTS, true)
+	_camera_lab.battle_overrides = Profile.LAKE_CAMERA.merged(Profile.LIVING_IMAGE).merged(Settlement.DEFAULTS, true).merged({
+		"moon_color": Color("#b7d7ff"), "moon_elevation": 42.0, "ambient": 51.0,
+		"ray_width": 125.0, "wetness": 114.0, "glints": 108.0, "ink_light": 133.0,
+		"fog_color": Color("#416887"), "bloom": 24.0, "contrast": 109.0,
+	}, true)
 	_camera_lab.previous_defaults = Settlement.PREVIOUS_MOON
 	_camera_lab.image_groups = Settlement.GROUPS
 	_camera_lab.battle_title = "Выход из Тихого Брода"

@@ -9,10 +9,17 @@ const COLUMNS := 13
 const ATLAS := preload("res://assets/battle_lab/fighters/knight/brod_walk.png")
 const SIMPLIFIED_ATLAS := preload("res://assets/battle_lab/fighters/knight/simplified/brod_walk.png")
 const SPEED := 2.7
+const ACCEL := 20.0   # разгон, м/с²
+const BRAKE := 32.0   # торможение, м/с²
+const WALK_ANIM_MIN_SPEED := 0.35
 
 @onready var visual: Sprite3D = $Visual
 
+## Разрешить ходьбу по диагонали (спрайт по-прежнему смотрит в 4 стороны).
+@export var allow_diagonal := true
+
 var facing := 3
+var _drive := Vector3.ZERO
 var uses_simplified_art := false
 var painted_material: ShaderMaterial
 var _texture := AtlasTexture.new()
@@ -33,20 +40,23 @@ func _ready() -> void:
 func walk(input: Vector2, camera: Camera3D, delta: float) -> void:
 	var axis := Vector2.ZERO
 	if input.length_squared() > .005:
-		axis = Vector2(signf(input.x), 0) if absf(input.x) >= absf(input.y) else Vector2(0, signf(input.y))
-		if axis.x != 0.0:
-			facing = 3 if axis.x > 0.0 else 1
+		if allow_diagonal:
+			axis = input.limit_length(1.0)
 		else:
-			facing = 0 if axis.y > 0.0 else 2
+			axis = Vector2(signf(input.x), 0) if absf(input.x) >= absf(input.y) else Vector2(0, signf(input.y))
+		_update_facing(axis)
 	var side := camera.global_basis.x
 	var backward := camera.global_basis.z
 	side.y = 0.0
 	backward.y = 0.0
-	velocity = (side.normalized() * axis.x + backward.normalized() * axis.y) * SPEED
+	var wish := (side.normalized() * axis.x + backward.normalized() * axis.y) * SPEED
+	var rate := ACCEL if wish.length_squared() > .0001 else BRAKE
+	_drive = _drive.move_toward(wish, rate * delta)
+	velocity = _drive
 	var previous := position
 	move_and_slide()
 	var distance := previous.distance_to(position)
-	_walking = distance > .0001
+	_walking = delta > 0.0 and distance / delta > WALK_ANIM_MIN_SPEED
 	if _walking:
 		_walk_time += delta
 		_idle_time = 0.0
@@ -61,8 +71,18 @@ func walk(input: Vector2, camera: Camera3D, delta: float) -> void:
 	_set_frame(_walking, frame % COLUMNS)
 
 
+# Направление спрайта берётся по преобладающей оси. При равенстве (чистая
+# диагональ) остаётся прежнее, чтобы рыцарь не дёргался между сторонами.
+func _update_facing(axis: Vector2) -> void:
+	if absf(axis.x) > absf(axis.y) + .01:
+		facing = 3 if axis.x > 0.0 else 1
+	elif absf(axis.y) > absf(axis.x) + .01:
+		facing = 0 if axis.y > 0.0 else 2
+
+
 func stop() -> void:
 	velocity = Vector3.ZERO
+	_drive = Vector3.ZERO
 	_walk_time = 0.0
 	_idle_time = 0.0
 	_step_distance = 0.0

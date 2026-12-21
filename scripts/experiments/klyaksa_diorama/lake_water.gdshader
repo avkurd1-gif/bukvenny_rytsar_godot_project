@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled;
 
 varying vec2 basin;
 uniform float ink_presence = 1.0;
+uniform bool jetty = false;
 uniform bool miniature = false;
 uniform bool stone_microrelief = true;
 uniform vec3 shore_light;
@@ -183,6 +184,21 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 
 	float ink_spill = 1.0 / (1.0 + d_ink * d_ink * .72);
 	color += ink_spill * vec3(.114, .014, .092);
+	if (jetty) {
+		float gold = lantern_glint(p,vec3(6.55,1.46,5.97),eye,normal,current);
+		float drift = dot(slope, vec2(.51,.89));
+		float trail = p.x-.29*p.y+3.09+drift*2.7+.51*sin(p.y*.88);
+		float blue = exp(-abs(trail)*.42);
+		float flicker = lake_noise(p*vec2(1.78,11.38)+vec2(.07*time,.42*time));
+		float glint = smoothstep(.61,.86,flicker+drift*.68)*blue;
+		float glow = exp(-dot(from_ink*vec2(.43,.34),from_ink*vec2(.43,.34)));
+		glow *= .4+1.23*flicker+drift;
+		color += vec3(.30,.398,.58)*(.42+.75*sand)*glint*reflection_strength*cold_light*(1.-cast_shadow);
+		color += vec3(.03,.059,.095)*(.55+current*.47)*(1.-cast_shadow);
+		color += reflection_strength * (vec3(.84,.392,.098)*(gold+.74*lanterns)*warm_light
+			+ vec3(.117,.204,.331)*blue*cold_light*(.38+.62*current)*(1.-cast_shadow)
+			+ vec3(.231,.024,.314)*glow*(.21+.79*sand) + vec3(.13,.006,.136)*ink_spill);
+	}
 	vec2 near_boots = (p - knight_feet) * vec2(1.76, 2.62);
 	vec2 ink_contact = from_ink * vec2(.41, 1.26);
 	color *= 1.0 - .52 * exp(-dot(near_boots, near_boots) * 1.84)

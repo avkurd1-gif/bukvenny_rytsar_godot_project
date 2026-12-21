@@ -27,9 +27,9 @@ var _caps: Array[MeshInstance3D] = []
 func _ready() -> void:
 	_stage.attach(self, hall, _paint_ground, _paint_world_fx)
 	_stage._focus.shader = OPTICS
-	_stage._hero_contact.mesh.size = Vector2(1.40, 1.73)
-	_stage._hero_contact.rotation.y = .56
-	_stage._hero_contact.material_override.set_shader_parameter("opacity", .81)
+	_stage._hero_contact.mesh.size = Vector2(1.52, 1.49)
+	_stage._hero_contact.rotation.y = -.72
+	_stage._hero_contact.material_override.set_shader_parameter("opacity", .77)
 	_boss_view.size = ACTOR_SIZE
 	_boss_view.transparent_bg = true
 	_boss_view.gui_disable_input = true
@@ -41,8 +41,8 @@ func _ready() -> void:
 	_stage.setup_sprite(_boss_sprite, _boss_view.get_texture(), ACTOR_PIXEL)
 	_boss_sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	_boss_sprite.shaded = true
-	_boss_contact = _stage.make_contact_shadow(Vector2(2.42, 2.71), .90)
-	_boss_contact.rotation.y = .56
+	_boss_contact = _stage.make_contact_shadow(Vector2(2.83, 2.75), .90)
+	_boss_contact.rotation.y = -.72
 	for index: int in Ruins.RUBBLE_OFFSETS.size():
 		var extent: Vector2 = Ruins.RUBBLE_CAPS[index]
 		_bases.append(hall.make_block(Vector3.ZERO, _slab_scale(extent + Vector2(11, 6), .25), 3))
@@ -65,7 +65,8 @@ func reset_view(config: Dictionary) -> void:
 func apply_view_settings(values: Dictionary) -> float:
 	_stage.apply_view(values)
 	_stage._focus.set_shader_parameter("lantern_strength", 0.0)
-	_stage._focus.set_shader_parameter("fog_density", 0.0)
+	_stage._focus.set_shader_parameter("fog_density", float(values["fog"])*.01)
+	_stage._grade.set_shader_parameter("vignette", .28)
 	_stage._focus.set_shader_parameter("lateral_blur", 0.0)
 	return apply_camera_pose(values)
 
@@ -108,10 +109,10 @@ func _process(delta: float) -> void:
 func _sync_scene(delta: float) -> void:
 	var enemy := _stage.to_world(_enemy_feet())
 	_boss_sprite.position = enemy + Vector3.UP * ((ACTOR_FEET.y - ACTOR_SIZE.y * .5) * ACTOR_PIXEL)
-	_boss_contact.position = enemy + Vector3(-.25, .043, .30)
+	_boss_contact.position = enemy + Vector3(-.34, .043, .25)
 	var hero := _stage.to_world(knight.position)
 	_stage.animate_knight(delta, hero, enemy, walk, spell_progress, hurt, knight.invulnerability)
-	_stage._hero_contact.position = hero + Vector3(-.17, .043, .22)
+	_stage._hero_contact.position = hero + Vector3(-.11, .043, .12)
 	_stage._hero_material.set_shader_parameter("key_direction", Vector3(.43, .80, .42).normalized())
 	_stage._hero_material.set_shader_parameter("warm_color", Color("#ba4563"))
 	_stage._hero_material.set_shader_parameter("lantern_warmth", .08)

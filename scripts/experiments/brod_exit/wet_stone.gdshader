@@ -82,6 +82,14 @@ void fragment() {
 	EMISSION = vec3(.48, .029, .40) * (stain * .11 + trace * .095) * (.28 + damp * .72);
 	EMISSION += lantern_color.rgb * lamp_patch * lamp_wetness * top_mask * (.007 + .022 * seam)
 		* mix(.56, 1.0, broad);
-	EMISSION += (moon_color.rgb * silver * .82 + lantern_color.rgb * gold * mix(.74, 1.17, seam)
-		+ vec3(.65, .025, .48) * purple * .30) * reflection_strength * wetness * top_mask;
+	EMISSION += (moon_color.rgb * silver * 1.15 + lantern_color.rgb * gold * mix(.74, 1.17, seam)
+		+ vec3(.65, .025, .48) * purple * .63) * reflection_strength * wetness * top_mask;
+	float lit = exp(-abs(p.x - .49*(p.y+26.) - .28)*.78);
+	vec2 ripple = to_ink.xz * vec2(.93,.51);
+	float broken = wetness*top_mask*(.25+.75*seam)*(.27+.73*grit)*reflection_strength;
+	EMISSION += broken*(moon_color.rgb*lit*cold*.25 + lantern_color.rgb*gold*.8
+		+ vec3(.58,.038,.52)*magic*exp(-dot(ripple,ripple)*.39));
+	float bank_shade = .45*smoothstep(4.45,6.42,abs(world_position.x-.35));
+	ALBEDO *= 1.-bank_shade;
+	EMISSION *= 1.-bank_shade*.61;
 }

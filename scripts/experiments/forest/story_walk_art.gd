@@ -2,8 +2,12 @@ extends RefCounted
 
 const FIRE := preload("res://assets/exploration/story_walk/fire.webp")
 const MiraFollower := preload("res://scripts/experiments/forest/mira_follow.gd")
+const MiraMaterial := preload("res://scripts/experiments/forest/mira_material.gd")
 const TREE_CUTOUT := preload("res://scripts/experiments/forest/tree_cutout.gdshader")
 const MIRA := preload("res://assets/exploration/story_walk/mira-walk.webp")
+# Стандарт стиля: 1 текстель = 0.026 м, как у рыцаря (Sprite3D.pixel_size).
+# Кадр 64x64 -> 1.664 м. Рост Миры задаёт сам рисунок (39 px, около 1.0 м).
+const MIRA_FRAME_HEIGHT := 1.664
 const PEOPLE: Array[Texture2D] = [
 	preload("res://assets/exploration/story_walk/merchant.webp"),
 	preload("res://assets/exploration/story_walk/laborer.webp"),
@@ -51,9 +55,14 @@ static func sprite(parent: Node3D, at: Vector3, texture: Texture2D, height: floa
 	return figure
 
 
-static func mira(parent: Node3D, at: Vector3) -> MiraFollower:
+## with_relief включает освещение по карте рельефа (как у рыцаря). Без него Мира
+## освещается обычным способом, как раньше.
+static func mira(parent: Node3D, at: Vector3, with_relief := false) -> MiraFollower:
 	var figure := MiraFollower.new()
-	place_sprite(parent, figure, at, MIRA, 1.42, 3, 3)
+	place_sprite(parent, figure, at, MIRA, MIRA_FRAME_HEIGHT, 5, 3)
+	if with_relief:
+		figure.material_override = MiraMaterial.make(figure)
+		figure.sync_material()
 	return figure
 
 

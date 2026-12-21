@@ -6,8 +6,8 @@ const GLASS := preload("res://scripts/experiments/library_diorama/library_glass.
 const RAY := preload("res://scripts/experiments/library_diorama/library_ray.gdshader")
 const BANNER := preload("res://scripts/experiments/library_diorama/library_banner.gdshader")
 const PROPS := preload("res://scripts/experiments/library_diorama/library_props.gdshader")
-const CANDLE_LEFT := Vector3(-5.65, 1.28, 4.3)
-const CANDLE_RIGHT := Vector3(5.9, 1.20, 5.1)
+const CANDLE_LEFT := Vector3(-5.65, 1.97, 6.53)
+const CANDLE_RIGHT := Vector3(5.9, 1.93, 6.61)
 const BACK_WALL_Z := -10.0
 const WINDOW_ORIGIN := Vector2(4.35, BACK_WALL_Z + .34)
 # Direction of a single source through both windows. The Z component is one.
@@ -72,7 +72,9 @@ func _build_lights() -> void:
 	ambience.environment = environment
 	add_child(ambience)
 	for point: Vector3 in [CANDLE_LEFT, CANDLE_RIGHT]:
-		candles.append(_light(point, Color("#ff9d43"), 7.25))
+		candles.append(_light(point, Color("#ffaf54"), 6.85))
+	for side in [-1,1]:
+		_light(Vector3(side*4.45,3.8,-8.36),Color("#85afff"),7.60).light_energy = 3.32
 	ink = _light(Vector3(0, 1.25, -3.4), _ink_color, 7.5)
 
 
@@ -89,23 +91,23 @@ func _light(at: Vector3, tint: Color, reach: float) -> OmniLight3D:
 func configure(values: Dictionary) -> void:
 	var cold := float(values["cold"]) * .01
 	_warmth = float(values["warm"]) * .01
-	environment.ambient_light_energy = .29 + cold * .15
+	environment.ambient_light_energy = .34 + cold * .18
 	for material: ShaderMaterial in [floor_material, _stone, _props]:
 		material.set_shader_parameter("moonlight", cold)
 	floor_material.set_shader_parameter("shadow_quality", int(values["shadows"]))
 	floor_material.set_shader_parameter("candlelight", _warmth)
-	_ray.set_shader_parameter("strength", cold * float(values["fog"]) * .011)
+	_ray.set_shader_parameter("strength", cold * float(values["fog"]) * .021)
 	for glass: ShaderMaterial in _glass:
 		glass.set_shader_parameter("brightness", .30 + cold * .89)
 
 
 func animate(clock: float, enemy: Vector3, strength: float, release: float) -> void:
 	var flicker := 1.0 + .045 * sin(clock * 10.1) + .032 * sin(clock * 17.4)
-	candles[0].light_energy = 4.3 * _warmth * flicker
-	candles[1].light_energy = 3.9 * _warmth * (2.0 - flicker)
-	_flame.emission_energy_multiplier = 2.15 * flicker * _warmth
+	candles[0].light_energy = 2.29 * _warmth * flicker
+	candles[1].light_energy = 1.22 * _warmth * (2.0 - flicker)
+	_flame.emission_energy_multiplier = 2.75 * flicker * _warmth
 	ink.position = enemy + Vector3.UP * 1.0
-	ink.light_energy = strength * (2.25 + release * .44)
+	ink.light_energy = strength * (3.45 + release * .44)
 	floor_material.set_shader_parameter("ink_position", enemy)
 	floor_material.set_shader_parameter("ink_light", strength)
 
@@ -115,6 +117,8 @@ func _build_back_wall() -> void:
 	_box(Vector3(0, .62, z), Vector3(24, 1.26, .64), _stone, false)
 	_box(Vector3(0, 8.74, z), Vector3(24, 3.35, .64), _stone, false)
 	_box(Vector3(0, 4.34, z), Vector3(4.85, 6.25, .65), _stone, false)
+	# A crest of silver silk between the two lancet windows.
+	_web(Vector3(.0,5.14,z+.85),Vector3(2.4,0,.19),Vector3(.0,2.4,.15),.98)
 	for i: int in range(18):
 		var from_x := lerpf(-7.3, 7.3, i / 18.0)
 		var to_x := lerpf(-7.3, 7.3, (i+1) / 18.0)
@@ -217,9 +221,9 @@ func _bookcase(side: int, z: float) -> void:
 			var tint := Color(BOOKS[_random.randi_range(0, BOOKS.size() - 1)]).lightened(_random.randf_range(.02,.16))
 			if _random.randf() > .11:
 				var at := Vector3(x - side * _random.randf_range(.40,.49), y + .07 + height * .5, place)
-				_block(at, Vector3(.25, height, width), tint, Vector3(_random.randf_range(-.12,.12),0,0))
+				_block(at, Vector3(.25, height, width), tint, Vector3(_random.randf_range(-.36,.32),0,0))
 				if _random.randf() < .56:
-					_block(at + Vector3(-side * .127, height * .23, 0), Vector3(.014,.028,width * .78), tint.lerp(_gold,.53))
+					_block(at + Vector3(-side * .127, height * .23, 0), Vector3(.014,.038,width * .78), tint.lerp(_gold,.53))
 			place += width + _random.randf_range(.019,.065)
 
 
@@ -245,29 +249,65 @@ func _ladder(side: int, z: float) -> void:
 
 func _build_foreground() -> void:
 	for side: int in [-1,1]:
-		var at := Vector3(side * 5.85, .91, 6.04)
-		_block(at, Vector3(2.12,.19,1.37), Color("#52332f"))
-		_block(at + Vector3(0,.088,0), Vector3(2.19,.069,1.43), Color("#7d5140"))
+		var at := Vector3(side * 5.69, .99, 7.76)
+		_block(at, Vector3(2.56,.19,1.59), Color("#52332f"))
+		_block(at + Vector3(0,.088,0), Vector3(2.61,.069,1.63), Color("#7d5140"))
 		for dx: float in [-.83,.83]:
 			for dz: float in [-.44,.44]:
 				_block(at + Vector3(dx,-.43,dz), Vector3(.19,.89,.19), Color("#49313b"))
-		for stack: int in range(3):
-			var book := at + Vector3(side * (.42 + stack * .035), .16 + stack * .106, -.19)
-			_book(book, .75, .16 + stack * .13)
-		for i: int in range(3):
-			_candle(at + Vector3(-side * (.58-i*.16),.14,.29+i*.09), .26 + .105 * i)
-		_candle(Vector3(side*6.79,.65,-2.14),.32)
-		_block(Vector3(side*6.79,.28,-2.14),Vector3(.58,.58,.67),Color("#5a4a4b"))
-		var scroll := Vector3(side*5.74,.069,2.77)
-		_book(scroll,.62,-side*.37)
-	_armillary(Vector3(-5.73, 1.20, 5.75))
-	_potion(Vector3(5.62, 1.22, 6.10))
+		for stack in 8:
+			var book := at + Vector3(side * (.68 + .053*sin(stack*1.76)), .19 + stack * .12, -.07)
+			_book(book, .94+.13*sin(stack*.73), side*.16 + sin(stack*1.63)*.33)
+		_block(at + Vector3(0,-.045,.797),Vector3(2.56,.036,.034),_gold)
+		if side < 0:
+			_candle(at+Vector3(-.44,1.10,-.1),.31)
+		_scattered_volumes(side)
+		_web(Vector3(side*7.05,3.91,-8.83),Vector3(1.94,0,.51),Vector3(0,1.82,0),.94)
+		for i: int in range(2 if side < 0 else 1):
+			_candle(at + Vector3(-side * (.58-i*.16),.14,.29+i*.09), .54 + .25 * i)
+		# Fragments of the reading gallery frame the front corners.
+		for j in range(7):
+			_book(Vector3(side*(7.27+.092*cos(j)),.16+.125*j,6.51),1.08,-side*.29+.08*j)
+	_armillary(Vector3(-5.31, 1.19, 7.51))
+	_potion(Vector3(5.20, 1.16, 7.53))
+
+
+func _scattered_volumes(side: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7953 + side
+	var z := -3.2 if side < 0 else -.8
+	var end := Vector3(side*8.04,.16,z)
+	_block(end, Vector3(.49,.12,2.43), Color("#483430"), Vector3(-.105,side*.37,0))
+	_block(end+Vector3(side*.07,.45,.26),Vector3(.32,.09,2.61),Color("#584136"),Vector3(.42,-side*.41,.16))
+	for j in 15:
+		var at := Vector3(side*rng.randf_range(7.21,8.85),.072,z+rng.randf_range(-2.2,2.41))
+		var turn := rng.randf_range(-1.12,1.24)
+		_book(at, rng.randf_range(.43,.88),turn)
+		if j%5==1:
+			_book(at+Vector3.UP*.13,.57,turn+.48)
+	for j in 13:
+		var loose := Vector3(side*rng.randf_range(7.10,8.47),.019+.003*j,rng.randf_range(-5.21,3.8))
+		var angle := rng.randf_range(-2.1,2.1)
+		var rot := Basis(Vector3.UP,angle)
+		_add(_detail,loose,Vector3(.31,.011,.44),rot,Color("#a89779"))
+		_add(_detail,loose+rot*Vector3(0,.026,-.255),Vector3(.31,.012,.09),rot*Basis(Vector3.RIGHT,.58),Color("#c1ab84"))
+		for i in 4:
+			_add(_detail,loose+rot*Vector3(-.013,.007,-.11+.04*i),Vector3(.185,.004,.015),rot,Color("#51404c"))
+	# Fine, uneven strands hanging between shelves.
+	for j in 11:
+		var start := Vector3(side*9.48,rng.randf_range(3.43,5.51),-7.4+j*1.14)
+		var end_tip := start+Vector3(-side*rng.randf_range(.27,.97),rng.randf_range(-2.14,-.94),.36)
+		var bend := start.lerp(end_tip,.54)+Vector3(-side*.076,-.26,.17)
+		_beam(_silk,start,bend,.011,Color("#887598"))
+		_beam(_silk,bend,end_tip,.009,Color("#776084"))
+		if j%3==0:
+			_beam(_silk,bend,bend+Vector3(-side*.1,-.64,.027),.013,Color("#9583ac"))
 
 
 func _candle(at: Vector3, height: float) -> void:
-	_block(at + Vector3.UP * height*.5, Vector3(.092,height,.094),Color("#be935d"))
+	_block(at + Vector3.UP * height*.5, Vector3(.125,height,.126),Color("#be935d"))
 	_block(at + Vector3(.037,height*.58,.039), Vector3(.027,height*.66,.028),Color("#d0a971"))
-	_add(_flames, at + Vector3.UP*(height+.082), Vector3(.045,.157,.046), Basis(Vector3.BACK, -.17), Color.WHITE)
+	_add(_flames, at + Vector3.UP*(height+.082), Vector3(.085,.253,.086), Basis(Vector3.BACK, -.17), Color.WHITE)
 
 
 func _book(at: Vector3, size: float, turn: float) -> void:
@@ -328,15 +368,15 @@ func _build_seal() -> void:
 
 func _web(center: Vector3, horizontal: Vector3, vertical: Vector3, brightness: float) -> void:
 	var tips := PackedVector3Array()
-	var tint := Color("#a844e1").darkened(1.0 - brightness)
+	var tint := Color("#906dbc").darkened(1.0 - brightness)
 	for i: int in range(9):
-		var angle := TAU * i / 9.0
+		var angle := TAU * (i + _random.randf_range(-.19,.19)) / 9.0
 		var tip := center + (horizontal * cos(angle) + vertical * sin(angle)) * _random.randf_range(.67,1.10)
 		tips.append(tip)
 		_beam(_silk, center, tip, .018, tint)
 	for row: int in range(1,5):
 		for i: int in range(9):
-			if _random.randf() < .14:
+			if _random.randf() < .26:
 				continue
 			var a := center.lerp(tips[i], row * .205 + _random.randf_range(-.048,.038))
 			var b := center.lerp(tips[(i+1)%9], row * .205 + _random.randf_range(-.034,.044))

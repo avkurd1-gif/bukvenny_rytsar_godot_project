@@ -7,11 +7,16 @@ const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 
 var _camera_lab: CameraLab
 var _arrival: Tween
+var _before_settings: ProcessMode
 
 
 func _ready() -> void:
 	super._ready()
+	# Keep the correction and the counterattack on the same pausable battle clock.
+	_timing = _timing.duplicate()
+	_timing["reveal"] = DioramaHUD.REVEAL_TIME
 	(hud as DioramaHUD).camera_requested.connect(_open_camera)
+	(hud as DioramaHUD).settings_changed.connect(_toggle_settings)
 	_camera_lab = CameraLab.new()
 	_camera_lab.extended_diorama = true
 	_camera_lab.living_diorama = true
@@ -37,6 +42,7 @@ func _ready() -> void:
 func restart() -> void:
 	if _arrival and _arrival.is_valid():
 		_arrival.kill()
+	(hud as DioramaHUD)._close_settings()
 	super.restart()
 	intro.cancel()
 	if is_instance_valid(_camera_lab) and practice_phase < 0:
@@ -46,8 +52,16 @@ func restart() -> void:
 func answer(letter: String) -> void:
 	var choosing := state == State.CHOOSE
 	super.answer(letter)
+	if choosing and state == State.REVEAL:
+		(hud as DioramaHUD).mark_errors(question, words.entered)
 	if choosing and state != State.CHOOSE:
 		(arena as DioramaArena).face_enemy()
+
+
+func _physics_process(delta: float) -> void:
+	if state == State.STRIKE or state == State.REVEAL:
+		(hud as DioramaHUD).advance_feedback(question, _time + delta, state == State.STRIKE)
+	super._physics_process(delta)
 
 
 func _start_arrival() -> void:
@@ -95,6 +109,14 @@ func _begin_questions() -> void:
 	_ask()
 
 
+func _toggle_settings(open: bool) -> void:
+	if open:
+		_before_settings = process_mode
+		process_mode = PROCESS_MODE_DISABLED
+	else:
+		process_mode = _before_settings
+
+
 func _open_camera() -> void:
 	hud._touches.clear()
 	hud.process_mode = Node.PROCESS_MODE_DISABLED
@@ -114,3 +136,17 @@ func _return_to_lab() -> void:
 		super._return_to_lab()
 	else:
 		get_tree().quit()
+
+
+# Keep the knight readable behind the stick near the front-left edge of the stone.
+func _process(_delta: float) -> void:
+	# Use the same timeline as the boss. Camera pause freezes both effects.
+	(hud as DioramaHUD).set_shift_progress(_fraction("transition") if state == State.SHIFT else 0.0)
+	var stick := hud._stick
+	if not stick or not stick.is_visible_in_tree():
+		return
+	var field := arena as DioramaArena
+	var chest := field._stage._project(field.knight.position, 1.05)
+	var gap := chest.distance_to(stick.get_rect().get_center())
+	var radius := stick.size.x * .5
+	stick.modulate.a = lerpf(.29, 1., smoothstep(radius * .82, radius * 1.68, gap))

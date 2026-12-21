@@ -25,13 +25,16 @@ var _ink_attack := .36
 
 
 func build(village: Walk) -> void:
+	var props_batch := preload("res://scripts/experiments/klyaksa_diorama/edge_props.gd").new()
+	props_batch.road()
+	props_batch.finish(self)
 	stone_material.shader = STONE
 	var stone := _beveled_block()
 	var ground: Array[Dictionary] = []
 	var ruins: Array[Dictionary] = []
 	var random := RandomNumberGenerator.new()
 	random.seed = 31878
-	for row: int in 35:
+	for row: int in 42:
 		var depth := -29.0 + row * .42
 		for column: int in 19:
 			var side := (column - 9.0) * .49 + (row % 2 - .5) * .205
@@ -132,7 +135,7 @@ func configure(values: Dictionary) -> void:
 	moon.light_energy = 1.85 * cold
 	moon.shadow_enabled = quality > 0
 	moon.shadow_blur = 3.1 if quality == 1 else 1.4
-	moon.shadow_opacity = .82
+	moon.shadow_opacity = .71
 	_backwater.set_shader_parameter("moon_direction", moon.global_basis.z)
 	_backwater.set_shader_parameter("cold_light", cold * .30)
 	_backwater.set_shader_parameter("reflection_strength", values["reflections"] * .0042)

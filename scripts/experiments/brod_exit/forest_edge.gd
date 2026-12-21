@@ -33,6 +33,7 @@ func _ready() -> void:
 			_tree(Vector3(x, 0, z), _random.randf_range(5.0, 9.0), corruption, .17)
 	_tree(CLEARING_TREE, 5.85, .27, .29)
 
+	_undergrowth()
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = .31
 	trunk.bottom_radius = .50
@@ -150,3 +151,63 @@ func _crown_mesh() -> ArrayMesh:
 			mesh.add_vertex(point)
 	mesh.generate_normals()
 	return mesh.commit()
+
+
+func _undergrowth() -> void:
+	# Leave the mouth of the path open. Interleave foliage with the trunks, above the mist.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7119
+	var wood := Color("#4b3941")
+	for island: Vector3 in [Vector3(-4.83,.12,-24.95),Vector3(-3.85,.13,-26.07),
+			Vector3(-2.87,.11,-28.15),Vector3(-2.05,.11,-30.99),Vector3(3.21,.12,-28.39),
+			Vector3(4.32,.16,-26.68),Vector3(5.31,.10,-24.67),Vector3(6.18,.11,-23.32),
+			Vector3(5.53,.1,-21.24),Vector3(-5.66,.08,-22.11),Vector3(2.07,.08,-31.25)]:
+		var s := signf(island.x)
+		var leaf := Color("#6a7767").lerp(Color("#b79258"),rng.randf())
+		for j in 5:
+			var start := island + Vector3(rng.randf_range(-.47,.38),0,rng.randf_range(-.63,.65))
+			var elbow := start + Vector3(-s*rng.randf_range(-.28,.21),rng.randf_range(.27,.75),.19)
+			var end := elbow+Vector3(rng.randf_range(-.55,.59),rng.randf_range(.18,.72),-.38)
+			var split := elbow+Vector3(s*.31,.26,.23)
+			_limb(start,elbow,.092,wood,0.,0.)
+			_limb(elbow,end,.052,wood,0.,0.)
+			_limb(elbow,split,.043,wood,0.,0.)
+			if j % 2 == 0:
+				_place_crown(end,Vector3(.89,.46,1.19),rng.randf()*TAU,leaf)
+			_place_crown(split,Vector3(.68,.35,.76),rng.randf()*TAU,leaf.darkened(.21))
+		for j in 9:
+			var base := island + Vector3(rng.randf_range(-.77,.71),.05,rng.randf_range(-.66,.6))
+			_limb(base,base+Vector3(-s*.17,rng.randf_range(.23,.66),-.26),.046,leaf,.0,.0)
+		_place_crown(island+Vector3.UP*.23,Vector3(1.86,.34,1.51),rng.randf()*TAU,leaf.darkened(.17))
+
+	for log_base: Vector3 in [Vector3(-5.62,.24,-25.1),Vector3(5.57,.26,-24.97),Vector3(4.21,.21,-28.1)]:
+		var side := signf(log_base.x)
+		var top := log_base+Vector3(-side*2.39,.17,-1.28)
+		_limb(log_base,top,.49,wood,.33,.15)
+		for j in 4:
+			var knot := log_base.lerp(top,.23+.18*j)
+			_limb(knot,knot+Vector3(-side*.29,.41+.2*cos(j*2.3),-.29),.14,wood,0.,0.)
+	for sapling: Vector3 in [Vector3(4.32,.08,-27.88),Vector3(-3.51,.06,-28.89),Vector3(2.44,0,-32.32)]:
+		var bend := sapling+Vector3(-signf(sapling.x)*.34,1.76,-.13)
+		var pale := Color("#928784")
+		_limb(sapling,bend,.23,pale,0.,0.)
+		_limb(bend,bend+Vector3(.11,2.38,-.39),.142,pale,.0,.0)
+		for j in 5:
+			var point := bend+Vector3(.02*j,.36*j,-.06*j)
+			var branch := point+Vector3((1. if j%2 else -1.)*rng.randf_range(.41,1.22),rng.randf_range(.23,.89),rng.randf_range(-.46,.17))
+			_limb(point,branch,.083,pale,0.,0.)
+			_limb(branch,branch+Vector3(rng.randf_range(-.47,.36),rng.randf_range(.28,.65),.11),.046,pale,0.,0.)
+			_place_crown(branch,Vector3(1.03,.82,1.15),j*.91,Color("#a98755"))
+	var mist := ShaderMaterial.new()
+	mist.shader = preload("res://scripts/experiments/klyaksa_diorama/air_ribbon.gdshader")
+	mist.set_shader_parameter("tint",Color("#809aae"))
+	mist.set_shader_parameter("strength",.39)
+	for layer: Vector4 in [Vector4(-3.65,.55,-26.93,7.3),Vector4(3.41,.63,-29.,9.2),Vector4(.2,.8,-33.,14.)]:
+		var quad := QuadMesh.new()
+		quad.size=Vector2(layer.w,1.45)
+		var bank := MeshInstance3D.new()
+		bank.mesh=quad
+		bank.position=Vector3(layer.x,layer.y,layer.z)
+		bank.material_override=mist
+		bank.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bank)

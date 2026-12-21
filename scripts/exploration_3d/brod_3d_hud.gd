@@ -6,6 +6,7 @@ signal restart_pressed
 
 @export var objective_text := "Иди по дороге к таверне"
 
+const TouchStick := preload("res://scripts/ui/touch_stick.gd")
 const WalkLayout := preload("res://scripts/exploration_walk/walk_hud_layout.gd")
 const PANEL_BG := Color("#21212edb")
 const OUTLINE := Color("#a38c714f")
@@ -16,6 +17,7 @@ const PAD_KEYS := {
 }
 const KEY_GLYPHS := {&"up": "↑", &"left": "←", &"down": "↓", &"right": "→"}
 
+var _stick: TouchStick
 var pointers: Dictionary = {}
 var drag_ids: Dictionary = {}
 var targets: Dictionary = {}
@@ -65,8 +67,13 @@ func _ready() -> void:
 	notice_panel.add_child(notice)
 	notice_panel.hide()
 
-	for key: StringName in PAD_KEYS:
-		_add_target(key, KEY_GLYPHS[key])
+	if TouchStick.supported():
+		_stick = TouchStick.new()
+		_stick.four_way = true
+		interface.add_child(_stick)
+	else:
+		for key: StringName in PAD_KEYS:
+			_add_target(key, KEY_GLYPHS[key])
 	action_label = _add_target(&"action", "")
 	action_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	pause_label = _add_target(&"pause", "Ⅱ")
@@ -118,6 +125,8 @@ func set_goal(value: String) -> void:
 
 
 func set_action(value: String, available := false) -> void:
+	if _stick:
+		value = value.trim_suffix("   [E]")
 	targets[&"action"].visible = not value.is_empty()
 	if action_label.text == value and _action_available == available:
 		return
@@ -127,6 +136,10 @@ func set_action(value: String, available := false) -> void:
 	if available:
 		notice_remaining = 0.0
 		notice_panel.hide()
+
+
+func show_controls(keyboard_hint: String) -> void:
+	show_notice("Веди рыцаря джойстиком слева" if _stick else keyboard_hint, 6.0)
 
 
 func show_notice(value: String, seconds := 4.6) -> void:
@@ -139,6 +152,8 @@ func show_menu(as_finished: bool, open: bool) -> void:
 	blocked = open
 	finished = as_finished
 	_clear_touch()
+	if _stick:
+		_stick.visible = not open
 	dimmer.visible = open
 	modal_title.text = "Ты у таверны" if as_finished else "Пауза"
 	modal_body.text = "Чернила отступили, и дорога открылась." if as_finished else "Продолжи путь, когда будешь готов."
@@ -150,7 +165,8 @@ func show_menu(as_finished: bool, open: bool) -> void:
 func axis() -> Vector2:
 	var horizontal := float(_key_down(KEY_D, KEY_RIGHT)) - float(_key_down(KEY_A, KEY_LEFT))
 	var vertical := float(_key_down(KEY_S, KEY_DOWN)) - float(_key_down(KEY_W, KEY_UP))
-	return (touch_axis + Vector2(horizontal, vertical)).limit_length()
+	var pad := _stick.direction if _stick else touch_axis
+	return (pad + Vector2(horizontal, vertical)).limit_length()
 
 
 func _input(event: InputEvent) -> void:
@@ -171,6 +187,9 @@ func _input(event: InputEvent) -> void:
 			elif retry_button.visible and retry_button.get_global_rect().has_point(event.position):
 				get_viewport().set_input_as_handled()
 				restart_pressed.emit()
+		return
+	if _stick and _stick.consume(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch:
 		_pointer(event.index, event.position, event.pressed)
@@ -242,7 +261,9 @@ func _update_touch() -> void:
 func _clear_touch() -> void:
 	drag_ids.clear()
 	pointers.clear()
-	if not targets.is_empty():
+	if _stick:
+		_stick.reset()
+	elif not targets.is_empty():
 		_update_touch()
 
 
@@ -290,15 +311,18 @@ func _layout() -> void:
 	var portrait := size.x < size.y
 	display_unit = WalkLayout.scale_for(size)
 	var margin := 15.0 * display_unit
-	var pad_base := WalkLayout.pad_origin(size, display_unit)
-	for key: StringName in PAD_KEYS:
-		var panel := targets[key] as PanelContainer
-		var arrow := panel.get_child(0) as Label
-		arrow.add_theme_font_size_override("font_size", roundi(24.0 * display_unit))
-		_style(panel, key in pointers.values())
-		var cell := WalkLayout.pad_tile(key, display_unit)
-		panel.position = pad_base + cell.position
-		panel.size = cell.size
+	if _stick:
+		_stick.fit(size, display_unit)
+	else:
+		var pad_base := WalkLayout.pad_origin(size, display_unit)
+		for key: StringName in PAD_KEYS:
+			var panel := targets[key] as PanelContainer
+			var arrow := panel.get_child(0) as Label
+			arrow.add_theme_font_size_override("font_size", roundi(24.0 * display_unit))
+			_style(panel, key in pointers.values())
+			var cell := WalkLayout.pad_tile(key, display_unit)
+			panel.position = pad_base + cell.position
+			panel.size = cell.size
 
 	objective.position = Vector2(margin, margin)
 	objective.size = Vector2((308.0 if portrait else 320.0) * display_unit, 63.0 * display_unit)
@@ -323,6 +347,9 @@ func _layout() -> void:
 	notice.add_theme_font_size_override("font_size", roundi(16.0 * display_unit))
 	var notice_width := minf(size.x - margin * 2.0, 580.0 * display_unit)
 	notice_panel.position = Vector2((size.x - notice_width) * 0.5, prompt.position.y - 58.0 * display_unit)
+	if _stick:
+		notice_width = minf(notice_width, 395.0 * display_unit)
+		notice_panel.position = Vector2(margin, objective.position.y + objective.size.y + 10 * display_unit)
 	notice_panel.size = Vector2(notice_width, 51.0 * display_unit)
 	_style(notice_panel, false)
 

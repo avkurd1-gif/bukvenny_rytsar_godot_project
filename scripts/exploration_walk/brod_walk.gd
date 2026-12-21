@@ -10,6 +10,7 @@ const FixedCamera := preload("res://scripts/exploration_walk/brod_walk_camera.gd
 const Player := preload("res://scripts/exploration_walk/brod_walk_player.gd")
 const WalkArt := preload("res://scripts/experiments/forest/story_walk_art.gd")
 const MiraFollower := preload("res://scripts/experiments/forest/mira_follow.gd")
+const MiraMaterial := preload("res://scripts/experiments/forest/mira_material.gd")
 const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const HUD := preload("res://scripts/exploration_3d/brod_3d_hud.gd")
 const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab.gd")
@@ -41,6 +42,7 @@ var arena_preview := false
 @onready var hud: HUD = $Interface
 @onready var moon: DirectionalLight3D = $Moon
 @onready var lantern: OmniLight3D = $TavernLantern
+@onready var _lantern_energy: float = lantern.light_energy
 @onready var atmosphere: ShaderMaterial = $Camera/DepthAtmosphere.material_override
 @onready var grade: ShaderMaterial = $Weather/Grade.material
 @onready var reflection_view: SubViewport = $Reflection
@@ -48,6 +50,7 @@ var arena_preview := false
 var _camera_lab: CameraLab
 var _hero_shadow: ShaderMaterial
 var _mira: MiraFollower
+var _mira_shade: ShaderMaterial
 var _mira_exit_point := Vector3.INF
 
 var near_tavern := false
@@ -91,7 +94,7 @@ func _ready() -> void:
 	hud.pause_pressed.connect(_toggle_pause)
 	hud.restart_pressed.connect(_restart_walk)
 	if not after_tavern:
-		hud.show_notice(INTRO_HINT, 6.0)
+		hud.show_controls(INTRO_HINT)
 	$TavernDoor.body_entered.connect(_entered_door)
 	$TavernDoor.body_exited.connect(_left_door)
 	_spawn_knight()
@@ -216,7 +219,7 @@ func _process(delta: float) -> void:
 	_follow(1.0 - exp(-delta * 4.0))
 	_clock += delta
 	var flicker := 1.0 + .035 * sin(_clock * 7.4) + .018 * sin(_clock * 13.2)
-	lantern.light_energy = 2.85 * flicker
+	lantern.light_energy = _lantern_energy * flicker
 	atmosphere.set_shader_parameter("lantern_strength", flicker)
 	for puddle: Dictionary in _waters:
 		var age: float = puddle["age"]
@@ -244,6 +247,8 @@ func _follow(weight: float) -> void:
 		_update_knight_lighting(pos)
 	elif hero.painted_material != null:
 		_update_painted_knight(pos)
+	if _mira != null:
+		_update_mira_lighting()
 
 
 func _prepare_knight_lighting() -> void:
@@ -283,6 +288,24 @@ func _update_painted_knight(feet: Vector3) -> void:
 	var direction := KnightMaterial.DEFAULT_DIRECTION.lerp(lantern_key.normalized(), warmth * .72).normalized()
 	hero.painted_material.set_shader_parameter("key_direction", direction)
 	hero.painted_material.set_shader_parameter("lantern_warmth", warmth)
+
+
+func _update_mira_lighting() -> void:
+	var material := _mira.material_override as ShaderMaterial
+	if material == null:
+		return
+	var to_lantern := lantern.global_position - _mira.global_position
+	var warmth := 1.0 - smoothstep(1.8, 6.8, to_lantern.length())
+	var lantern_key := camera.global_basis.inverse() * to_lantern.normalized()
+	lantern_key.z = absf(lantern_key.z) + .38
+	var direction := MiraMaterial.DEFAULT_DIRECTION.lerp(lantern_key.normalized(), warmth * .72).normalized()
+	material.set_shader_parameter("key_direction", direction)
+	material.set_shader_parameter("lantern_warmth", warmth)
+	if _mira_shade != null:
+		var moon_ray := -moon.global_basis.z
+		var moon_ground := Vector2(moon_ray.x, moon_ray.z).normalized()
+		var away := Vector2(-to_lantern.x, -to_lantern.z).normalized()
+		_mira_shade.set_shader_parameter("direction", moon_ground.lerp(away, warmth * .85).normalized())
 
 
 func align_water_reflection(target: Vector3) -> void:
@@ -342,23 +365,25 @@ func _spawn_knight() -> void:
 	hero.stop()
 	if after_tavern:
 		if _mira == null:
-			_mira = WalkArt.mira(self, TAVERN + MIRA_OFFSET)
+			_mira = WalkArt.mira(self, TAVERN + MIRA_OFFSET, true)
 			_mira.layers = 3
 			var shadow := PlaneMesh.new()
-			shadow.size = Vector2.ONE * 1.10
+			shadow.size = Vector2.ONE * .92
 			var shade := ShaderMaterial.new()
 			shade.shader = KNIGHT_SHADOW
 			shade.set_shader_parameter("direction", Vector2(.71, -.71))
 			var shadow_node := MeshInstance3D.new()
 			shadow_node.mesh = shadow
 			shadow_node.material_override = shade
-			shadow_node.position.y = -.687
+			shadow_node.position.y = -(MiraFollower.CENTER_Y - .023)
 			shadow_node.rotation.y = -PI / 2.0
 			shadow_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_mira.add_child(shadow_node)
-		_mira.position = TAVERN + MIRA_OFFSET + Vector3.UP * .71
+			_mira_shade = shade
+		_mira.position = TAVERN + MIRA_OFFSET + Vector3.UP * MiraFollower.CENTER_Y
 		_mira.begin(hero.position)
 		_mira.frame_coords = Vector2i.ZERO
+		_mira.sync_material()
 
 
 func _build_entrance() -> void:

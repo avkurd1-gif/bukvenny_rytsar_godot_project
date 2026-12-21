@@ -9,7 +9,7 @@ const TANK := Vector3(-6.51, 0, -5.92)
 const ARCH_STONE := Color("#555063")
 const BRASS := Color("#ae7a42")
 const ROOM_HEIGHT := 25.2
-const ROOM_DEPTH := 48.0
+const ROOM_DEPTH := 55.0
 const ROOM_NEAR := 36.0
 const ROOM_SIDE := 12.22
 const TORCHES := [Vector3(-8.06, 2.49, 1.22), Vector3(8.06, 2.49, 1.22),
@@ -26,6 +26,8 @@ var _bronze := StandardMaterial3D.new()
 var _iron := StandardMaterial3D.new()
 var _specimen := Node3D.new()
 var _bubbles: Array[MeshInstance3D] = []
+var _vapour := ShaderMaterial.new()
+var _lamps: Array[OmniLight3D] = []
 var _ritual_strength := 1.0
 var _bubbles_visible := true
 
@@ -36,8 +38,8 @@ func _ready() -> void:
 	_specimen_ink.shader = INK
 	_specimen_ink.set_shader_parameter("specimen", true)
 	_bronze.albedo_color = Color("#b18a57")
-	_bronze.metallic = .62
-	_bronze.roughness = .36
+	_bronze.metallic = .74
+	_bronze.roughness = .23
 	_iron.albedo_color = Color("#47394a")
 	_iron.metallic = .64
 	_iron.roughness = .57
@@ -51,21 +53,28 @@ func _build_lights() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("#090913")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#c8c0d2")
+	environment.ambient_light_color = Color("#aaa5cb")
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
+	for point: Vector3 in TORCHES:
+		_lamps.append(_light(point+Vector3(-signf(point.x)*.15,.22,.21),Color("#cc61ff"),3.65))
+	for side in [-1,1]:
+		_lamps.append(_light(Vector3(side*5.84,1.72,7.09),Color("#ac61ed"),2.84))
 	ink = _light(Vector3.ZERO, Color("#c54dff"), 7.4)
-	_book_light = _light(BOOK + Vector3(.04, .30, .68), Color("#b074ff"), 6.4)
-	_tank_light = _light(TANK + Vector3(.78, 1.41, -.18), Color("#d54aff"), 5.2)
+	_book_light = _light(BOOK + Vector3(.04, .30, .68), Color("#b074ff"), 4.65)
+	_tank_light = _light(TANK + Vector3(.78, 1.41, -.18), Color("#d54aff"), 4.13)
 
 
 func configure(values: Dictionary) -> void:
 	_ritual_strength = float(values["cold"]) * .01
+	for lamp in _lamps:
+		lamp.light_energy = _ritual_strength * (1.17 if lamp.position.z > 3. else 2.48)
+	_vapour.set_shader_parameter("strength", clampf(float(values["fog"])*.0085,0.,.6))
 	var detail := int(values["quality"])
 	_bubbles_visible = detail > 0
-	_glassware.set_shader_parameter("intensity", .84 if detail == 0 else 1.05)
-	environment.ambient_light_energy = .42 + _ritual_strength * .13
+	_glassware.set_shader_parameter("intensity", 1.14 if detail == 0 else 1.38)
+	environment.ambient_light_energy = .39 + _ritual_strength * .145
 	for material: ShaderMaterial in [floor_material, _stone, _props]:
 		material.set_shader_parameter("moonlight", 0.0)
 		material.set_shader_parameter("ritual_light", _ritual_strength)
@@ -76,16 +85,16 @@ func configure(values: Dictionary) -> void:
 
 func animate_ritual(clock: float, staff: Vector3, strength: float, release: float) -> void:
 	ink.position = staff
-	ink.light_energy = strength * (2.54 + release * .75)
-	_book_light.light_energy = _ritual_strength * 2.22
-	_tank_light.light_energy = _ritual_strength * 2.14
-	_aura.set_shader_parameter("strength", _ritual_strength * .72)
-	_liquid.set_shader_parameter("glow", _ritual_strength)
+	ink.light_energy = strength * (3.28 + release * .75)
+	_book_light.light_energy = _ritual_strength * 2.30
+	_tank_light.light_energy = _ritual_strength * 2.62
+	_aura.set_shader_parameter("strength", _ritual_strength * 1.04)
+	_liquid.set_shader_parameter("glow", _ritual_strength * 1.49)
 	_specimen_ink.set_shader_parameter("glow", _ritual_strength)
 	floor_material.set_shader_parameter("ink_position", staff)
 	floor_material.set_shader_parameter("ink_light", strength)
 	for i: int in _torch_fire.size():
-		_torch_fire[i].set_shader_parameter("intensity", _ritual_strength * (1.23 + .046 * sin(clock * 8.2 + i * 1.7)))
+		_torch_fire[i].set_shader_parameter("intensity", _ritual_strength * (1.63 + .079 * sin(clock * 8.2 + i * 1.7)))
 	_specimen.rotation.y = .33 + sin(clock * .42) * .28
 	_specimen.position.y = .94 + sin(clock * .94) * .10
 	if _bubbles_visible:
@@ -111,6 +120,56 @@ func _build_back_wall() -> void:
 		_bookcase(side, -6.80)
 		_add_rubble(Vector3(side * 5.74, .05, -6.27))
 	_build_lectern()
+	_build_vault()
+
+
+func _build_vault() -> void:
+	# Solid masonry in the spandrels, with open sight lines into all three aisles.
+	var wall := SurfaceTool.new()
+	wall.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for spec: Vector4 in [Vector4(0,4.24,3.08,2.68),Vector4(-7.36,1.98,2.88,1.97),Vector4(7.36,1.98,2.88,1.97)]:
+		for i in 22:
+			var a := _arch_point(spec.x,spec.y,-9.98,spec.z,spec.w,(i+1.)/22.)
+			var b := _arch_point(spec.x,spec.y,-9.98,spec.z,spec.w,i/22.)
+			_quad(wall,[Vector3(a.x,18.,a.z),Vector3(b.x,18.,b.z),b,a])
+	_mesh(wall.commit(),_stone,false)
+	for s: float in [-1.,1.]:
+		_box(Vector3(s*4.81,9.,-10.35),Vector3(1.15,18.,.72),_stone,false)
+		_box(Vector3(s*11.,9.,-10.35),Vector3(3.34,18.,.72),_stone,false)
+		_box(Vector3(s*4.81,10.75,-9.91),Vector3(.66,14.,.75),_stone,false)
+		_block(Vector3(s*4.81,6.12,-9.9),Vector3(1.05,.26,1.),ARCH_STONE)
+	_block(Vector3(0,6.47,-9.89),Vector3(24.,.22,.55),ARCH_STONE)
+	# Continue the vista past the book. Deep recesses stay dark behind both wings.
+	_arch(0.,3.46,-13.44,2.96,2.04,.42)
+	_arch(0.,2.85,-16.77,2.85,1.71,.31)
+	_box(Vector3(0,.45,-14.91),Vector3(10.,1.08,6.5),_stone,false)
+	for s: float in [-1.,1.]:
+		_arch(s*7.35,1.52,-12.52,2.59,1.62,.35)
+		_box(Vector3(s*9.67,3.8,-13.65),Vector3(1.05,7.6,9.3),_stone,false)
+		_box(Vector3(s*5.37,3.8,-14.12),Vector3(1.02,7.6,7.6),_stone,false)
+		for j in 4:
+			_block(Vector3(s*7.35,-.10+j*.115,-10.54-j*.44),Vector3(3.27,.22,.52),ARCH_STONE.darkened(.41))
+		# Broken stone courses catch grazing light on the sides of each buttress.
+		for support: Vector3 in [Vector3(s*4.29,0,-9.43), Vector3(s*9.09,0,.77),Vector3(s*9.09,0,-5.62)]:
+			var width := .98 if support.z < -8. else 1.22
+			for i in (6 if support.z < -8. else 11):
+				var mid := support+Vector3(0,.92+i*.364,0)
+				var tint := Color("#37354d").lightened(.061*absf(sin(i*3.47+support.x)))
+				_block(mid,Vector3(width+.06+.064*cos(i*2.46),.328,1.12+.053*sin(i*1.77)),tint)
+			for h in [.66,.77,2.83]:
+				_block(support+Vector3.UP*h,Vector3(width+.31,.086,1.33),Color("#52495d"))
+		# Near masonry is outside the playable footprint.
+		for j in 7:
+			_block(Vector3(s*8.15,.22+j*.417,7.28),Vector3(1.51-j*.043,.406,1.7-j*.055),Color("#37334b"))
+		_block(Vector3(s*8.15,3.02,7.28),Vector3(1.64,.25,1.9),ARCH_STONE)
+	_vapour.shader = preload("res://scripts/experiments/klyaksa_diorama/air_ribbon.gdshader")
+	_vapour.set_shader_parameter("tint",Color("#995ace"))
+	_vapour.set_shader_parameter("wind",.102)
+	for strip in [Vector4(-4.81,1.09,-7.51,7.46), Vector4(3.91,.73,-6.23,6.18),
+			Vector4(-1.,1.57,-9.92,9.16),Vector4(-7.46,.63,-2.14,4.76),Vector4(7.9,.45,-2.94,4.36)]:
+		var quad := QuadMesh.new()
+		quad.size=Vector2(strip.w,1.78)
+		_mesh(quad,_vapour,false).position=Vector3(strip.x,strip.y,strip.z)
 
 
 func _arch(x: float, radius: float, z: float, spring: float, rise: float, width: float) -> void:
@@ -230,11 +289,21 @@ func _build_foreground() -> void:
 	_workbench(study, Vector2(1.67, 1.72))
 	_armillary(study + Vector3(-.15, 1.23, .06))
 	for side: int in [-1, 1]:
-		var close := Vector3(side * 6.99, 0, 7.10)
-		_workbench(close, Vector2(2.07, 1.52))
-		_flask(close + Vector3(-side * .19, 1.14, -.37), 1.15)
-		for i: int in range(3):
-			_book(close + Vector3(side * (.31 + .04 * i), 1.21 + .11 * i, .23), .95 - i * .12, -.34 * side + i * .13)
+		var close := Vector3(side * 5.84, 0, 7.10)
+		_workbench(close, Vector2(2.67, 1.84))
+		_flask(close + Vector3(-side * .35, 1.14, -.21), 1.94 if side==1 else 1.54)
+		_retort(close + Vector3(-side * .89, 1.14, .50))
+		for i in 6:
+			_book(close + Vector3(side * (.69 + .06 * sin(i*1.23)), 1.21 + .12 * i, .14), .98, -.34 * side + i * .13)
+		_flask(close + Vector3(side * .68, 1.88, .14),.76)
+		# A brass distillation coil to the side of the main flask.
+		var socket := close + Vector3(side*.54, 1.14, -.65)
+		_cylinder(socket+Vector3.UP*.79,.04,.055,1.58,_bronze)
+		var prev := socket + Vector3(.21,.56,0)
+		for k in range(1,33):
+			var next := socket+Vector3(.21*cos(k*.59),.56+.032*k,.21*sin(k*.59))
+			_metal_link(prev,next,.022,_bronze)
+			prev = next
 
 
 func _wall_torch(at: Vector3) -> void:
@@ -249,7 +318,7 @@ func _wall_torch(at: Vector3) -> void:
 	flame.shader = FLAME
 	_torch_fire.append(flame)
 	var quad := QuadMesh.new()
-	quad.size = Vector2(1.02, 1.54)
+	quad.size = Vector2(1.31, 1.90)
 	var visual := _mesh(quad, flame, false)
 	visual.position = at + Vector3.UP * .24
 	visual.rotation.y = 0.0 if rear else -signf(at.x) * .24

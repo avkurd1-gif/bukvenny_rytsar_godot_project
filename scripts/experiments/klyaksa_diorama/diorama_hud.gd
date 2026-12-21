@@ -52,3 +52,24 @@ func show_boss_health(health: int, maximum: int) -> void:
 	_boss_health.text = "%s   %d / %d" % [boss_title, health, maximum]
 	_boss_meter.max_value = maximum
 	_boss_meter.value = health
+
+
+func _process(_delta: float) -> void:
+	if not _stick or not _stick.is_visible_in_tree():
+		return
+	var duel = get_parent()
+	if not "arena" in duel:
+		return
+	var field = duel.arena
+	var chest: Vector2
+	if "_stage" in field:
+		chest = field._stage._project(field.knight.position,1.05)
+	elif "lake" in field:
+		var pos: Vector3 = field.lake.to_water(field.knight.position,field.bounds)
+		chest = field.lake.camera.unproject_position(pos + Vector3.UP*1.05)
+		chest *= Vector2(1024,576) / Vector2(field._world_view.size)
+	else:
+		chest = field._project(field.knight.position,1.05)
+	var radius := _stick.size.x*.5
+	var gap := chest.distance_to(_stick.get_rect().get_center())
+	_stick.modulate.a = lerpf(.29,1.,smoothstep(radius*.82,radius*1.68,gap))

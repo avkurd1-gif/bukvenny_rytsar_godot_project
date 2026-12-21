@@ -62,6 +62,7 @@ func face_enemy() -> void:
 
 func apply_view_settings(values: Dictionary) -> float:
 	_stage.apply_view(values)
+	_stage._focus.set_shader_parameter("alchemy", true)
 	_stage._focus.set_shader_parameter("lantern_strength", 0.0)
 	_stage._focus.set_shader_parameter("lateral_blur", .41)
 	return apply_camera_pose(values)

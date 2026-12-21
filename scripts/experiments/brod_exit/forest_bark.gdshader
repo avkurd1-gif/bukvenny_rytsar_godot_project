@@ -42,4 +42,6 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, vec3(.085, .021, .106), stain * coverage * .58);
 		EMISSION = vec3(.48, .016, .72) * vein * continuity * coverage * infection_light * pulse * 1.25;
 	}
+	float silver = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),1.8);
+	EMISSION += vec3(.12,.17,.245)*(.091+silver*.91)*(.28+.72*ridge);
 }

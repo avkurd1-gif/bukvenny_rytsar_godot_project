@@ -58,7 +58,7 @@ func _ready() -> void:
 	if not story_location.is_empty():
 		_mira = Art.mira(self, Vector3(.65, 0, 2.65))
 		_mira.begin(hero.position)
-		_contact_shadow(_mira, -.71, 1.0)
+		_contact_shadow(_mira, -MiraFollower.CENTER_Y, .85)
 	camera = Camera3D.new()
 	camera.fov = FixedCamera.fitted_fov(get_viewport().get_visible_rect().size.aspect())
 	camera.near = .1

@@ -52,6 +52,8 @@ func show_trail(after_battle: bool) -> void:
 
 
 func set_destination(caption: String, available := false) -> void:
+	if _stick:
+		caption = caption.trim_suffix("   [E]")
 	if _destination.text != caption or _destination.disabled == available:
 		_destination.text = caption
 		_destination.disabled = not available
@@ -70,7 +72,11 @@ func _input(event: InputEvent) -> void:
 func _layout_walk_controls() -> void:
 	var screen := get_viewport_rect().size
 	var unit := WalkLayout.scale_for(screen)
-	_dpad.position = WalkLayout.pad_origin(screen, unit)
+	if _stick:
+		_stick.four_way = true
+		_stick.fit(screen, unit)
+	else:
+		_dpad.position = WalkLayout.pad_origin(screen, unit)
 	for direction_name: String in _buttons:
 		var button := _buttons[direction_name] as Button
 		var tile := WalkLayout.pad_tile(direction_name, unit)

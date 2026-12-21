@@ -1,5 +1,7 @@
 extends Control
 
+const StudyLog := preload("res://scripts/story/study_log.gd")
+
 signal lab_requested
 signal battle_words_finished(victory: bool, hero_hp: int, enemy_hp: int)
 
@@ -186,6 +188,7 @@ func answer(letter: String) -> void:
 		hud.update_word(question, words.entered)
 		return
 	var correct: bool = words.entered == question["answers"]
+	StudyLog.record(question, correct)
 	hud.show_answer(question, correct)
 	if correct:
 		_complete_word()
@@ -194,7 +197,10 @@ func answer(letter: String) -> void:
 		_enter(State.REVEAL)
 
 
+var _decoy_picked := false
+
 func _ask() -> void:
+	_decoy_picked = false
 	arena.stop()
 	arena.clear_word_fx()
 	arena.walk = Vector2.ZERO
@@ -249,6 +255,9 @@ func _collect_at_knight() -> void:
 		return
 	var slot: int = item["slot"]
 	if slot < 0:
+		if not _decoy_picked:
+			StudyLog.record(question, false)
+			_decoy_picked = true
 		mistakes += 1
 		_pickup_resume_at = _time + float(_timing["decoy_recovery"])
 		arena.break_decoy(item)
@@ -259,6 +268,8 @@ func _collect_at_knight() -> void:
 	_play(audio, SELECT)
 	hud.sync_slots(letters.slots, slot)
 	if letters.is_complete():
+		if not _decoy_picked:
+			StudyLog.record(question, true)
 		hud.show_answer(question, true)
 		_complete_word()
 
@@ -394,6 +405,7 @@ func _finish(won: bool) -> void:
 	hud.show_result(title if won else "Поражение", solved, total, mistakes, hits)
 	_enter(State.WON if won else State.LOST)
 	if practice_phase < 0:
+		StudyLog.battle(won)
 		battle_words_finished.emit(won, health, boss_health)
 
 

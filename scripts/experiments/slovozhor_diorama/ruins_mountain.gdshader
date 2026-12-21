@@ -32,11 +32,19 @@ void fragment() {
 	float talus = smoothstep(.18, .77, ridge * .57 + fractures * .43);
 	float rock_face = smoothstep(.04, .56, 1.0 - facing.y);
 	float shale = beds * rock_face * (.40 + fractures * .60);
-	vec3 stone = slate.rgb * (.37 + lit * .77 + talus * .24 - shale * .37);
+	float crown = smoothstep(4.0,12.0,world.y+fractures*2.6);
+	float silver = smoothstep(.32,.68,dot(facing,normalize(vec3(.72,.49,.43))) + .24*talus);
+	vec3 stone = slate.rgb*(.25 + .20*talus + .57*lit - shale*.21);
+	stone += vec3(.091,.123,.163) * silver * (.18+.82*crown) * (1.-.44*shale);
 	float ledges = (1.0 - smoothstep(.07, .19, abs(fract(stratum) - .21))) * (rock_face * smoothstep(.26, .79, fractures));
 	stone += vec3(.092, .110, .136) * lit * lit * (.24 + rock_face * .28 + ledges * .44) * (.46 + talus * .54);
 	float valley_top = 3.9 + distance_fade * 2.9 + (ridge - .50) * 2.35;
 	float valley = 1.0 - smoothstep(.10, valley_top, world.y);
-	float air = clamp(distance_fade * .19 + valley * .46, 0.0, .72);
-	ALBEDO = mix(stone, ruins_haze_tint(-world.z), air);
+	float air = clamp(.09 + distance_fade * .25 + valley * .47, 0.0, .72);
+	float flake = terrain_noise(world.xz*1.24 + vec2(world.y*.82,world.x*.31));
+	stone *= .85 + flake*.28 + ridge*.06;
+	float frost = smoothstep(.60,.80,fractures*.69+ridge*.31+.21*crown);
+	stone += vec3(.116,.141,.174)*frost*silver*smoothstep(.22,.96,crown);
+	vec3 haze = mix(vec3(.272,.115,.194),vec3(.266,.246,.346),smoothstep(.0,7.,world.y));
+	ALBEDO = mix(stone, haze, air);
 }

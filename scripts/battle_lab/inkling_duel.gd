@@ -1,5 +1,7 @@
 extends Control
 
+const StudyLog := preload("res://scripts/story/study_log.gd")
+
 signal lab_requested
 
 const Arena := preload("res://scripts/battle_lab/inkling_arena.gd")
@@ -162,6 +164,7 @@ func answer(letter: String) -> void:
 	if not words.record(letter, question):
 		hud.update_word(question, words.entered)
 		return
+	StudyLog.record(question, words.entered == question["answers"])
 	if words.entered == question["answers"]:
 		correct += 1
 		_struck = false
@@ -269,6 +272,8 @@ func _refresh() -> void:
 
 
 func _enter(next: State) -> void:
+	if next in [State.WON,State.LOST] and state not in [State.WON,State.LOST]:
+		StudyLog.battle(next == State.WON)
 	state = next
 	_state_time = 0.0
 

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d18">
+  <title>Буквенный рыцарь</title>
+  <link rel="stylesheet" href="./play.css?v=11">
+  <link rel="preload" href="./third-brod-34.jpg" as="image">
+  <script defer src="./walk.js"></script>
+  <script defer src="./play.js?build=18&v=11"></script>
+</head>
+<body>
+  <canvas id="canvas" tabindex="-1" aria-label="Буквенный рыцарь, пробный бой"></canvas>
+  <main id="start">
+    <article>
+      <header>
+        <svg class="crest" width="48" height="58" viewBox="0 0 48 58" aria-hidden="true">
+          <path fill="#142451" stroke="#e1c38f" stroke-width="1.7" d="M24 2Q14 9 3 10L5 32Q8 45 24 55Q40 45 43 32L45 10Q34 9 24 2Z"/>
+          <path fill="none" stroke="#ad8e5c" stroke-width=".7" d="M24 6Q14 12 7 13L9 31Q12 42 24 50Q36 42 39 31L41 13Q34 12 24 6Z"/>
+          <text x="24" y="37" fill="#eed19c" font-size="29" text-anchor="middle" font-family="Georgia,serif">А</text>
+        </svg>
+        <div><div class="game">Буквенный рыцарь</div><h1 id="place" aria-live="polite">Выход из Тихого Брода</h1></div>
+        <span class="rule"></span>
+        <button id="fullscreen" hidden title="На весь экран" aria-label="На весь экран"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15"/></svg></button>
+      </header>
+      <nav id="bosses" aria-label="Противники">
+        <button data-boss="brod" aria-pressed="true"><i>I</i>Кляксёныш</button>
+        <button data-boss="lake" aria-pressed="false"><i>II</i>Клякса</button>
+        <button data-boss="library" aria-pressed="false"><i>III</i>Чернилоплёт</button>
+        <button data-boss="lab" aria-pressed="false"><i>IV</i>Путаник</button>
+        <button data-boss="ruins" aria-pressed="false"><i>V</i>Словожор</button>
+      </nav>
+      <figure id="frame" aria-label="Сравнение диорам">
+        <img id="shot" width="1280" height="720" src="./third-brod-34.jpg" alt="Новая диорама. Бой, вид под углом 34°" draggable="false">
+        <noscript>Для сравнения и запуска игры включите JavaScript.</noscript>
+      </figure>
+      <div id="choices">
+        <div class="pair" role="group" aria-label="Версия диорамы">
+          <button data-version="before" aria-pressed="false">Было</button>
+          <button data-version="previous" aria-pressed="false">Версия 2</button>
+          <button data-version="final" aria-pressed="true">Стало</button>
+        </div>
+        <div class="pair" role="group" aria-label="Ракурс камеры">
+          <button data-angle="15" aria-pressed="false">Заставка <span>15°</span></button>
+          <button data-angle="34" aria-pressed="true">Бой <span>34°</span></button>
+        </div>
+        <button class="launch" id="launch">Начать бой <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1L15 8L3 15L5 8Z"/></svg></button>
+      </div>
+      <div id="loading" hidden>
+        <span id="status" role="status"></span>
+        <progress id="meter" aria-label="Загрузка игры"></progress>
+        <button id="retry" hidden>Обновить страницу</button>
+      </div>
+      <footer><i>✦</i> Бой запускается в обновлённой диораме <i>✦</i></footer>
+    </article>
+  </main>
+</body>
+</html>

@@ -24,12 +24,26 @@ void fragment() {
 	float mottling = grain_at(floor(surface * vec2(12., 17.))) * .66 + grain_at(floor(surface * 63.)) * .34;
 	float hairline = sin(surface.x * 126. + sin(surface.y*12.)*.48 + mottling * 1.4) * .5 + .5;
 	ALBEDO = COLOR.rgb * (.62 + mottling * .35 + hairline * .12);
-	ROUGHNESS = mix(.72,.93,mottling);
+	ROUGHNESS = mix(.47,.86,mottling);
 	SPECULAR = .23;
 	vec3 normal_world = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float incidence = max(dot(normal_world, -normalize(moon_ray)), 0.0);
-	EMISSION = ALBEDO * vec3(.28, .46, .92) * window_moonlight(world) * incidence;
+	float rim = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
+	EMISSION = ALBEDO * (vec3(.39,.55,1.) * window_moonlight(world) * incidence +
+		vec3(.21,.15,.26)*(.63+.37*hairline)+vec3(.29,.26,.44)*rim);
+	float ledge = exp(-abs(world.z+2.10)*.75 - abs(abs(world.x)-7.52)*.67 - abs(world.y-1.6)*.52);
+	if (!laboratory) {
+		EMISSION += ALBEDO * vec3(1.25,.62,.22)*ledge;
+	}
+	if (!laboratory) {
+		float shelf = smoothstep(7.55,9.68,abs(world.x));
+		float into_shadow = 1.-shelf*(.16+.5*smoothstep(1.7,5.8,world.y));
+		ALBEDO *= into_shadow;
+		EMISSION *= into_shadow;
+		float silver = max(dot(normal_world,normalize(vec3(-sign(world.x)*.66,.84,-.35))),0.);
+		EMISSION += ALBEDO*vec3(.24,.32,.49)*silver*smoothstep(6.7,8.,abs(world.x))*into_shadow;
+	}
 	if (laboratory) {
-		EMISSION += lab_light(world, normal_world) * ritual_light * (.12 + mottling * .22);
+		EMISSION += lab_light(world, normal_world) * ritual_light * (.21 + mottling * .38);
 	}
 }

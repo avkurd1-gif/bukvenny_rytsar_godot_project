@@ -53,7 +53,7 @@ void fragment() {
 	float foreground = smoothstep(1.9, 6.6, plane);
 	float background = smoothstep(2.8, 11.0, -plane + max(world.y - 2.0, 0.0) * .77);
 	float blur = max(foreground, background * .93);
-	float blur_pixels = blur * blur_scale * 12.0;
+	float blur_pixels = blur * blur_scale * 9.0;
 	vec3 color = texture(scene_color, SCREEN_UV).rgb;
 	if (blur_pixels > .6) {
 		vec2 radius = vec2(1.0, .87) * blur_pixels / VIEWPORT_SIZE;

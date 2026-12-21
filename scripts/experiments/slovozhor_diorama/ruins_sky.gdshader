@@ -34,17 +34,17 @@ void sky() {
 	float horizon = exp(-y * 12.2);
 	vec3 night = mix(vec3(.084, .113, .178), vec3(.020, .032, .073), smoothstep(.0, .66, y));
 	vec3 storm = mix(vec3(.062, .069, .118), vec3(.022, .027, .059), smoothstep(.06, .48, y));
-	vec3 glow = vec3(.183, .052, .084) * horizon * (.39 + .61 * smoothstep(.16, .69, upper));
+	vec3 glow = vec3(.32, .076, .122) * horizon * (.39 + .61 * smoothstep(.16, .69, upper));
 
-	vec3 moon_direction = normalize(vec3(.40, .100, -1.0));
+	vec3 moon_direction = normalize(vec3(.409, .062, -1.0));
 	float separation = length(ray - moon_direction);
-	float disk = 1.0 - smoothstep(.013, .016, separation);
+	float disk = 1.0 - smoothstep(.0165, .0185, separation);
 	float corona = exp(-separation * 17.4);
 	float cloud_silver = smoothstep(.24, .45, density) * (1.0 - smoothstep(.45, .68, density));
 	vec2 moon_uv = vec2(ray.x - moon_direction.x, ray.y - moon_direction.y) * 163.0 + vec2(4.0, 9.0);
 	float maria = .81 + noise_at(moon_uv) * .19;
-	vec3 moon = vec3(.73, .81, .93) * disk * maria * mix(1.0, .30, veil);
-	vec3 halo = vec3(.36, .51, .73) * corona * (.17 + cloud_silver * .26);
+	vec3 moon = vec3(.73, .81, .93) * disk * maria * mix(1.0, .68, veil);
+	vec3 halo = vec3(.36, .51, .73) * corona * (.51 + cloud_silver * .37);
 
 	vec2 star_grid = vec2(angle * 151.0, asin(clamp(ray.y, -1.0, 1.0)) * 151.0);
 	vec2 star_id = floor(star_grid);
@@ -52,6 +52,6 @@ void sky() {
 	vec2 center = vec2(hash(star_id + 4.1), hash(star_id - 12.5)) * .56 + .22;
 	float star = (1.0 - smoothstep(.021, .073, length(fract(star_grid) - center)))
 		* step(.983, scatter) * (1.0 - veil) * smoothstep(.045, .18, y);
-	COLOR = mix(night, storm, veil) + glow * (.28 + (1.0 - veil) * .72) + halo + moon;
+	COLOR = mix(night, storm, veil) + glow * (.55 + (1.0 - veil) * .79) + halo + moon;
 	COLOR += vec3(.63, .73, .89) * star * .47;
 }

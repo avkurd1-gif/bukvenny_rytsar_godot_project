@@ -3,7 +3,7 @@ extends Node3D
 
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
 const Framing := preload("res://scripts/experiments/arena_framing.gd")
-const OPTICS := preload("res://scripts/experiments/diorama/tilt_shift.gdshader")
+const OPTICS := preload("res://scripts/experiments/klyaksa_diorama/lake_lens.gdshader")
 const GRADE := preload("res://scripts/experiments/diorama/diorama_grade.gdshader")
 const Bed := preload("res://scripts/experiments/klyaksa_diorama/lake_bed.gd")
 const KNIGHT_LIGHT := preload("res://scripts/experiments/klyaksa_diorama/lake_knight_light.gdshader")
@@ -13,6 +13,8 @@ const STONE := preload("res://scripts/experiments/klyaksa_diorama/shore_stone.gd
 const LANTERN_POINTS := [Vector3(-6.9, .92, -12.4), Vector3(6.35, .78, -17.3)]
 const MOON_ON_SKYLINE := Vector2(225.0 / 1024.0, 35.0 / 125.0)
 const SAGE := [Color("#324642"), Color("#58624b"), Color("#77735c"), Color("#9a7954")]
+const ISLE := [Vector3(-9.85,.01,-10.51),Vector3(-6.88,.0,-12.52),
+	Vector3(6.41,.03,-16.71),Vector3(9.12,.02,-13.68),Vector3(10.21,.04,-9.66),Vector3(-3.47,.01,-18.54)]
 const BANK_LIGHT_LAYER := 6
 
 var _focus: ShaderMaterial
@@ -71,6 +73,14 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	_water.set_shader_parameter("bed_bounds", Vector4(Bed.AREA.position.x, Bed.AREA.position.y,
 		Bed.AREA.size.x, Bed.AREA.size.y))
 	_prepare_actor_lighting(lake, painted_knight)
+	var props_batch := preload("res://scripts/experiments/klyaksa_diorama/edge_props.gd").new()
+	props_batch.jetty()
+	var grove := preload("res://scripts/experiments/klyaksa_diorama/edge_props.gd").new()
+	_wetland(grove)
+	grove.finish(self,true)
+	props_batch.finish(self)
+	_add_lantern(Vector3(6.55,1.46,5.97))
+	_water.set_shader_parameter("jetty",true)
 	_add_reed_beds(rng)
 	for point: Vector3 in LANTERN_POINTS:
 		_add_lantern(point)
@@ -80,8 +90,6 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	var bark := StandardMaterial3D.new()
 	bark.albedo_color = Color("#28303a")
 	bark.roughness = .93
-	shore._tree(Vector3(-10.8, -.35, -13.1), Vector3(.35, 4.1, -.28), bark, false)
-	shore._tree(Vector3(9.4, -.35, -14.9), Vector3(-.84, 5.3, -.36), bark, true)
 	shore._tree(Vector3(-5.4, -.38, -22.4), Vector3(-.40, 4.3, .18), bark, true)
 	shore._tree(Vector3(5.1, -.36, -22.2), Vector3(.43, 4.9, .12), bark, false)
 	for side: float in [-1.0, 1.0]:
@@ -133,22 +141,22 @@ func apply(settings: Dictionary) -> void:
 	var warm := float(settings["warm"]) * .01
 	var cold := float(settings["cold"]) * .01
 	var shadows := int(settings["shadows"])
-	_moon.light_energy = cold * 1.10
+	_moon.light_energy = cold * 1.35
 	_moon.shadow_enabled = shadows > 0
 	_moon.shadow_blur = 1.7 if shadows == 1 else .9
 	_water.set_shader_parameter("knight_shadow_quality", shadows)
 	_environment.ambient_light_energy = .27 + cold * .31
 	_shore_key.light_energy = cold * 4.90
 	_shore_fill.light_energy = cold * 2.85
-	_far_bank.light_energy = cold * 3.10
+	_far_bank.light_energy = cold * 3.17
 	_skyline.set_shader_parameter("moon_lift", cold)
 	for material: ShaderMaterial in _stones:
 		material.set_shader_parameter("moon_glint", cold)
 	_glass.emission_energy_multiplier = warm * 1.56
 	for lamp: OmniLight3D in _lamps:
-		lamp.light_energy = warm * 1.94
+		lamp.light_energy = warm * (1.21 if lamp.position.z > 0 else 3.35)
 	_focus.set_shader_parameter("lantern_position", LANTERN_POINTS[0])
-	_focus.set_shader_parameter("lantern_strength", warm * .68)
+	_focus.set_shader_parameter("lantern_strength", warm * 1.16)
 	_water.set_shader_parameter("cold_light", cold)
 	_water.set_shader_parameter("stone_microrelief", int(settings["quality"]) >= 1)
 	_water.set_shader_parameter("warm_light", warm)
@@ -198,7 +206,7 @@ func _prepare_actor_lighting(lake: Node3D, painted_knight: bool) -> void:
 	var sky_size := (skyline.mesh as QuadMesh).size
 	var moon_offset := (MOON_ON_SKYLINE - Vector2(.5, .5)) * sky_size
 	var moon_position := skyline.to_global(Vector3(moon_offset.x, -moon_offset.y, 0.0))
-	_water.set_shader_parameter("knight_moon_direction", (moon_position - lake.global_position).normalized())
+	_water.set_shader_parameter("knight_moon_direction", (moon_position - lake.global_position).normalized() + Vector3.UP*1.39)
 	_skyline = skyline.material_override.duplicate() as ShaderMaterial
 	skyline.material_override = _skyline
 	_skyline.set_shader_parameter("lake_air", true)
@@ -254,7 +262,7 @@ func _add_banks(rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 	bank.transform_format = MultiMesh.TRANSFORM_3D
 	bank.use_colors = true
 	bank.mesh = stone
-	bank.instance_count = 122
+	bank.instance_count = 208
 	for i: int in bank.instance_count:
 		var side := 1.0 if i % 2 == 0 else -1.0
 		var point := Vector3(side * rng.randf_range(4.5, 10.4), rng.randf_range(-.21, .22),
@@ -265,10 +273,16 @@ func _add_banks(rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 		var size := rng.randf_range(.33, 1.20)
 		if i < 10:
 			size *= 2.0
+		if i >= 122:
+			var delta := Vector3(rng.randf_range(-1.73,1.72),rng.randf_range(-.24,.04),rng.randf_range(-1.02,1.03))
+			point = ISLE[(i-122)%ISLE.size()] + delta
+			size *= 1.62-.57*delta.length()
 		var stretch := Vector3(size * 1.40, size * rng.randf_range(.48, .72), size * 1.17)
 		var turn := Basis.from_euler(Vector3(rng.randf_range(-.2, .2), rng.randf() * TAU, .07))
 		bank.set_instance_transform(i, Transform3D(turn.scaled_local(stretch), point))
 		var tint := Color("#3d4658").lerp(Color("#6d6a64"), rng.randf() * .76)
+		if i >= 122:
+			tint = tint.lerp(Color("#435142"),.65)
 		bank.set_instance_color(i, tint)
 	var mesh := MultiMeshInstance3D.new()
 	mesh.multimesh = bank
@@ -279,7 +293,7 @@ func _add_banks(rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 func _add_reed_beds(rng: RandomNumberGenerator) -> void:
 	var reeds := SurfaceTool.new()
 	reeds.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for cluster: int in 83:
+	for cluster: int in 151:
 		var side := -1.0 if cluster % 2 == 0 else 1.0
 		var center := Vector3(side * rng.randf_range(4.4, 10.1), -.07, rng.randf_range(6.3, 10.8))
 		var reach := rng.randf_range(.46, 1.55)
@@ -289,6 +303,12 @@ func _add_reed_beds(rng: RandomNumberGenerator) -> void:
 		if cluster >= 75:
 			center = Vector3(side * rng.randf_range(7.7, 9.9), -.08, rng.randf_range(6.7, 10.1))
 			reach *= .54
+		if cluster >= 83:
+			center = ISLE[(cluster-83)%ISLE.size()] + Vector3(rng.randf_range(-1.9,1.87),.12,rng.randf_range(-1.1,1.0))
+			reach = rng.randf_range(.5,1.26)
+			if cluster > 132:
+				center = Vector3(side*rng.randf_range(9.99,11.38),-.08,rng.randf_range(-6.,3.84))
+				reach *= 1.19
 		for i: int in 7:
 			var root := center + Vector3(rng.randf_range(-.29, .29), 0, rng.randf_range(-.24, .24))
 			var angle := rng.randf() * TAU
@@ -322,8 +342,8 @@ func _add_lantern(point: Vector3) -> void:
 	var iron := StandardMaterial3D.new()
 	iron.roughness = .76
 	iron.albedo_color = Color("#302a31")
-	_box(Vector3(point.x, point.y * .37 - .15, point.z),
-		Vector3(.10, point.y * .75, .10), iron)
+	_box(Vector3(point.x, point.y * .46 - .10, point.z),
+		Vector3(.10, point.y * .94, .10), iron)
 	_box(point + Vector3.UP * .12, Vector3(.28, .065, .27), iron)
 	_box(point - Vector3.UP * .11, Vector3(.24, .059, .24), iron)
 	_box(point, Vector3(.16, .21, .16), _glass)
@@ -347,3 +367,68 @@ func _box(position_in_world: Vector3, extent: Vector3, material: Material) -> vo
 	node.material_override = material
 	node.position = position_in_world
 	add_child(node)
+
+
+func _wetland(batch: RefCounted) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed=285
+	var wood := Color("#3d3641")
+	var willow := Color("#716355")
+	for tree: Vector4 in [Vector4(-10.81,-9.49,6.17,1.78),Vector4(-8.57,-11.91,3.54,-1.34),
+			Vector4(-7.93,-18.62,5.08,-1.84),Vector4(-3.22,-18.87,2.38,.67),
+			Vector4(9.57,-13.71,5.72,-1.86),Vector4(10.51,-9.44,4.87,1.24),
+			Vector4(6.85,-17.07,5.28,1.73),Vector4(8.13,-14.41,2.74,-.46)]:
+		var root := Vector3(tree.x,.16,tree.y)
+		var knee := root+Vector3(tree.w*.18,tree.z*.39,-.35)
+		var fork := knee+Vector3(tree.w*.46,tree.z*.27,.26)
+		var summit := root+Vector3(tree.w,tree.z,.19)
+		var scale_factor := tree.z/5.
+		batch.bar(root-Vector3.UP*.43,knee,.66*scale_factor,wood)
+		batch.bar(knee,fork,.47*scale_factor,wood)
+		batch.bar(fork,summit,.24*scale_factor,wood)
+		for j in 5:
+			var a := j*1.23+rng.randf()*.51
+			var offset := Vector3(cos(a),0,sin(a))
+			var hump := root + offset*rng.randf_range(.49,.94) + Vector3.UP*rng.randf_range(.18,.48)
+			batch.bar(root+Vector3.UP*.82,hump,.29,wood)
+			batch.bar(hump,hump+offset*rng.randf_range(.52,1.16)-Vector3.UP*.67,.18,wood)
+		for j in 6:
+			var direction := (-1. if j%2 else 1.) * (1. if tree.w > 0 else -1.)
+			var node := knee.lerp(fork,j*.39) if j<3 else fork.lerp(summit,(j-3)*.5)
+			var elbow := node+Vector3(rng.randf_range(.51,1.86)*direction,rng.randf_range(.18,1.02),rng.randf_range(-1.1,.81))*scale_factor
+			var end := elbow+Vector3(direction*rng.randf_range(.34,1.5),rng.randf_range(-.5,1.31),.14)
+			batch.bar(node,elbow,(.21-.022*j)*scale_factor,wood)
+			batch.bar(elbow,end,(.13-.013*j)*scale_factor,wood)
+			for k in 3:
+				var tip := elbow.lerp(end,.48*k)
+				var twig := tip+Vector3(direction*rng.randf_range(-.25,.78),rng.randf_range(.29,1.14),-.41)
+				batch.bar(tip,twig,.053,wood)
+				batch.bar(twig,twig+Vector3(-direction*.35,.43,.22),.028,willow)
+	for stump: Vector3 in [Vector3(-9.22,.19,-10.42),Vector3(9.51,.21,-12.75),Vector3(-4.46,.13,-18.45)]:
+		var top := stump+Vector3(-signf(stump.x)*2.82,.12,1.19)
+		batch.bar(stump,top,.41,wood)
+		for j in 3:
+			var limb := stump.lerp(top,.19+j*.31)
+			batch.bar(limb,limb+Vector3(.32,.43+.2*j,.16),.14,willow)
+	# Near silhouettes on the banks frame the clear water.
+	for plume: Vector3 in [Vector3(-5.71,.16,6.71),Vector3(-7.76,.14,6.37),Vector3(8.33,.16,6.27)]:
+		for j in 9:
+			var base := plume + Vector3(rng.randf_range(-.78,.74),-.2,rng.randf_range(-.43,.47))
+			var tip := base+Vector3(rng.randf_range(-.42,.39),rng.randf_range(.77,1.79),-.15)
+			batch.bar(base,tip,.037,Color("#958759"))
+			batch.bar(tip.lerp(base,.21),tip,.105,Color("#85553c"))
+	var veil := ShaderMaterial.new()
+	veil.shader=preload("res://scripts/experiments/klyaksa_diorama/air_ribbon.gdshader")
+	veil.set_shader_parameter("strength",.46)
+	veil.set_shader_parameter("tint",Color("#789cca"))
+	veil.set_shader_parameter("wind",.073)
+	for point: Vector4 in [Vector4(-7.2,.53,-8.22,8.48),Vector4(7.84,.45,-7.72,7.99),
+			Vector4(2.94,.76,-13.36,12.76),Vector4(-4.78,.87,-15.71,13.43),Vector4(.63,1.05,-19.18,19.36)]:
+		var band := QuadMesh.new()
+		band.size=Vector2(point.w,1.95)
+		var node := MeshInstance3D.new()
+		node.mesh=band
+		node.material_override=veil
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.position=Vector3(point.x,point.y,point.z)
+		add_child(node)

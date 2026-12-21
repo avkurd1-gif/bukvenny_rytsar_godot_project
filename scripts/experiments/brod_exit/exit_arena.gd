@@ -146,11 +146,12 @@ func _build_knight_shadow() -> void:
 	_add_shadow_caster(helmet, 1.54)
 	_foot_contact = MeshInstance3D.new()
 	var disc := PlaneMesh.new()
-	disc.size = Vector2(.92, .63)
+	disc.size = Vector2(1.05, .72)
 	_foot_contact.mesh = disc
 	_foot_contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var material := ShaderMaterial.new()
 	material.shader = CONTACT
+	material.set_shader_parameter("opacity", .7)
 	_foot_contact.material_override = material
 	village.add_child(_foot_contact)
 

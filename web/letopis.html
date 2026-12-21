@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090e1b">
+<title>Путевая летопись · Буквенный рыцарь</title>
+<link rel="stylesheet" href="/book/style.css?v=15">
+<link rel="preload" href="/book/journal.webp" as="image">
+<link rel="preload" href="/book/brod/street.webp" as="image">
+<script defer src="/book/words.js"></script>
+<script defer src="/book/render.js?v=16"></script>
+<script defer src="/book/gallery.js?v=15"></script>
+<script defer src="/book/reader.js?v=15"></script>
+</head>
+<body>
+<main>
+<h1 class="sr">Путевая летопись. Словарь Буквенного рыцаря</h1>
+<section id="shelf" aria-label="Словарь">
+<div id="frame">
+<canvas id="book" width="1672" height="941" aria-hidden="true"></canvas>
+<svg id="ribbon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="96" height="1120" viewBox="0 0 96 1120" preserveAspectRatio="none">
+ <defs>
+  <path id="lace" d="M37 39 Q38 30 55 31 Q66 31 76 37 C90 143 89 328 87 470 S85 793 79 931 Q77 1029 64 1115 L25 1093 Q37 1016 39 928 C45 763 45 619 47 470 S50 146 37 39Z"/>
+  <linearGradient id="cloth" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#081424"/><stop offset=".014" stop-color="#1b3659"/>
+   <stop offset=".055" stop-color="#244268"/><stop offset=".2" stop-color="#112949"/>
+   <stop offset=".47" stop-color="#193356"/><stop offset=".74" stop-color="#142d50"/>
+   <stop offset=".81" stop-color="#223f65"/><stop offset=".849" stop-color="#162e52"/>
+   <stop offset=".904" stop-color="#294970"/><stop offset="1" stop-color="#1c3559"/>
+  </linearGradient>
+  <pattern id="weave" width="3" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(19)">
+   <path fill="#8cafcd" d="M0 0h3v.8H0z"/><path fill="#010810" d="M0 2h3v1H0z"/>
+  </pattern>
+ </defs>
+ <use href="#lace" fill="url(#cloth)" stroke="#071225" stroke-width="1"/>
+ <use href="#lace" fill="url(#weave)" opacity=".2"/>
+ <path d="M40 39 C53 146 52 315 50 470 S48 763 42 928 Q40 1016 28 1094" stroke="#90aacc" stroke-opacity=".22" stroke-width="1.7" fill="none"/>
+ <path d="M73 37 C87 143 86 328 84 470 S82 793 76 931 Q74 1029 61 1113" stroke="#020917" stroke-opacity=".37" stroke-width="2" fill="none"/>
+</svg>
+<nav id="links" aria-label="Закладки и страницы"></nav>
+</div>
+<p id="progress" role="status">Открываем книгу…</p>
+<p id="desc" class="sr" aria-live="polite"></p>
+<div id="tools">
+<button id="art" title="Сменить зарисовку" aria-label="Сменить зарисовку">
+<svg viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm0-3 5-5 5 5 3-3 5 5"/><circle cx="15.7" cy="8.6" r="1.6"/></svg>
+<span>Рисунки</span></button>
+<div class="opts">
+<button id="sound" title="Шелест страниц" aria-label="Шелест страниц" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg></button>
+<button id="full" title="На весь экран" aria-label="На весь экран"><svg viewBox="0 0 24 24"><path class="on" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/><path class="off" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></svg></button>
+</div>
+</div>
+</section>
+</main>
+<dialog id="gallery" aria-label="Зарисовки Тихого Брода">
+ <div id="area">
+  <div id="sheet"><img id="study" alt="" draggable="false"></div>
+ </div>
+ <div id="galleryTools">
+  <button id="zoom" aria-label="Приблизить рисунок" title="Приблизить рисунок" aria-pressed="false">
+   <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/><path class="vertical" d="M10 7v6"/></svg>
+  </button>
+  <div id="marks" role="group" aria-label="Выбрать рисунок"></div>
+  <button id="return" aria-label="Вернуться к книге" title="Вернуться к книге" autofocus>
+   <svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg>
+  </button>
+ </div>
+ <div id="galleryStatus" class="sr" aria-live="polite"></div>
+</dialog>
+</body></html>

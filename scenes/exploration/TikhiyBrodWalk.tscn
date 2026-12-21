@@ -20,7 +20,7 @@ background_mode = 1
 background_color = Color(0.16, 0.23, 0.29, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.37, 0.45, 0.53, 1)
-ambient_light_energy = 0.54
+ambient_light_energy = 0.40
 
 [sub_resource type="QuadMesh" id="DepthQuad"]
 size = Vector2(2, 2)
@@ -42,7 +42,7 @@ environment = SubResource("Twilight")
 [node name="Moon" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-30, 51, 0)
 light_color = Color(0.64, 0.82, 0.99, 1)
-light_energy = 0.85
+light_energy = 0.58
 shadow_enabled = true
 directional_shadow_mode = 1
 directional_shadow_max_distance = 53.0
@@ -50,8 +50,8 @@ directional_shadow_max_distance = 53.0
 [node name="TavernLantern" type="OmniLight3D" parent="."]
 position = Vector3(-3.70, 2.45, -6.65)
 light_color = Color(1, 0.59, 0.27, 1)
-light_energy = 2.85
-omni_range = 10.0
+light_energy = 3.8
+omni_range = 11.0
 omni_attenuation = 1.55
 
 [node name="Village" parent="." instance=ExtResource("2")]

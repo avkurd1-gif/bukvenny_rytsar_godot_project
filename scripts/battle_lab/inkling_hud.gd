@@ -4,6 +4,7 @@ signal answered(letter: String)
 signal restarted
 signal lab_requested
 
+const TouchStick := preload("res://scripts/ui/touch_stick.gd")
 const EDGE := Color("#526071")
 const PALE := Color("#ece6d8")
 const MUTED := Color("#b7c3cc")
@@ -25,6 +26,7 @@ var _restart: Button
 var _wave: VBoxContainer
 var _time: Label
 var _dpad: Control
+var _stick: TouchStick
 var _buttons: Dictionary = {}
 var _touches: Dictionary = {}
 
@@ -112,6 +114,12 @@ func _build_word_row() -> void:
 
 
 func _build_direction_pad() -> void:
+	if TouchStick.supported():
+		_stick = TouchStick.new()
+		_dpad = _stick
+		add_child(_stick)
+		_stick.fit(Vector2(1024, 576), 1.0)
+		return
 	_dpad = Control.new()
 	_dpad.mouse_filter = MOUSE_FILTER_IGNORE
 	_place(_dpad, Rect2(20, 404, 216, 160))
@@ -218,15 +226,22 @@ func direction() -> Vector2:
 	var left := _held("left") or Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A)
 	var down := _held("down") or Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S)
 	var up := _held("up") or Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W)
-	return Vector2(float(right) - float(left), float(down) - float(up)).limit_length()
+	var keys := Vector2(float(right) - float(left), float(down) - float(up))
+	if _stick and _stick.is_visible_in_tree():
+		keys += _stick.direction
+	return keys.limit_length()
 
 
 func _held(key: String) -> bool:
-	return _touches.values().has(key) or _buttons[key].button_pressed
+	return _touches.values().has(key) or (_buttons.has(key) and _buttons[key].button_pressed)
 
 
 func _input(event: InputEvent) -> void:
 	if _dpad == null or not _dpad.is_visible_in_tree():
+		return
+	if _stick:
+		if _stick.consume(event):
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenTouch:
 		var tracked := _touches.erase(event.index)

@@ -34,17 +34,18 @@ float silhouette(sampler2D art, vec4 cell, vec2 uv) {
 }
 
 float actor_shadow(sampler2D art, vec4 cell, vec3 origin, vec3 feet, vec2 extent, vec2 anchor) {
+	vec3 shadow_ray = vec3(.37,-1.43,.57);
 	vec3 facing = cross(actor_right, vec3(0.0, 1.0, 0.0));
-	float align = dot(moon_ray, facing);
+	float align = dot(shadow_ray, facing);
 	if (abs(align) < .02) {
 		return 0.0;
 	}
 	float depth = dot(origin - feet, facing) / align;
-	float reach = extent.y * anchor.y / max(-moon_ray.y, .01);
+	float reach = extent.y * anchor.y / max(-shadow_ray.y, .01);
 	if (depth < 0.0 || depth > reach) {
 		return 0.0;
 	}
-	vec3 point = origin - moon_ray * depth - feet;
+	vec3 point = origin - shadow_ray * depth - feet;
 	vec2 uv = anchor + vec2(dot(point, actor_right), -point.y) / extent;
 	if (any(lessThan(uv, vec2(-.08))) || any(greaterThan(uv, vec2(1.08)))) {
 		return 0.0;
@@ -114,7 +115,7 @@ void fragment() {
 	SPECULAR = mix(.12,.58,edge);
 	vec3 chipped_normal = normal_world;
 	float polished = 0.0;
-	if (laboratory) {
+	{
 		vec3 tangent = abs(normal_world.y) > .75 ? vec3(1.0,0.0,0.0) : normalize(cross(vec3(0,1,0), normal_world));
 		vec3 bitangent = cross(tangent, normal_world);
 		vec2 shoulder = smoothstep(vec2(.26), vec2(.492), seam) * sign(fract(grid) - .5);
@@ -122,24 +123,34 @@ void fragment() {
 		float fleck = grain_at(floor(surface * 32.0) + tile);
 		polished = edge * (bevel * (.27 + slab * .46) + smoothstep(.54,.96,pitting) * (.22 + fleck * .56));
 	}
+	NORMAL = normalize(mat3(VIEW_MATRIX)*mix(normal_world,chipped_normal,.69));
 	float moon = window_moonlight(world);
 	if (!floor_stones) {
 		float incidence = max(dot(normal_world, -normalize(moon_ray)), 0.0);
-		EMISSION = ALBEDO * vec3(.34, .56, 1.05) * moon * incidence;
+		EMISSION = ALBEDO * vec3(.34, .56, 1.05) * moon * incidence + ALBEDO*vec3(.19,.21,.34)*(.86+bevel);
 		if (laboratory) {
 			vec3 observer = normalize(CAMERA_POSITION_WORLD - world);
 			vec3 torch = lab_light(world, chipped_normal);
 			vec3 sheen = lab_stone_sheen(world, chipped_normal, observer, 21.0);
-			EMISSION += ALBEDO * vec3(.18,.16,.22) + ritual_light *
-				(torch * edge * (.27 + bevel * .88 + pitting * .19) + sheen * polished * 1.61);
+			float recess = 1.-.62*smoothstep(9.57,14.18,-world.z);
+			float loft = 1.-.47*smoothstep(3.0,7.2,world.y);
+			ALBEDO *= recess*loft;
+			float gleam = max(dot(chipped_normal,normalize(vec3(.39,.75,.32))),0.);
+			EMISSION = ALBEDO*vec3(.119,.112,.175)*(.91+.72*gleam)
+				+ ritual_light * recess * loft * (torch * edge * (.29 + bevel*.94 + pitting*.29)
+				+ sheen*polished*1.93 + vec3(.044,.045,.112)*gleam*bevel);
+			float bounce = exp(-.043*pow(abs(world.y-4.12),2.))*(.7+.3*cos(world.x*1.41));
+			EMISSION += edge*vec3(.132,.082,.201)*(.52+bevel*.86+pitting*.44)
+				* smoothstep(7.25,10.,-world.z)*(.35+bounce)*(.52+.48*recess);
 			ROUGHNESS = .86;
 		}
 	}
 	if (floor_stones) {
 		vec2 view_dir = normalize((CAMERA_POSITION_WORLD - world).xz);
 		float body = spider_body_occlusion(world.xz);
-		if (shadow_quality > 0 && moon > .004) {
-			float shadow = actor_shadow(knight_art, knight_cell, world, knight_feet, knight_extent, knight_anchor);
+		float shadow = 0.;
+		if (shadow_quality > 0) {
+			shadow = actor_shadow(knight_art, knight_cell, world, knight_feet, knight_extent, knight_anchor);
 			if (spider_shadow_strength > .01) {
 				float spider_shadow = actor_shadow(spider_art, spider_cell, world, spider_feet, spider_extent, spider_anchor);
 				shadow = max(shadow, spider_shadow * spider_shadow_strength);
@@ -147,17 +158,17 @@ void fragment() {
 			moon *= (1.0 - shadow) * (1.0 - body * .36);
 		}
 		float glint = smoothstep(.44,.94,pitting) * (.37 + .63 * abs(view_dir.y)) + bevel * slab * .57;
-		vec2 warmth = position.xz - vec2(-5.65,4.3);
+		vec2 warmth = position.xz - vec2(-5.65,6.04);
 		float amber = exp(-dot(warmth * vec2(.81,.50), warmth * vec2(.81,.50)));
-		warmth = position.xz - vec2(5.9,5.1);
+		warmth = position.xz - vec2(5.9,5.96);
 		amber += exp(-dot(warmth * vec2(.81,.48), warmth * vec2(.81,.48)));
 		vec2 ink = (world.xz - ink_position.xz) * vec2(.43,.48);
 		float stain = exp(-dot(ink,ink)) * (1.0 - body * .94);
 		ALBEDO *= 1.0 - body * .74;
 		SPECULAR *= 1.0 - body * .62;
-		vec3 bounced_moon = ALBEDO * vec3(.24,.31,.51) * moonlight;
-		EMISSION = bounced_moon + edge * (vec3(.17,.30,.57) * moon * (.54 + glint * .77) +
-			vec3(.44,.15,.035) * amber * (.30 + glint * .78) * candlelight +
+		vec3 bounced_moon = ALBEDO * vec3(.32,.43,.66) * moonlight;
+		EMISSION = bounced_moon + edge * (vec3(.22,.37,.62) * moon * (.54 + glint * .77) +
+			vec3(.63,.24,.051) * amber * (.30 + glint * .78) * candlelight +
 			vec3(.23,.023,.31) * stain * (.22 + glint * .65) * ink_light);
 		if (laboratory) {
 			ROUGHNESS = mix(.94, .72, edge * glint);
@@ -172,7 +183,22 @@ void fragment() {
 				(fill + indirect * ritual_light * (.30 + glint * .63) +
 				 vec3(.31,.038,.43) * stain * (.22 + glint * .50) * ink_light);
 			vec3 patina = lab_floor_patina(world.xz);
-			EMISSION += (sheen * 2.05 + patina * .75) * polished * ritual_light;
+			EMISSION += (sheen * 2.93 + patina * 1.34) * polished * ritual_light;
+			vec2 beam = world.xz * vec2(.37,.13);
+			float pool = exp(-dot(beam,beam)) * edge;
+			EMISSION += vec3(.189,.178,.331)*pool*ritual_light*(.56+.44*glint+.8*polished);
+		} else {
+			vec2 quadrant = vec2(abs(world.x),world.z);
+			float shelf = smoothstep(6.15,9.1,quadrant.x);
+			EMISSION *= 1.-.69*shelf;
 		}
+		float rim_dark = smoothstep(5.82,9.01,abs(world.x));
+		float under = smoothstep(5.6,7.45,world.z)*smoothstep(3.,5.8,abs(world.x));
+		float shade = 1.-.34*rim_dark-.39*under;
+		ALBEDO *= shade;
+		EMISSION *= shade;
+		ALBEDO *= 1.-shadow*.78;
+		EMISSION *= 1.-shadow*.71;
+		SPECULAR *= 1.-shadow*.75;
 	}
 }

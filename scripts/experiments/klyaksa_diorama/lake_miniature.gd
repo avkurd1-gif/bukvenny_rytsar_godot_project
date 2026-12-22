@@ -29,6 +29,7 @@ var _skyline: ShaderMaterial
 var _lamps: Array[OmniLight3D] = []
 var _glass := StandardMaterial3D.new()
 var _knight_material: ShaderMaterial
+var _ink_material: ShaderMaterial
 var _ink_light := OmniLight3D.new()
 var _stones: Array[ShaderMaterial] = []
 var _foot_ripples := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
@@ -51,11 +52,7 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	_environment = world.environment
 	_environment.background_color = Color("#181e31")
 	_environment.ambient_light_color = Color("#8b91af")
-	_moon = lake.get_node("Moon")
-	_moon.light_color = Color("#d1def6")
-	_moon.rotation_degrees = Vector3(-37, -158, 0)
-	_water.set_shader_parameter("moon_direction", _moon.global_basis.z)
-	_moon.directional_shadow_max_distance = 36.0
+	_prepare_moon(lake)
 	_glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glass.albedo_color = Color("#ffc279")
 	_glass.emission_enabled = true
@@ -106,6 +103,25 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	_far_bank = _bank_light("FarBank", Vector3(-3.1, 5.6, -16.9), Vector3(-6.3, .50, -22.5), Color("#a0b7ec"))
 
 
+func _prepare_moon(lake: Node3D) -> void:
+	var skyline := lake.get_node("Skyline") as MeshInstance3D
+	_skyline = skyline.material_override.duplicate() as ShaderMaterial
+	skyline.material_override = _skyline
+	_skyline.set_shader_parameter("lake_air", true)
+	_skyline.set_shader_parameter("moon_uv", MOON_ON_SKYLINE)
+
+	# Read the painted bearing once from the authored camera, before any orbit.
+	# The finite backdrop gives us azimuth only. Keep the key 37° above the lake.
+	var camera := lake.get_node("Camera") as Camera3D
+	var offset := (MOON_ON_SKYLINE - Vector2(.5, .5)) * (skyline.mesh as QuadMesh).size
+	var bearing := skyline.to_global(Vector3(offset.x, -offset.y, 0.0)) - camera.global_position
+	_moon = lake.get_node("Moon")
+	_moon.light_color = Color("#d1def6")
+	_moon.global_rotation = Vector3(deg_to_rad(-37.0), atan2(bearing.x, bearing.z), 0.0)
+	_moon.directional_shadow_max_distance = 36.0
+	_water.set_shader_parameter("moon_direction", _moon.global_basis.z)
+
+
 func _bank_light(label: String, origin: Vector3, target: Vector3, tint: Color) -> SpotLight3D:
 	var light := SpotLight3D.new()
 	light.name = label
@@ -154,7 +170,7 @@ func apply(settings: Dictionary) -> void:
 		material.set_shader_parameter("moon_glint", cold)
 	_glass.emission_energy_multiplier = warm * 1.56
 	for lamp: OmniLight3D in _lamps:
-		lamp.light_energy = warm * (1.21 if lamp.position.z > 0 else 3.35)
+		lamp.light_energy = warm * (.85 if lamp.position.z > 0 else 3.35)
 	_focus.set_shader_parameter("lantern_position", LANTERN_POINTS[0])
 	_focus.set_shader_parameter("lantern_strength", warm * 1.16)
 	_water.set_shader_parameter("cold_light", cold)
@@ -165,11 +181,20 @@ func apply(settings: Dictionary) -> void:
 	_focus.set_shader_parameter("lake_air", true)
 	_knight_material.set_shader_parameter("moon_light", cold)
 	if _knight_material.shader == KnightMaterial.SHADER:
-		_knight_material.set_shader_parameter("rim_light", .72 + cold * .38)
-		_knight_material.set_shader_parameter("metal_highlights", 1.0 + cold * .22)
+		_knight_material.set_shader_parameter("rim_light", .28 + cold * 1.02)
+		_knight_material.set_shader_parameter("metal_highlights", .32 + cold * 1.38)
+	if _ink_material != null:
+		_ink_material.set_shader_parameter("metal_highlights", .36 + cold * .82)
 
 
 func focus_camera(camera: Camera3D, field: PackedVector3Array, tilt: float) -> void:
+	# Project the fixed world light onto both painted reliefs. Their normals
+	# face the viewer, so retain a small front component even in backlight.
+	var local_moon := camera.global_basis.inverse() * _moon.global_basis.z
+	var key := Vector3(local_moon.x, local_moon.y, .52).normalized()
+	_knight_material.set_shader_parameter("key_direction", key)
+	if _ink_material != null:
+		_ink_material.set_shader_parameter("key_direction", key)
 	var center := Vector3(0, .9, -1.32)
 	Framing.focus_on_field(_focus, camera, field, center, tilt, 4.30)
 	var right := camera.global_basis.x
@@ -183,6 +208,7 @@ func focus_camera(camera: Camera3D, field: PackedVector3Array, tilt: float) -> v
 func _prepare_actor_lighting(lake: Node3D, painted_knight: bool) -> void:
 	var knight := lake.get_node("Knight") as Sprite3D
 	var ink := lake.get_node("Klyaksa") as Sprite3D
+	_ink_material = (ink.get_node("SpriteViewport/Actor") as Control).material as ShaderMaterial
 	var atlas := knight.texture as AtlasTexture
 	if painted_knight:
 		_knight_material = KnightMaterial.make(atlas, KnightMaterial.LAKE_RELIEF)
@@ -202,14 +228,6 @@ func _prepare_actor_lighting(lake: Node3D, painted_knight: bool) -> void:
 	_ink_light.omni_attenuation = 1.55
 	_ink_light.light_energy = 1.23
 	add_child(_ink_light)
-	var skyline := lake.get_node("Skyline") as MeshInstance3D
-	var sky_size := (skyline.mesh as QuadMesh).size
-	var moon_offset := (MOON_ON_SKYLINE - Vector2(.5, .5)) * sky_size
-	var moon_position := skyline.to_global(Vector3(moon_offset.x, -moon_offset.y, 0.0))
-	_water.set_shader_parameter("knight_moon_direction", (moon_position - lake.global_position).normalized() + Vector3.UP*1.39)
-	_skyline = skyline.material_override.duplicate() as ShaderMaterial
-	skyline.material_override = _skyline
-	_skyline.set_shader_parameter("lake_air", true)
 	for material: ShaderMaterial in _stones:
 		material.set_shader_parameter("ink_origin", ink.global_position)
 
@@ -374,8 +392,9 @@ func _wetland(batch: RefCounted) -> void:
 	rng.seed=285
 	var wood := Color("#3d3641")
 	var willow := Color("#716355")
-	for tree: Vector4 in [Vector4(-10.81,-9.49,6.17,1.78),Vector4(-8.57,-11.91,3.54,-1.34),
-			Vector4(-7.93,-18.62,5.08,-1.84),Vector4(-3.22,-18.87,2.38,.67),
+	# The three left crowns lean away from the moon's opening sightline.
+	for tree: Vector4 in [Vector4(-13.35,-9.49,6.17,-1.85),Vector4(-7.05,-11.91,3.54,.65),
+			Vector4(-7.93,-18.62,5.08,.75),Vector4(-3.22,-18.87,2.38,.67),
 			Vector4(9.57,-13.71,5.72,-1.86),Vector4(10.51,-9.44,4.87,1.24),
 			Vector4(6.85,-17.07,5.28,1.73),Vector4(8.13,-14.41,2.74,-.46)]:
 		var root := Vector3(tree.x,.16,tree.y)
@@ -394,6 +413,8 @@ func _wetland(batch: RefCounted) -> void:
 			batch.bar(hump,hump+offset*rng.randf_range(.52,1.16)-Vector3.UP*.67,.18,wood)
 		for j in 6:
 			var direction := (-1. if j%2 else 1.) * (1. if tree.w > 0 else -1.)
+			if tree.x < -6.0 and direction * tree.w < 0.0:
+				direction *= .40
 			var node := knee.lerp(fork,j*.39) if j<3 else fork.lerp(summit,(j-3)*.5)
 			var elbow := node+Vector3(rng.randf_range(.51,1.86)*direction,rng.randf_range(.18,1.02),rng.randf_range(-1.1,.81))*scale_factor
 			var end := elbow+Vector3(direction*rng.randf_range(.34,1.5),rng.randf_range(-.5,1.31),.14)

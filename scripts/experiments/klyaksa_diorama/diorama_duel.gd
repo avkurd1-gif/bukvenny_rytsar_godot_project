@@ -7,6 +7,8 @@ const CameraLab := preload("res://scripts/experiments/klyaksa_diorama/camera_lab
 const DioramaArena := preload("res://scripts/experiments/klyaksa_diorama/diorama_arena.gd")
 const BossSprite := preload("res://scripts/experiments/klyaksa_diorama/boss_sprite.gd")
 const Profile := preload("res://scripts/experiments/diorama/diorama_profile.gd")
+# At 22° the crest clears the ink and the full moon clears the top bar.
+const LAKE_OPENING_PITCH := 22.0
 const PHASE_TWO_SPLASH_COUNT := 2
 const PHASE_TWO_DROP_SCALE := 1.25
 const PHASE_TWO_LAST_STRIKE := 6.05
@@ -78,15 +80,14 @@ func _start_arrival(first_entry := false) -> void:
 	var actor := battle.lake.actor as BossSprite
 	actor.opening_attack_time = INF
 	_camera_lab._apply(_camera_lab.values.merged(Profile.BATTLE_ANGLES, true))
-	_apply_arrival_pitch(Profile.OPENING_PITCH)
+	_apply_arrival_pose(0.0)
 	var arrival := create_tween().set_ignore_time_scale(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	arrival.pause()
 	arrival.tween_interval(Profile.OPENING_HOLD_TIME)
 	arrival.tween_property(actor, "opening_attack_time", BossSprite.OPENING_ATTACK_TIME,
 		BossSprite.OPENING_ATTACK_TIME).from(0.0).set_trans(Tween.TRANS_LINEAR)
 	arrival.tween_callback(actor.set.bind("opening_attack_time", INF))
-	arrival.tween_method(_apply_arrival_pitch, Profile.OPENING_PITCH, Profile.BATTLE_PITCH,
-		Profile.ARRIVAL_TILT_TIME)
+	arrival.tween_method(_apply_arrival_pose, 0.0, 1.0, Profile.ARRIVAL_TILT_TIME)
 	arrival.tween_callback(_ask)
 	_arrival = arrival
 	var viewport_renders := DisplayServer.get_name() != "headless"
@@ -109,9 +110,14 @@ func _start_arrival(first_entry := false) -> void:
 	arrival.play()
 
 
-func _apply_arrival_pitch(pitch: float) -> void:
+func _apply_arrival_pose(progress: float) -> void:
 	var field := arena as DioramaArena
-	var pose := _camera_lab.values.merged({"pitch": pitch, "yaw": Profile.BATTLE_YAW}, true)
+	# Stage the intro with the reference lens, then ease back to the player's lens.
+	var pose := _camera_lab.values.duplicate()
+	pose["pitch"] = lerpf(LAKE_OPENING_PITCH, Profile.BATTLE_PITCH, progress)
+	pose["yaw"] = Profile.BATTLE_YAW
+	for key: String in ["distance", "fov", "height"]:
+		pose[key] = lerpf(Profile.LAKE_CAMERA[key], _camera_lab.values[key], progress)
 	field.lake.apply_camera_pose(pose, field.bounds, field.knight.radius)
 
 

@@ -22,7 +22,6 @@ uniform vec3 knight_center;
 uniform vec3 knight_right;
 uniform vec2 knight_extent = vec2(2.34);
 uniform vec2 knight_feet;
-uniform vec3 knight_moon_direction = vec3(-.54, .10, -.84);
 uniform int knight_shadow_quality = 1;
 uniform vec4 foot_ripples[2];
 uniform vec3 ink_center = vec3(0.0, 1.69, -4.1);
@@ -61,7 +60,7 @@ float knight_alpha(vec2 uv) {
 }
 
 float knight_moon_shadow(vec3 origin) {
-	vec3 hit = actor_projection(origin, knight_moon_direction, knight_center, knight_right,
+	vec3 hit = actor_projection(origin, moon_direction, knight_center, knight_right,
 		vec3(0.0, 1.0, 0.0), knight_extent);
 	if (hit.z <= 0.0 || hit.z > 20.0 || any(lessThan(hit.xy, vec2(-.12))) || any(greaterThan(hit.xy, vec2(1.12)))) {
 		return 0.0;
@@ -185,19 +184,23 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 	float ink_spill = 1.0 / (1.0 + d_ink * d_ink * .72);
 	color += ink_spill * vec3(.114, .014, .092);
 	if (jetty) {
-		float gold = lantern_glint(p,vec3(6.55,1.46,5.97),eye,normal,current);
-		float drift = dot(slope, vec2(.51,.89));
-		float trail = p.x-.29*p.y+3.09+drift*2.7+.51*sin(p.y*.88);
-		float blue = exp(-abs(trail)*.42);
-		float flicker = lake_noise(p*vec2(1.78,11.38)+vec2(.07*time,.42*time));
-		float glint = smoothstep(.61,.86,flicker+drift*.68)*blue;
-		float glow = exp(-dot(from_ink*vec2(.43,.34),from_ink*vec2(.43,.34)));
-		glow *= .4+1.23*flicker+drift;
-		color += vec3(.30,.398,.58)*(.42+.75*sand)*glint*reflection_strength*cold_light*(1.-cast_shadow);
-		color += vec3(.03,.059,.095)*(.55+current*.47)*(1.-cast_shadow);
-		color += reflection_strength * (vec3(.84,.392,.098)*(gold+.74*lanterns)*warm_light
-			+ vec3(.117,.204,.331)*blue*cold_light*(.38+.62*current)*(1.-cast_shadow)
-			+ vec3(.231,.024,.314)*glow*(.21+.79*sand) + vec3(.13,.006,.136)*ink_spill);
+		// Follow the moon's azimuth as the camera orbits. The broad sheen
+		// follows the flat surface, while individual flecks follow the waves.
+		vec2 across = vec2(-moon_direction.z, moon_direction.x);
+		float offset = dot(mix(-eye.xz, ray.xz, .42), across);
+		float trail = exp2(-295.0 * offset * offset) * smoothstep(.71, .97, facing_moon);
+		float flicker = lake_noise(p * vec2(1.78, 11.38) + vec2(.07 * time, .42 * time));
+		float drift = dot(slope, vec2(.51, .89));
+		float fleck = smoothstep(.49, .85, flicker + drift * .68) * (.46 + .64 * sand);
+		vec3 silver = vec3(.064, .098, .165) + vec3(.66, .72, .87) * fleck;
+		color += silver * trail * reflection_strength * cold_light * (1.0 - cast_shadow);
+
+		float gold = lantern_glint(p, vec3(6.55, 1.46, 5.97), eye, normal, current);
+		float glow = exp(-dot(from_ink * vec2(.43, .34), from_ink * vec2(.43, .34)));
+		glow *= .4 + 1.23 * flicker + drift;
+		color += vec3(.03, .059, .095) * (.55 + current * .47) * (1.0 - cast_shadow);
+		color += reflection_strength * (vec3(.84, .392, .098) * (.70 * gold + .74 * lanterns) * warm_light
+			+ vec3(.231, .024, .314) * glow * (.21 + .79 * sand) + vec3(.13, .006, .136) * ink_spill);
 	}
 	vec2 near_boots = (p - knight_feet) * vec2(1.76, 2.62);
 	vec2 ink_contact = from_ink * vec2(.41, 1.26);

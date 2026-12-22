@@ -10,6 +10,7 @@ const KNIGHT_LIGHT := preload("res://scripts/experiments/klyaksa_diorama/lake_kn
 const KnightMaterial := preload("res://scripts/experiments/knight_lighting/knight_material.gd")
 const KnightFrames := preload("res://scripts/experiments/diorama/knight_frames.gd")
 const STONE := preload("res://scripts/experiments/klyaksa_diorama/shore_stone.gdshader")
+const PAINTING := preload("res://assets/battle_lab/backdrops/black-lake-painted.png")
 const LANTERN_POINTS := [Vector3(-6.9, .92, -12.4), Vector3(6.35, .78, -17.3)]
 const MOON_ON_SKYLINE := Vector2(225.0 / 1024.0, 35.0 / 125.0)
 const SAGE := [Color("#324642"), Color("#58624b"), Color("#77735c"), Color("#9a7954")]
@@ -35,14 +36,18 @@ var _stones: Array[ShaderMaterial] = []
 var _foot_ripples := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
 var _last_step := Vector2.INF
 var _next_ripple := 0
+var _painted_lake := false
 
 
-func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: ShaderMaterial, painted_knight: bool) -> void:
+func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: ShaderMaterial,
+		painted_knight: bool, painted_lake := true) -> void:
+	_painted_lake = painted_lake
 	_focus = focus
 	_grade = grade
 	_water = water
 	_focus.shader = OPTICS
 	_grade.shader = GRADE
+	_focus.set_shader_parameter("painted_background", _painted_lake)
 	_water.set_shader_parameter("miniature", true)
 	_water.set_shader_parameter("wave_normals", _water_normal_map())
 	_water.set_shader_parameter("shore_light", LANTERN_POINTS[0])
@@ -53,6 +58,19 @@ func build(lake: Node3D, focus: ShaderMaterial, grade: ShaderMaterial, water: Sh
 	_environment.background_color = Color("#181e31")
 	_environment.ambient_light_color = Color("#8b91af")
 	_prepare_moon(lake)
+	if _painted_lake:
+		# Use the plate for scenery only. Keep the actual water surface, depth
+		# buffer, foot positions and all interactive effects in world space.
+		(lake.get_node("Shore") as Node3D).hide()
+		_water.set_shader_parameter("lake_paint", PAINTING)
+		_water.set_shader_parameter("painted_lake", true)
+		var sky := lake.get_node("Skyline") as MeshInstance3D
+		_skyline = _water.duplicate() as ShaderMaterial
+		_skyline.set_shader_parameter("sky_pass", true)
+		sky.material_override = _skyline
+		sky.extra_cull_margin = 110.0
+		_prepare_actor_lighting(lake, painted_knight)
+		return
 	_glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glass.albedo_color = Color("#ffc279")
 	_glass.emission_enabled = true
@@ -162,10 +180,17 @@ func apply(settings: Dictionary) -> void:
 	_moon.shadow_blur = 1.7 if shadows == 1 else .9
 	_water.set_shader_parameter("knight_shadow_quality", shadows)
 	_environment.ambient_light_energy = .27 + cold * .31
-	_shore_key.light_energy = cold * 4.90
-	_shore_fill.light_energy = cold * 2.85
-	_far_bank.light_energy = cold * 3.17
-	_skyline.set_shader_parameter("moon_lift", cold)
+	if _painted_lake:
+		_skyline.set_shader_parameter("cold_light", cold)
+		_skyline.set_shader_parameter("warm_light", warm)
+		_skyline.set_shader_parameter("mist_amount", settings["fog"] * .01)
+		_skyline.set_shader_parameter("reflection_strength", settings["reflections"] * .01)
+		_water.set_shader_parameter("mist_amount", settings["fog"] * .01)
+	else:
+		_shore_key.light_energy = cold * 4.90
+		_shore_fill.light_energy = cold * 2.85
+		_far_bank.light_energy = cold * 3.17
+		_skyline.set_shader_parameter("moon_lift", cold)
 	for material: ShaderMaterial in _stones:
 		material.set_shader_parameter("moon_glint", cold)
 	_glass.emission_energy_multiplier = warm * 1.56

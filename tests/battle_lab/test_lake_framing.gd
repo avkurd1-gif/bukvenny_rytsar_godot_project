@@ -32,9 +32,14 @@ func _run() -> void:
 	var moon := lake.get_node("Moon") as DirectionalLight3D
 	var world_key := moon.global_basis.z
 	var skyline := lake.get_node("Skyline") as MeshInstance3D
-	var offset := (Miniature.MOON_ON_SKYLINE - Vector2(.5, .5)) * (skyline.mesh as QuadMesh).size
-	# Top of the 58 px disc in the 1024 x 125 skyline strip.
-	var disc_top := skyline.to_global(Vector3(offset.x, -offset.y + 29.0 * 6.5 / 125.0, 0.0))
+	var sky := skyline.material_override as ShaderMaterial
+	_check(Miniature.PAINTING.get_size() == Vector2(1774, 887), "Wrong painting size")
+	_check(not (lake.get_node("Shore") as Node3D).visible, "Procedural banks still visible")
+	_check(sky != lake.water and sky.get_shader_parameter("sky_pass") == true, "Missing painted sky")
+	_check(lake.water.get_shader_parameter("sky_pass") != true, "Water no longer follows the plane")
+	for surface: ShaderMaterial in [lake.water, sky]:
+		_check(surface.get_shader_parameter("painted_lake") == true, "Missing painted backdrop")
+		_check(surface.get_shader_parameter("lake_paint") == Miniature.PAINTING, "Wrong backdrop")
 	var feet := lake.to_water(arena.knight.position, arena.bounds)
 	var height := camera.get_viewport().get_visible_rect().size.y
 	var settings := Profile.defaults().merged(Profile.LAKE_CAMERA, true)
@@ -46,7 +51,7 @@ func _run() -> void:
 		var waterline := camera.unproject_position(Vector3(0, 0, lake.klyaksa.position.z)).y
 		_check(top - waterline > height * .02, "The crest touches the boss at step %d" % step)
 		if step == 0:
-			_check(camera.unproject_position(disc_top).y > height * 66.0 / 576.0, "Moon under HUD")
+			_check(absf(camera.rotation_degrees.x + 22.0) < .01, "Opening pitch changed")
 		if step == 12:
 			var ratio := (camera.unproject_position(feet).y - top) / height
 			_check(absf(ratio - .155) < .005, "Knight scale changed")
@@ -65,5 +70,11 @@ func _run() -> void:
 		if yaw == 0.0:
 			_check(camera.global_transform.is_equal_approx(end_pose), "Default framing changed")
 	duel.queue_free()
+	var classic := SCENE.instantiate() as Duel
+	root.add_child(classic)
+	var old_lake := (classic.arena as Arena).lake as Lake
+	_check((old_lake.get_node("Shore") as Node3D).visible, "Original shore was hidden")
+	_check(old_lake.water.get_shader_parameter("painted_lake") != true, "Painting leaked into classic")
+	classic.queue_free()
 	print("Black Lake camera failures: ", failures)
 	quit(1 if failures else 0)

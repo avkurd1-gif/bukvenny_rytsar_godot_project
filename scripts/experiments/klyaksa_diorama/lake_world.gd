@@ -116,9 +116,8 @@ func sync(arena: Arena, delta: float) -> void:
 	_contact.visible = actor.defeat < .86
 	var contact_strength := 1.0 - smoothstep(.08, .86, arena.defeat_progress)
 	_contact_material.set_shader_parameter("strength", contact_strength)
-	if _miniature == null:
-		water.set_shader_parameter("ink_presence", contact_strength)
-	else:
+	water.set_shader_parameter("ink_presence", contact_strength)
+	if _miniature != null:
 		_miniature.sync_actors(knight, camera, feet, delta)
 	actor.attack_age = INF
 	actor.attack_lead = Arena.Art.WINDUP_TIME

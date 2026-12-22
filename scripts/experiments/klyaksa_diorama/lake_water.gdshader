@@ -75,10 +75,6 @@ float knight_moon_shadow(vec3 origin) {
 	return mask * (1.0 - smoothstep(5.5, 20.0, hit.z) * .91);
 }
 
-void vertex() {
-	basin = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
-}
-
 float lantern_glint(vec2 p, vec3 lantern, vec3 eye, vec3 wave_normal, float chop) {
 	vec3 ray = lantern - vec3(p.x, 0.0, p.y);
 	float mirror = max(dot(reflect(-normalize(ray), wave_normal), eye), 0.0);
@@ -101,6 +97,18 @@ vec2 surface_slope(vec2 p, float time) {
 	vec2 swell = texture(wave_normals, broad * vec2(.36, .57) + time * vec2(.027, -.043)).rg * 2.0 - 1.0;
 	vec2 chop = texture(wave_normals, detail * vec2(.94, 1.56) + time * vec2(-.059, -.031)).rg * 2.0 - 1.0;
 	return swell * .111 + vec2(-chop.y, chop.x) * .047;
+}
+
+#include "res://scripts/experiments/klyaksa_diorama/painted_lake.gdshaderinc"
+
+void vertex() {
+	basin = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	if (sky_pass) {
+		// At low tilt the water plane ends below the top of the frame.
+		POSITION = vec4(vec2(UV.x, 1.0 - UV.y) * 2.0 - 1.0, CLIP_SPACE_FAR + .00001, 1.);
+	} else {
+		POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	}
 }
 
 vec3 miniature_surface(vec2 p, vec3 eye) {
@@ -230,7 +238,16 @@ vec3 miniature_surface(vec2 p, vec3 eye) {
 }
 
 void fragment() {
-	if (miniature) {
+	if (painted_lake) {
+		vec2 uv = painting_uv(SCREEN_UV, VIEWPORT_SIZE, INV_VIEW_MATRIX[2].xyz);
+		float t = fixed_time < 0.0 ? TIME : fixed_time;
+		if (sky_pass) {
+			ALBEDO = painted_background(uv, t);
+		} else {
+			vec3 eye = normalize(CAMERA_POSITION_WORLD - vec3(basin.x, 0.0, basin.y));
+			ALBEDO = painted_surface(uv, basin, eye, t);
+		}
+	} else if (miniature) {
 		vec3 eye = normalize(CAMERA_POSITION_WORLD - vec3(basin.x, 0.0, basin.y));
 		ALBEDO = miniature_surface(basin, eye);
 	} else {

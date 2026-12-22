@@ -18,6 +18,7 @@ uniform float lantern_strength = 1.0;
 uniform float lateral_blur = 0.0;
 uniform vec2 field_sides = vec2(-12.0, 12.0);
 uniform bool lake_air = false;
+uniform bool painted_background = false;
 uniform float fixed_time = -1.0;
 
 #ifdef STREET_ATMOSPHERE
@@ -136,6 +137,10 @@ void fragment() {
 	float focal_depth = -(VIEW_MATRIX * vec4(focus_center, 1.0)).z;
 	float perspective = clamp(focal_depth / max(-view.z, 1.0), .66, 1.55);
 	float radius = battle_blur_radius(world, perspective, plane);
+	// The paint already contains a soft forest and foreground.
+	if (painted_background) {
+		radius *= .23;
+	}
 	vec3 shaded = textureLod(scene_color, uv, 0.0).rgb;
 	if (dof && radius > .7 && raw > .00001) {
 		vec3 softened = battle_aperture_sample(uv, radius, -view.z, INV_PROJECTION_MATRIX, VIEWPORT_SIZE);
@@ -204,19 +209,21 @@ void fragment() {
 		shaded += vec3(.65,.268,.044)*wick*fog_density*.78;
 	}
 #else
-	float bank = noise_at(world.xz * vec2(.27,.44)+time*vec2(.02,-.054));
-	float low_fog = 1.-smoothstep(.12,1.30 + bank*.83,world.y);
-	float fog = smoothstep(7.7,19.,-world.z)*(.12 + low_fog*(.115+bank*.31))*fog_density*geometry;
-	shaded *= 1. - .21*smoothstep(7.8,13.4,abs(world.x))*geometry;
-	shaded = mix(shaded, vec3(.145,.245,.391),clamp(fog,0.,.61));
-	vec3 warm = vec3(.0);
-	for (int i=0;i<3;i++) {
-		vec3 light = i==0 ? lantern_position : (i==1 ? vec3(6.35,.78,-17.3) : vec3(6.55,1.46,5.97));
-		vec3 toward = light - CAMERA_POSITION_WORLD;
-		vec3 offset = direction*clamp(dot(toward,direction),0.,length(ray))-toward;
-		warm += vec3(.32,.147,.038)*exp(-length(offset)*2.02)*lantern_strength;
+	if (!painted_background) {
+		float bank = noise_at(world.xz * vec2(.27,.44)+time*vec2(.02,-.054));
+		float low_fog = 1.-smoothstep(.12,1.30 + bank*.83,world.y);
+		float fog = smoothstep(7.7,19.,-world.z)*(.12 + low_fog*(.115+bank*.31))*fog_density*geometry;
+		shaded *= 1. - .21*smoothstep(7.8,13.4,abs(world.x))*geometry;
+		shaded = mix(shaded, vec3(.145,.245,.391),clamp(fog,0.,.61));
+		vec3 warm = vec3(.0);
+		for (int i=0;i<3;i++) {
+			vec3 light = i==0 ? lantern_position : (i==1 ? vec3(6.35,.78,-17.3) : vec3(6.55,1.46,5.97));
+			vec3 toward = light - CAMERA_POSITION_WORLD;
+			vec3 offset = direction*clamp(dot(toward,direction),0.,length(ray))-toward;
+			warm += vec3(.32,.147,.038)*exp(-length(offset)*2.02)*lantern_strength;
+		}
+		shaded += warm;
 	}
-	shaded += warm;
 #endif
 	ALBEDO = shaded;
 	ALPHA = 1.;

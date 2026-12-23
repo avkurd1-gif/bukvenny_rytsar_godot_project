@@ -3,7 +3,8 @@ shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform float wave_strength : hint_range(0.0, 2.0) = 1.0;
+uniform float wave_strength : hint_range(0.0, 2.0) = 0.45;
+uniform float wave_speed : hint_range(0.0, 2.0) = 0.55;
 varying vec3 world;
 
 void vertex() {
@@ -47,7 +48,7 @@ vec2 painting_uv(vec2 p) {
 
 void fragment() {
 	vec2 p = world.xz;
-	float t = TIME;
+	float t = TIME * wave_speed;
 	// Waves fade far away, where they would only flicker.
 	float near = 1.0 - smoothstep(30.0, 140.0, -p.y);
 	const float STEP = 0.06;
